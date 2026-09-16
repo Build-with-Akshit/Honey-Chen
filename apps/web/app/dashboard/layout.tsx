@@ -20,6 +20,32 @@ import Link from "next/link";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
+import {
+  House,
+  Hexagon,
+  Droplets,
+  Cpu,
+  Brain,
+  Stethoscope,
+  QrCode,
+  LayoutDashboard,
+  MapPin,
+  Users,
+  Activity,
+  Package,
+  Factory,
+  FlaskConical,
+  CheckCircle2,
+  FileText,
+  BadgeCheck,
+  Truck,
+  Building2,
+  Send,
+  ShoppingBasket,
+  ArrowRightLeft,
+  Store,
+  type LucideIcon,
+} from "lucide-react";
 
 /* ── Beekeeper nav (shared by mobile tabs + desktop sidebar, architecture.md §3) ── */
 const BK_TABS: { icon: IconKey; path: string; key: string }[] = [
@@ -30,53 +56,56 @@ const BK_TABS: { icon: IconKey; path: string; key: string }[] = [
   { icon: "profile", path: "/dashboard/profile", key: "tab.profile" },
 ];
 
-
-
-const NAV_ITEMS: Record<UserRole, { label: string; labelKey?: string; path: string; icon: string }[]> = {
+const NAV_ITEMS: Record<
+  UserRole,
+  { label: string; labelKey?: string; path: string; icon: LucideIcon; hideOnDesktop?: boolean }[]
+> = {
   ADMIN: [
-    { label: "Overview", path: "/dashboard/admin", icon: "📊" },
-    { label: "Clusters", path: "/dashboard/admin/clusters", icon: "📍" },
-    { label: "Beekeepers", path: "/dashboard/admin/beekeepers", icon: "🐝" },
-    { label: "All Batches", path: "/dashboard/admin/batches", icon: "🍯" },
-    { label: "Analytics", path: "/dashboard/admin/analytics", icon: "📈" },
+    { label: "Overview", path: "/dashboard/admin", icon: LayoutDashboard },
+    { label: "Clusters", path: "/dashboard/admin/clusters", icon: MapPin },
+    { label: "Beekeepers", path: "/dashboard/admin/beekeepers", icon: Users },
+    { label: "All Batches", path: "/dashboard/admin/batches", icon: Package },
+    { label: "Analytics", path: "/dashboard/admin/analytics", icon: Activity },
   ],
   BEEKEEPER: [
-    { label: "Home (होम)", path: "/dashboard/beekeeper", icon: "🏠" },
-    { label: "My Hives (मेरे बक्से)", path: "/dashboard/beekeeper/hives", icon: "🐝" },
-    { label: "Harvest Honey (शहद निकालें)", path: "/dashboard/beekeeper/harvest", icon: "🍯" },
-    { label: "Bee Doctor (रोग जांच)", path: "/dashboard/beekeeper/disease-guide", icon: "🩺" },
-    { label: "Scan QR (स्कैन)", path: "/dashboard/beekeeper/scan", icon: "📱" },
+    { label: "Home (होम)", path: "/dashboard/beekeeper", icon: House },
+    { label: "My Hives (मेरे बक्से)", path: "/dashboard/beekeeper/hives", icon: Hexagon },
+    { label: "Harvest Honey (शहद निकालें)", path: "/dashboard/beekeeper/harvest", icon: Droplets },
+    { label: "Sensor Data (सेंसर डेटा)", path: "/dashboard/beekeeper/iot", icon: Cpu },
+    { label: "AI Advisor (एआई सलाहकार)", path: "/dashboard/beekeeper/ai", icon: Brain },
+    { label: "Bee Doctor (रोग जांच)", path: "/dashboard/beekeeper/disease-guide", icon: Stethoscope },
+    { label: "Scan QR (स्कैन)", path: "/dashboard/beekeeper/scan", icon: QrCode, hideOnDesktop: true },
   ],
   PROCESSOR: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: "📊" },
-    { label: "Incoming Raw Honey", path: "/dashboard/supply-chain/incoming", icon: "📦" },
-    { label: "Processing Queue", path: "/dashboard/supply-chain/processing", icon: "🏭" },
-    { label: "Processed Batches", path: "/dashboard/supply-chain/processed", icon: "🍯" },
+    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Raw Honey", path: "/dashboard/supply-chain/incoming", icon: Package },
+    { label: "Processing Queue", path: "/dashboard/supply-chain/processing", icon: Factory },
+    { label: "Processed Batches", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
   ],
   LAB: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: "📊" },
-    { label: "Pending Tests", path: "/dashboard/supply-chain/pending", icon: "🧪" },
-    { label: "Test Results", path: "/dashboard/supply-chain/results", icon: "📋" },
-    { label: "Certificates", path: "/dashboard/supply-chain/certificates", icon: "🎓" },
+    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Pending Tests", path: "/dashboard/supply-chain/pending", icon: FlaskConical },
+    { label: "Test Results", path: "/dashboard/supply-chain/results", icon: FileText },
+    { label: "Certificates", path: "/dashboard/supply-chain/certificates", icon: BadgeCheck },
   ],
   DISTRIBUTOR: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: "📊" },
-    { label: "Incoming Shipments", path: "/dashboard/supply-chain/incoming", icon: "📦" },
-    { label: "Warehouse Stock", path: "/dashboard/supply-chain/warehouse", icon: "🏢" },
-    { label: "In Transit", path: "/dashboard/supply-chain/transit", icon: "🚚" },
-    { label: "Dispatch History", path: "/dashboard/supply-chain/dispatch", icon: "📤" },
+    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Shipments", path: "/dashboard/supply-chain/incoming", icon: Package },
+    { label: "Warehouse Stock", path: "/dashboard/supply-chain/warehouse", icon: Building2 },
+    { label: "In Transit", path: "/dashboard/supply-chain/transit", icon: Truck },
+    { label: "Dispatch History", path: "/dashboard/supply-chain/dispatch", icon: Send },
   ],
   WHOLESALER: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: "📊" },
-    { label: "Incoming Purchases", path: "/dashboard/supply-chain/purchases", icon: "🛒" },
-    { label: "Warehouse Inventory", path: "/dashboard/supply-chain/inventory", icon: "🏢" },
-    { label: "Retailer Transfers", path: "/dashboard/supply-chain/transfers", icon: "🔄" },
+    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Purchases", path: "/dashboard/supply-chain/purchases", icon: ShoppingBasket },
+    { label: "Warehouse Inventory", path: "/dashboard/supply-chain/inventory", icon: Building2 },
+    { label: "Retailer Transfers", path: "/dashboard/supply-chain/transfers", icon: ArrowRightLeft },
   ],
   RETAILER: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: "📊" },
-    { label: "Incoming Shipments", path: "/dashboard/supply-chain/received", icon: "📦" },
-    { label: "Store Inventory", path: "/dashboard/supply-chain/inventory", icon: "🏪" },
-    { label: "Sold Products", path: "/dashboard/supply-chain/sold", icon: "💰" },
+    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Shipments", path: "/dashboard/supply-chain/received", icon: Package },
+    { label: "Store Inventory", path: "/dashboard/supply-chain/inventory", icon: Store },
+    { label: "Sold Products", path: "/dashboard/supply-chain/sold", icon: CheckCircle2 },
   ],
   NONE: [],
 };
@@ -207,9 +236,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Sidebar */}
       <aside
-        className={`${
-          sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
-        } sidebar fixed inset-y-0 left-0 z-40 flex min-w-0 shrink-0 flex-col md:relative md:z-0 transition-[transform,width] duration-300`}
+        className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
+          } sidebar fixed inset-y-0 left-0 z-40 flex min-w-0 shrink-0 flex-col md:relative md:z-0 transition-[transform,width] duration-300`}
       >
         {/* Logo */}
         <div className="flex items-center gap-3 border-b p-4" style={{ borderColor: "var(--line)" }}>
@@ -277,13 +305,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {navItems.map((item) => {
             const isActive = pathname === item.path;
             const label = item.labelKey ? t(item.labelKey) : item.label;
+            const Icon = item.icon;
             return (
               <Link
                 key={item.path}
                 href={item.path}
                 title={!sidebarOpen ? label : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200 ${
-                  isActive ? "font-bold" : "font-medium"
+                className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-150 ${
+                  item.hideOnDesktop ? "md:hidden" : ""
+                } ${
+                  isActive ? "font-bold shadow-xs" : "font-medium hover:bg-amber-950/5"
                 }`}
                 style={
                   isActive
@@ -291,8 +322,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     : { color: "var(--ink-soft)" }
                 }
               >
-                <span className="text-lg" aria-hidden>{item.icon}</span>
-                {sidebarOpen && <span>{label}</span>}
+                <Icon
+                  size={19}
+                  className={`shrink-0 transition-colors ${
+                    isActive ? "text-amber-600" : "text-[var(--ink-mute)] group-hover:text-amber-600"
+                  }`}
+                  aria-hidden="true"
+                />
+                {sidebarOpen && <span className="truncate">{label}</span>}
               </Link>
             );
           })}
@@ -363,7 +400,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {user.role === "BEEKEEPER" ? (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 text-xs font-semibold text-emerald-800">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>KVIC Sonipat Node · Active 🟢</span>
+                <span>KVIC Sonipat Node · Active</span>
               </div>
             ) : (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-gray-50/90 text-xs font-medium text-gray-700">
@@ -462,9 +499,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link
                 key={tab.path}
                 href={tab.path}
-                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 text-[11px] font-medium transition-colors ${
-                  isActive ? "text-gray-900 font-bold" : "text-gray-500 hover:text-gray-800"
-                }`}
+                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 text-[11px] font-medium transition-colors ${isActive ? "text-gray-900 font-bold" : "text-gray-500 hover:text-gray-800"
+                  }`}
               >
                 <AppIcon name={tab.icon} size={20} ariaLabel="" />
                 <span>{t(tab.key)}</span>
