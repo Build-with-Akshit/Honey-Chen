@@ -92,10 +92,10 @@ export default function Register() {
 
           <div className="grid grid-cols-2 gap-3">
             {[
-              { value: "1,248+", label: "Beekeepers" },
-              { value: "8,492", label: "Smart Hives" },
-              { value: "182T", label: "Honey Tracked" },
-              { value: "99.8%", label: "FSSAI Pass Rate" },
+              { value: "12", label: "Beekeepers" },
+              { value: "8", label: "Active Hives" },
+              { value: "23", label: "Honey Batches" },
+              { value: "290.7 kg", label: "Honey Tracked" },
             ].map((stat) => (
               <div key={stat.label} className="p-4 rounded-[var(--radius-lg)] bg-white/10 backdrop-blur-sm border border-white/15 shadow-xs">
                 <p className="text-xl font-bold font-[family-name:var(--font-outfit)]">{stat.value}</p>
