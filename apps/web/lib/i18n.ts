@@ -56,7 +56,7 @@ export const translations = {
     /* ── v2 beekeeper home ── */
     "bk.greeting": "Namaste",
     "bk.node": "KVIC Smart Apiary Node",
-    "bk.harvest.cta": "Log Harvest",
+    "bk.harvest.cta": "Harvest Honey",
     "bk.harvest.ready": "Harvest window open",
     "bk.harvest.readySub": "Hive {hive} is at {kg} kg — the honey is ripe.",
     "bk.alert.title": "Check this hive",

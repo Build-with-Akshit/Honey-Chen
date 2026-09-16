@@ -46,10 +46,14 @@ function readAlerts(): HiveAlert[] {
 }
 
 function writeAlerts(alerts: HiveAlert[]) {
-  ensureAlertsDir();
-  // Keep only last 200 alerts
-  const trimmed = alerts.slice(-200);
-  fs.writeFileSync(ALERTS_FILE, JSON.stringify(trimmed, null, 2));
+  try {
+    ensureAlertsDir();
+    // Keep only last 200 alerts
+    const trimmed = alerts.slice(-200);
+    fs.writeFileSync(ALERTS_FILE, JSON.stringify(trimmed, null, 2));
+  } catch (err) {
+    // Silently ignore in read-only / serverless environments
+  }
 }
 
 // ── Threshold Rules ─────────────────────────────────────────────────

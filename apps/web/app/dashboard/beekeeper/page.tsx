@@ -115,7 +115,7 @@ export default function BeekeeperDashboard() {
             className="shrink-0 bg-white hover:bg-amber-50 text-amber-900 font-black text-xs sm:text-sm px-5 py-3 rounded-2xl transition-transform active:scale-95 shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>🍯</span>
-            <span>{isHi ? "शहद दर्ज करें" : "Log Harvest Now"}</span>
+            <span>{isHi ? "शहद निकालें" : "Harvest Honey"}</span>
             <ArrowRight size={16} />
           </Link>
         </section>
@@ -161,7 +161,7 @@ export default function BeekeeperDashboard() {
 
       {/* ── The 3 Big Kisan Touch Tiles (1-Tap Primary Actions) ── */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Tile 1: Log Harvest */}
+        {/* Tile 1: Harvest Honey */}
         <Link
           href="/dashboard/beekeeper/harvest"
           className="group relative p-5 rounded-3xl bg-gradient-to-br from-amber-500 via-amber-600 to-amber-700 text-white shadow-md hover:shadow-xl hover:scale-[1.01] transition-all cursor-pointer flex flex-col justify-between min-h-[140px]"
@@ -176,7 +176,7 @@ export default function BeekeeperDashboard() {
           </div>
           <div className="mt-4">
             <h3 className="text-xl font-extrabold font-[family-name:var(--font-outfit)]">
-              {isHi ? "शहद निकालें" : "Log Honey Harvest"}
+              {isHi ? "शहद निकालें" : "Harvest Honey"}
             </h3>
             <p className="text-xs text-amber-100/90 mt-1">
               {isHi ? "वजन दर्ज करें और डिजिटल रसीद पाएं" : "Enter harvested weight & record batch"}

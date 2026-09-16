@@ -54,8 +54,6 @@ export const honeyApi = {
   },
   simulateHiveAI: (id: string, data: any) =>
     fetchApi<any>(`/ai/hive/${id}`, { method: "POST", body: JSON.stringify(data) }),
-  analyzeImage: (data: any) =>
-    fetchApi<any>("/ai/analyze-image", { method: "POST", body: JSON.stringify(data) }),
   analyzeReport: (data: any) =>
     fetchApi<any>("/ai/analyze-report", { method: "POST", body: JSON.stringify(data) }),
   chatAI: (data: { query: string; hiveCode?: string; sessionId?: string; telemetry?: any; history?: any[] }) =>

@@ -227,7 +227,7 @@ export default function BeekeeperHarvestPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-outfit)] text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)]">
-            {isHi ? "शहद निकालें व दर्ज करें" : "Log Honey Harvest"}
+            {isHi ? "शहद निकालें व दर्ज करें" : "Harvest Honey"}
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
             {isHi

@@ -43,7 +43,7 @@ const NAV_ITEMS: Record<UserRole, { label: string; labelKey?: string; path: stri
   BEEKEEPER: [
     { label: "Home (होम)", path: "/dashboard/beekeeper", icon: "🏠" },
     { label: "My Hives (मेरे बक्से)", path: "/dashboard/beekeeper/hives", icon: "🐝" },
-    { label: "Log Harvest (शहद निकालें)", path: "/dashboard/beekeeper/harvest", icon: "🍯" },
+    { label: "Harvest Honey (शहद निकालें)", path: "/dashboard/beekeeper/harvest", icon: "🍯" },
     { label: "Bee Doctor (रोग जांच)", path: "/dashboard/beekeeper/disease-guide", icon: "🩺" },
     { label: "Scan QR (स्कैन)", path: "/dashboard/beekeeper/scan", icon: "📱" },
   ],
