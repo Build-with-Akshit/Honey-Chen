@@ -44,6 +44,11 @@ import {
   ShoppingBasket,
   ArrowRightLeft,
   Store,
+  ChevronsLeft,
+  ChevronsRight,
+  LogOut,
+  Menu,
+  X,
   type LucideIcon,
 } from "lucide-react";
 
@@ -336,35 +341,50 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </nav>
 
         {/* Footer controls */}
-        <div className="border-t p-4" style={{ borderColor: "var(--line)" }}>
+        <div className="border-t p-3" style={{ borderColor: "var(--line)" }}>
           {sidebarOpen ? (
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="flex-1 rounded-lg border py-1.5 text-xs font-semibold transition-colors"
+                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-all hover:bg-[var(--bg-muted)]"
                 style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
+                title="Collapse Sidebar (Ctrl + \)"
               >
-                Collapse
+                <ChevronsLeft size={16} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
+                <span>Collapse</span>
               </button>
               <button
+                type="button"
                 onClick={logout}
-                className="flex-1 rounded-lg border py-1.5 text-xs font-semibold transition-colors"
+                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-all hover:bg-rose-50 hover:border-rose-200"
                 style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+                title={t("logout")}
               >
-                {t("logout")}
+                <LogOut size={15} className="shrink-0 text-[var(--ink-mute)] group-hover:text-rose-600 transition-colors" />
+                <span>{t("logout")}</span>
               </button>
             </div>
           ) : (
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="w-full rounded-lg border bg-white py-2 transition-all"
-              style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
-              title="Expand Sidebar (Ctrl + \)"
-            >
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" />
-              </svg>
-            </button>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="group flex h-10 w-10 items-center justify-center rounded-xl border bg-white shadow-2xs hover:bg-[var(--bg-muted)] hover:border-amber-400 text-[var(--ink-soft)] hover:text-amber-700 transition-all cursor-pointer"
+                style={{ borderColor: "var(--line)" }}
+                title="Expand Sidebar (Ctrl + \)"
+              >
+                <ChevronsRight size={18} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="group flex h-9 w-9 items-center justify-center rounded-xl border border-transparent hover:bg-rose-50 hover:border-rose-200 text-[var(--ink-mute)] hover:text-rose-600 transition-all cursor-pointer"
+                title={t("logout")}
+              >
+                <LogOut size={16} className="shrink-0" />
+              </button>
+            </div>
           )}
         </div>
       </aside>
@@ -383,14 +403,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               style={{ color: "var(--ink-soft)" }}
               aria-label="Toggle sidebar"
             >
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d={sidebarOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16M4 18h16"}
-                />
-              </svg>
+              {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
 
             <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate">

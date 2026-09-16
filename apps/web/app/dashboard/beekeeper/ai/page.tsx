@@ -683,15 +683,6 @@ export default function BeekeeperAIPage() {
                 </span>
               )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 mt-1">
-              <span className="text-xs font-bold text-amber-900/70">
-                KVIC Honey Mission &amp; MSME Rural Agronomy Framework
-              </span>
-              <span className="badge bg-amber-100/90 text-amber-900 border border-amber-300 text-[10px] font-black">
-                SIH 2026 GROUNDED ARCHITECTURE
-              </span>
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -731,45 +722,6 @@ export default function BeekeeperAIPage() {
               <span>🧪</span>
               <span>{simulatorOpen ? "Hide Simulator" : "AI Stress Test Simulator"}</span>
             </button>
-          </div>
-        </div>
-
-        {/* ─── SIH Pitch Strategy Value Proposition Strip ───────────────── */}
-        <div className="mt-4 pt-4 border-t border-amber-200/70 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="flex items-center gap-3 bg-white/85 p-3 rounded-2xl border border-amber-200/80 shadow-2xs">
-            <span className="text-xl">📡</span>
-            <div className="min-w-0">
-              <span className="font-extrabold text-amber-950 text-xs block">
-                Sentinel Hive Scaling (1:50)
-              </span>
-              <span className="text-[11px] text-amber-900/70 font-medium line-clamp-1">
-                1 IoT Node instruments 50 boxes • ₹3,600 vs ₹2L legacy CAPEX
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 bg-white/85 p-3 rounded-2xl border border-amber-200/80 shadow-2xs">
-            <span className="text-xl">📈</span>
-            <div className="min-w-0">
-              <span className="font-extrabold text-amber-950 text-xs block">
-                Farmer Income Boost (+26.4%)
-              </span>
-              <span className="text-[11px] text-amber-900/70 font-medium line-clamp-1">
-                Moisture-predicted harvest stops 30% fermentation price cuts
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 bg-white/85 p-3 rounded-2xl border border-amber-200/80 shadow-2xs">
-            <span className="text-xl">🛡️</span>
-            <div className="min-w-0">
-              <span className="font-extrabold text-amber-950 text-xs block">
-                Physical-Digital Trust Anchor
-              </span>
-              <span className="text-[11px] text-amber-900/70 font-medium line-clamp-1">
-                Solves GIGO: Smart contract mints ONLY after NABL C4 pass
-              </span>
-            </div>
           </div>
         </div>
 
