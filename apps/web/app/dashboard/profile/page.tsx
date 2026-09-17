@@ -189,7 +189,7 @@ export default function ProfilePage() {
                 <h2 className="text-lg font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
                   {user.name}
                 </h2>
-                <div className="flex items-center justify-center gap-2 mt-2">
+                <div className="flex items-center justify-center gap-2 mt-2 md:justify-start">
                   <StatusBadge state="pass" label={user.role} />
                 </div>
               </div>
