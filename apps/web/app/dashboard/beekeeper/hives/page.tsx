@@ -13,16 +13,37 @@ export default function BeekeeperHivesPage() {
   const [newFlower, setNewFlower] = useState("Mustard Flower (Sarson)");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadHives = () => {
+  const loadHives = (isBackground = false) => {
+    if (!isBackground) setLoading(true);
     honeyApi
       .getHives()
-      .then(setHives)
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setHives(data);
+          try {
+            localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
+          } catch (e) {}
+        }
+      })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadHives();
+    // 1. Instant Cache Hydration (0ms render)
+    try {
+      const cached = localStorage.getItem("honeychain_cache_hives");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setHives(parsed);
+          setLoading(false);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Stale-While-Revalidate in background
+    loadHives(true);
   }, []);
 
   const handleAddHive = async (e: React.FormEvent) => {

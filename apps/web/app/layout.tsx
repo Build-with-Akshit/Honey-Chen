@@ -3,6 +3,7 @@ import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/hooks/useAuth";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { BeekeeperAudioProvider } from "@/context/BeekeeperAudioContext";
 import RouteTracker from "@/components/RouteTracker";
 
 const inter = Inter({
@@ -51,8 +52,10 @@ export default function RootLayout({
       <body suppressHydrationWarning className={`${inter.variable} ${devanagari.variable} font-sans antialiased min-h-screen`}>
         <LanguageProvider>
           <AuthProvider>
-            <RouteTracker />
-            {children}
+            <BeekeeperAudioProvider>
+              <RouteTracker />
+              {children}
+            </BeekeeperAudioProvider>
           </AuthProvider>
         </LanguageProvider>
         <script

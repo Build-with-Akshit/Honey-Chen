@@ -3,13 +3,11 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { useLanguage } from "@/context/LanguageContext";
-import { AudioSpeaker } from "@/components/ui/AudioSpeaker";
+import { useSetPageAudio } from "@/context/BeekeeperAudioContext";
 import {
   Stethoscope,
   AlertTriangle,
   CheckCircle2,
-  ShieldCheck,
-  PhoneCall,
   Search,
   Sparkles,
   Leaf,
@@ -199,58 +197,28 @@ export default function BeeDoctorPage() {
   );
 
   const audioText = isHindi
-    ? "मधुमक्खी डॉक्टर सेवा केंद्र। यदि छत्ते में मुड़े हुए पंखों वाली मक्खियां दिखें, तो यह वारोआ माइट का लक्षण है। इसके लिए 15 ग्राम थाइमोल जालीदार डिब्बी में रखें। बरसात के दिनों में दो अनुपात एक चीनी की चाशनी देकर भुखमरी से बचाएं। आपातकालीन सहायता के लिए केवीआईसी पुणे हेल्पलाइन पर संपर्क करें।"
-    : "Bee Doctor Diagnostic Center. If bees emerge with deformed wings, it indicates Varroa mite infestation. Treat with 15 grams thymol crystals. During monsoon, feed two to one sugar syrup to prevent starvation. For emergency support, contact KVIC CBRTI Pune helpline.";
+    ? "मधुमक्खी डॉक्टर सेवा केंद्र। यदि छत्ते में मुड़े हुए पंखों वाली मक्खियां दिखें, तो यह वारोआ माइट का लक्षण है। इसके लिए 15 ग्राम थाइमोल जालीदार डिब्बी में रखें। बरसात के दिनों में दो अनुपात एक चीनी की चाशनी देकर भुखमरी से बचाएं।"
+    : "Bee Doctor Diagnostic Center. If bees emerge with deformed wings, it indicates Varroa mite infestation. Treat with 15 grams thymol crystals. During monsoon, feed two to one sugar syrup to prevent starvation.";
+
+  // Connect live voice script to dedicated top-bar voice AI
+  useSetPageAudio(audioText);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-semibold mb-2">
-            <Stethoscope size={13} />
-            {isHindi ? "रोग निदान एवं जैविक उपचार" : "Apiary Pathology & Natural Cure"}
-          </div>
-          <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
-            {isHindi ? "मधुमक्खी डॉक्टर (Bee Doctor — Rog Nivaran)" : "Bee Doctor: Diagnosis & Organic Remedies"}
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            {isHindi
-              ? "प्रमुख रोगों के दृश्य लक्षण, केवीआईसी अनुमोदित जैविक देसी उपचार एवं रोकथाम सलाह"
-              : "Visual symptom diagnosis, KVIC-approved natural remedies, and pest prevention guidelines"}
-          </p>
+      <div>
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-semibold mb-2">
+          <Stethoscope size={13} />
+          {isHindi ? "रोग निदान एवं जैविक उपचार" : "Apiary Pathology & Natural Cure"}
         </div>
-        <div className="flex items-center gap-2">
-          <AudioSpeaker text={audioText} label={isHindi ? "डॉक्टर की सलाह सुनें" : "Listen Doctor Advice"} />
-        </div>
-      </div>
-
-      {/* Emergency Helpline Card */}
-      <div className="bg-gradient-to-r from-emerald-800 to-teal-900 rounded-[var(--radius-xl)] p-5 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={20} className="text-emerald-300" />
-            <h2 className="font-bold text-base font-[family-name:var(--font-outfit)]">
-              {isHindi
-                ? "केवीआईसी केंद्रीय मधुमक्खी अनुसंधान संस्थान (CBRTI, Pune) हेल्पलाइन"
-                : "KVIC Central Bee Research & Training Institute (CBRTI) Helpline"}
-            </h2>
-          </div>
-          <p className="text-xs text-white/80 max-w-2xl">
-            {isHindi
-              ? "किसी अज्ञात बीमारी या छत्ते में अचानक मृत्यु दर बढ़ने पर तुरंत सरकारी कृषि वैज्ञानिकों से नि:शुल्क मार्गदर्शन प्राप्त करें।"
-              : "Direct emergency assistance from KVIC apiary scientists for unusual colony mortality or pest outbreaks."}
-          </p>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <a
-            href="tel:18001801551"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white text-emerald-900 font-bold text-xs shadow hover:bg-emerald-50 transition-colors"
-          >
-            <PhoneCall size={14} className="text-emerald-700" />
-            <span>1800-180-1551 (Toll-Free)</span>
-          </a>
-        </div>
+        <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
+          {isHindi ? "मधुमक्खी डॉक्टर: रोग निवारण" : "Bee Doctor: Diagnosis & Organic Remedies"}
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          {isHindi
+            ? "प्रमुख रोगों के दृश्य लक्षण, केवीआईसी अनुमोदित जैविक देसी उपचार एवं रोकथाम सलाह"
+            : "Visual symptom diagnosis, KVIC-approved natural remedies, and pest prevention guidelines"}
+        </p>
       </div>
 
       {/* Search Input */}
@@ -327,7 +295,7 @@ export default function BeeDoctorPage() {
                   <div>
                     <h4 className="font-bold text-[var(--text-primary)] mb-2 flex items-center gap-1.5 text-xs">
                       <AlertTriangle size={14} className="text-red-500" />
-                      {isHindi ? "पहचान के मुख्य दृश्य लक्षण (Visible Symptoms):" : "Key Visual Diagnostic Symptoms:"}
+                      {isHindi ? "पहचान के मुख्य दृश्य लक्षण:" : "Key Visual Diagnostic Symptoms:"}
                     </h4>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {(isHindi ? disease.symptomsHi : disease.symptoms).map((sym, idx) => (
@@ -343,7 +311,7 @@ export default function BeeDoctorPage() {
                   <div className="p-4 bg-emerald-50/70 rounded-[var(--radius-lg)] border border-emerald-200">
                     <h4 className="font-bold text-emerald-950 mb-2 flex items-center gap-1.5 text-xs">
                       <Leaf size={14} className="text-emerald-600" />
-                      {isHindi ? "केवीआईसी जैविक एवं देसी उपचार विधि (Organic Remedies):" : "KVIC Approved Organic Treatments:"}
+                      {isHindi ? "केवीआईसी जैविक एवं देसी उपचार विधि:" : "KVIC Approved Organic Treatments:"}
                     </h4>
                     <div className="space-y-2 text-emerald-900">
                       {(isHindi ? disease.organicRemedyHi : disease.organicRemedy).map((rem, idx) => (
@@ -365,7 +333,7 @@ export default function BeeDoctorPage() {
                     </div>
                     <div>
                       <p className="font-bold text-[var(--text-primary)] mb-0.5">
-                        {isHindi ? "स्थायी रोकथाम (Prevention):" : "Permanent Prevention:"}
+                        {isHindi ? "स्थायी रोकथाम:" : "Permanent Prevention:"}
                       </p>
                       <p>{isHindi ? disease.preventionHi : disease.prevention}</p>
                     </div>

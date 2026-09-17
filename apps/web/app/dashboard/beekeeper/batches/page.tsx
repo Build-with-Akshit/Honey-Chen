@@ -24,9 +24,29 @@ export default function BeekeeperBatchesPage() {
   const [transferring, setTransferring] = useState(false);
 
   useEffect(() => {
+    // 1. Instant Cache Hydration (0ms render)
+    try {
+      const cached = localStorage.getItem("honeychain_cache_batches");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setBatches(parsed);
+          setLoading(false);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Stale-While-Revalidate in background
     honeyApi
       .getBatches()
-      .then(setBatches)
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setBatches(data);
+          try {
+            localStorage.setItem("honeychain_cache_batches", JSON.stringify(data));
+          } catch (e) {}
+        }
+      })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   }, []);

@@ -21,6 +21,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import DangerTakeover from "@/components/ui/DangerTakeover";
+import { speakSpeechText } from "@/lib/speech";
 
 /* ── Status glyph (design.md §5.3 — shape, not color) ── */
 function StatusGlyph({
@@ -82,20 +83,14 @@ function stageIcon(stage: string): IconKey {
   }
 }
 
-/* ── Inline TTS speak (content.md §7: hi-IN, rate 0.95) ── */
+/* ── Inline TTS speak (content.md §7: robust cross-browser speech) ── */
 function useSpeak() {
   const { language } = useLanguage();
   return (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = language === "hi" ? "hi-IN" : "en-IN";
-    u.rate = 0.95;
-    const v = window.speechSynthesis
-      .getVoices()
-      .find((v) => (language === "hi" ? v.lang.startsWith("hi") || v.name.includes("Hindi") : v.lang.startsWith("en")));
-    if (v) u.voice = v;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    speakSpeechText({
+      text,
+      language: language as "hi" | "en",
+    });
   };
 }
 

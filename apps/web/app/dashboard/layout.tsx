@@ -20,6 +20,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
+import Footer from "@/components/Footer";
+import BeekeeperVoiceButton from "@/components/ui/BeekeeperVoiceButton";
 import {
   House,
   Hexagon,
@@ -49,6 +51,8 @@ import {
   LogOut,
   Menu,
   X,
+  Heart,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -66,51 +70,58 @@ const NAV_ITEMS: Record<
   { label: string; labelKey?: string; path: string; icon: LucideIcon; hideOnDesktop?: boolean }[]
 > = {
   ADMIN: [
-    { label: "Overview", path: "/dashboard/admin", icon: LayoutDashboard },
-    { label: "Clusters", path: "/dashboard/admin/clusters", icon: MapPin },
-    { label: "Beekeepers", path: "/dashboard/admin/beekeepers", icon: Users },
-    { label: "All Batches", path: "/dashboard/admin/batches", icon: Package },
-    { label: "Analytics", path: "/dashboard/admin/analytics", icon: Activity },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/admin", icon: LayoutDashboard },
+    { label: "Clusters", labelKey: "nav.clusters", path: "/dashboard/admin/clusters", icon: MapPin },
+    { label: "Beekeepers", labelKey: "nav.beekeepers", path: "/dashboard/admin/beekeepers", icon: Users },
+    { label: "All Batches", labelKey: "nav.allBatches", path: "/dashboard/admin/batches", icon: Package },
+    { label: "Analytics", labelKey: "nav.analytics", path: "/dashboard/admin/analytics", icon: Activity },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   BEEKEEPER: [
-    { label: "Home (होम)", path: "/dashboard/beekeeper", icon: House },
-    { label: "My Hives (मेरे बक्से)", path: "/dashboard/beekeeper/hives", icon: Hexagon },
-    { label: "Harvest Honey (शहद निकालें)", path: "/dashboard/beekeeper/harvest", icon: Droplets },
-    { label: "Sensor Data (सेंसर डेटा)", path: "/dashboard/beekeeper/iot", icon: Cpu },
-    { label: "AI Advisor (एआई सलाहकार)", path: "/dashboard/beekeeper/ai", icon: Brain },
-    { label: "Bee Doctor (रोग जांच)", path: "/dashboard/beekeeper/disease-guide", icon: Stethoscope },
-    { label: "Scan QR (स्कैन)", path: "/dashboard/beekeeper/scan", icon: QrCode, hideOnDesktop: true },
+    { label: "Home", labelKey: "nav.home", path: "/dashboard/beekeeper", icon: House },
+    { label: "My Hives", labelKey: "nav.hives", path: "/dashboard/beekeeper/hives", icon: Hexagon },
+    { label: "Harvest Honey", labelKey: "nav.harvest", path: "/dashboard/beekeeper/harvest", icon: Droplets },
+    { label: "Sensor Data", labelKey: "nav.iot", path: "/dashboard/beekeeper/iot", icon: Cpu },
+    { label: "AI Advisor", labelKey: "nav.ai", path: "/dashboard/beekeeper/ai", icon: Brain },
+    { label: "Bee Doctor", labelKey: "nav.doctor", path: "/dashboard/beekeeper/disease-guide", icon: Stethoscope },
+    { label: "Scan QR", labelKey: "nav.scan", path: "/dashboard/beekeeper/scan", icon: QrCode, hideOnDesktop: true },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   PROCESSOR: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
-    { label: "Incoming Raw Honey", path: "/dashboard/supply-chain/incoming", icon: Package },
-    { label: "Processing Queue", path: "/dashboard/supply-chain/processing", icon: Factory },
-    { label: "Processed Batches", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Raw Honey", labelKey: "nav.incomingRaw", path: "/dashboard/supply-chain/incoming", icon: Package },
+    { label: "Processing Queue", labelKey: "nav.processingQueue", path: "/dashboard/supply-chain/processing", icon: Factory },
+    { label: "Processed Batches", labelKey: "nav.processedBatches", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   LAB: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
-    { label: "Pending Tests", path: "/dashboard/supply-chain/pending", icon: FlaskConical },
-    { label: "Test Results", path: "/dashboard/supply-chain/results", icon: FileText },
-    { label: "Certificates", path: "/dashboard/supply-chain/certificates", icon: BadgeCheck },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Pending Tests", labelKey: "nav.pendingTests", path: "/dashboard/supply-chain/pending", icon: FlaskConical },
+    { label: "Test Results", labelKey: "nav.testResults", path: "/dashboard/supply-chain/results", icon: FileText },
+    { label: "Certificates", labelKey: "nav.certificates", path: "/dashboard/supply-chain/certificates", icon: BadgeCheck },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   DISTRIBUTOR: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
-    { label: "Incoming Shipments", path: "/dashboard/supply-chain/incoming", icon: Package },
-    { label: "Warehouse Stock", path: "/dashboard/supply-chain/warehouse", icon: Building2 },
-    { label: "In Transit", path: "/dashboard/supply-chain/transit", icon: Truck },
-    { label: "Dispatch History", path: "/dashboard/supply-chain/dispatch", icon: Send },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Shipments", labelKey: "nav.incomingShipments", path: "/dashboard/supply-chain/incoming", icon: Package },
+    { label: "Warehouse Stock", labelKey: "nav.warehouseStock", path: "/dashboard/supply-chain/warehouse", icon: Building2 },
+    { label: "In Transit", labelKey: "nav.inTransit", path: "/dashboard/supply-chain/transit", icon: Truck },
+    { label: "Dispatch History", labelKey: "nav.dispatchHistory", path: "/dashboard/supply-chain/dispatch", icon: Send },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   WHOLESALER: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
-    { label: "Incoming Purchases", path: "/dashboard/supply-chain/purchases", icon: ShoppingBasket },
-    { label: "Warehouse Inventory", path: "/dashboard/supply-chain/inventory", icon: Building2 },
-    { label: "Retailer Transfers", path: "/dashboard/supply-chain/transfers", icon: ArrowRightLeft },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Purchases", labelKey: "nav.purchases", path: "/dashboard/supply-chain/purchases", icon: ShoppingBasket },
+    { label: "Warehouse Inventory", labelKey: "nav.warehouseInventory", path: "/dashboard/supply-chain/inventory", icon: Building2 },
+    { label: "Retailer Transfers", labelKey: "nav.transfers", path: "/dashboard/supply-chain/transfers", icon: ArrowRightLeft },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   RETAILER: [
-    { label: "Overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
-    { label: "Incoming Shipments", path: "/dashboard/supply-chain/received", icon: Package },
-    { label: "Store Inventory", path: "/dashboard/supply-chain/inventory", icon: Store },
-    { label: "Sold Products", path: "/dashboard/supply-chain/sold", icon: CheckCircle2 },
+    { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
+    { label: "Incoming Shipments", labelKey: "nav.receivedShipments", path: "/dashboard/supply-chain/received", icon: Package },
+    { label: "Store Inventory", labelKey: "nav.storeInventory", path: "/dashboard/supply-chain/inventory", icon: Store },
+    { label: "Sold Products", labelKey: "nav.soldProducts", path: "/dashboard/supply-chain/sold", icon: CheckCircle2 },
+    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   NONE: [],
 };
@@ -233,23 +244,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const navItems = NAV_ITEMS[user.role] || [];
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      {/* Sidebar Overlay (Mobile) */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-30 bg-black/20 md:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
+    <div className="min-h-screen flex flex-col bg-[var(--page)]">
+      {/* Workspace Row: Sidebar + Main Content */}
+      <div className="flex flex-1 min-w-0">
+        {/* Sidebar Overlay (Mobile) */}
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-30 bg-black/20 md:hidden" onClick={() => setSidebarOpen(false)} />
+        )}
 
-      {/* Sidebar */}
-      <aside
-        className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
-          } sidebar fixed inset-y-0 left-0 z-40 flex min-w-0 shrink-0 flex-col md:relative md:z-0 transition-[transform,width] duration-300`}
-      >
+        {/* Sidebar */}
+        <aside
+          className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
+            } sidebar fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
+        >
         {/* Logo */}
         <div className="flex items-center gap-3 border-b p-4" style={{ borderColor: "var(--line)" }}>
-          <div
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10"
-            title={!sidebarOpen ? "Home (Alt + `)" : undefined}
-            onClick={() => router.push("/")}
+          <button
+            type="button"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10 hover:border-amber-500 hover:bg-amber-500/20 active:scale-95 transition-all"
+            title={sidebarOpen ? "Collapse Sidebar (Ctrl + \\)" : "Expand Sidebar (Ctrl + \\)"}
+            onClick={() => setSidebarOpen((prev) => !prev)}
+            aria-label={sidebarOpen ? "Collapse Sidebar" : "Expand Sidebar"}
           >
             <Image
               src="/favicon.png"
@@ -258,9 +273,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               height={36}
               className="h-full w-full object-cover"
             />
-          </div>
+          </button>
           {sidebarOpen && (
-            <div className="cursor-pointer" onClick={() => router.push("/")}>
+            <div
+              className="cursor-pointer min-w-0"
+              onClick={() => router.push(user.role === "BEEKEEPER" ? "/dashboard/beekeeper" : "/dashboard")}
+              title="Dashboard Home"
+            >
               <h1 className="text-lg font-bold leading-tight">{t("app.name")}</h1>
               <p className="-mt-0.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--ink-mute)" }}>
                 {user.role === "BEEKEEPER" ? t("dashboardTitle") : ROLE_NAMES[user.role]}
@@ -343,21 +362,30 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Footer controls */}
         <div className="border-t p-3" style={{ borderColor: "var(--line)" }}>
           {sidebarOpen ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-all hover:bg-[var(--bg-muted)]"
+                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-semibold whitespace-nowrap transition-all hover:bg-[var(--bg-muted)]"
                 style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
-                title="Collapse Sidebar (Ctrl + \)"
+                title={language === "hi" ? "साइडबार छुपाएं (Ctrl + \\)" : "Collapse Sidebar (Ctrl + \\)"}
               >
-                <ChevronsLeft size={16} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
-                <span>Collapse</span>
+                <ChevronsLeft size={15} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
+                <span>{language === "hi" ? "छुपाएं" : "Collapse"}</span>
               </button>
+              <Link
+                href="/"
+                className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all hover:bg-amber-50 hover:border-amber-300 text-[var(--ink-mute)] hover:text-amber-600"
+                style={{ borderColor: "var(--line)" }}
+                title={language === "hi" ? "मुख्य पृष्ठ (/)" : "Home (/)"}
+                aria-label="Home"
+              >
+                <House size={16} className="transition-colors" />
+              </Link>
               <button
                 type="button"
                 onClick={logout}
-                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold transition-all hover:bg-rose-50 hover:border-rose-200"
+                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-semibold whitespace-nowrap transition-all hover:bg-rose-50 hover:border-rose-200"
                 style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
                 title={t("logout")}
               >
@@ -372,10 +400,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setSidebarOpen(true)}
                 className="group flex h-10 w-10 items-center justify-center rounded-xl border bg-white shadow-2xs hover:bg-[var(--bg-muted)] hover:border-amber-400 text-[var(--ink-soft)] hover:text-amber-700 transition-all cursor-pointer"
                 style={{ borderColor: "var(--line)" }}
-                title="Expand Sidebar (Ctrl + \)"
+                title={language === "hi" ? "साइडबार खोलें (Ctrl + \\)" : "Expand Sidebar (Ctrl + \\)"}
               >
                 <ChevronsRight size={18} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
               </button>
+              <Link
+                href="/"
+                className="group flex h-9 w-9 items-center justify-center rounded-xl border border-transparent hover:bg-amber-50 hover:border-amber-200 text-[var(--ink-mute)] hover:text-amber-600 transition-all cursor-pointer"
+                title="Home"
+              >
+                <House size={16} className="shrink-0" />
+              </Link>
               <button
                 type="button"
                 onClick={logout}
@@ -390,7 +425,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Main content */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header
           className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6 lg:px-8 bg-white/95 backdrop-blur-md shadow-xs"
@@ -440,7 +475,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             )}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isBeekeeper && <BeekeeperVoiceButton />}
+
             <button
               type="button"
               onClick={() => cycleLanguage()}
@@ -495,10 +532,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <div className={`flex-1 overflow-auto p-4 sm:p-6 lg:p-8 ${isBeekeeper ? "pb-20 md:pb-8" : ""}`}>
+        <div className={`p-4 sm:p-6 lg:p-8 flex-1 ${isBeekeeper ? "pb-24 md:pb-12" : ""}`}>
           <div className="mx-auto max-w-6xl min-w-0">{children}</div>
         </div>
       </main>
+    </div>
+
+    {/* Full-Width Screen Bottom Footer */}
+    <Footer isBeekeeper={isBeekeeper} />
 
       {/* Mobile Bottom Navigation Bar (Beekeeper quick-access on mobile) */}
       {isBeekeeper && (

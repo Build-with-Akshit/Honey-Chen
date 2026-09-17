@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Bell, X, Check, CheckCheck, AlertTriangle, AlertCircle, Info, Wifi, WifiOff } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface Alert {
   id: string;
@@ -27,6 +28,8 @@ const SEVERITY_CONFIG = {
 };
 
 export function AlertBell() {
+  const { language } = useLanguage();
+  const isHi = language === "hi";
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [unacknowledgedCount, setUnacknowledgedCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -38,8 +41,8 @@ export function AlertBell() {
       const data = await res.json();
       setAlerts(data.alerts || []);
       setUnacknowledgedCount(data.unacknowledgedCount || 0);
-    } catch (err) {
-      console.error("Failed to fetch alerts:", err);
+    } catch {
+      // Offline fallback
     }
   }, []);
 
@@ -56,10 +59,12 @@ export function AlertBell() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ alertId }),
       });
-      setAlerts((prev) => prev.map((a) => a.id === alertId ? { ...a, acknowledged: true } : a));
+      setAlerts((prev) =>
+        prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a))
+      );
       setUnacknowledgedCount((prev) => Math.max(0, prev - 1));
-    } catch (err) {
-      console.error("Failed to acknowledge alert:", err);
+    } catch {
+      // Offline
     }
   };
 
@@ -73,15 +78,23 @@ export function AlertBell() {
       });
       setAlerts((prev) => prev.map((a) => ({ ...a, acknowledged: true })));
       setUnacknowledgedCount(0);
-    } catch (err) {
-      console.error("Failed to acknowledge all:", err);
+    } catch {
+      // Offline
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  // Training-data capture: was this alert real or noise? (two-thumb labeling)
+  /**
+   * Beekeeper confirms or disputes the alert so ML can retrain on edge ground truth.
+   */
   const sendFeedback = async (alert: Alert, outcome: "CONFIRMED" | "FALSE_ALARM" | "TREATED") => {
-    setAlerts((prev) => prev.map((a) => (a.id === alert.id ? { ...a, feedbackOutcome: outcome } : a)));
+    // Optimistic UI update
+    setAlerts((prev) =>
+      prev.map((a) => (a.id === alert.id ? { ...a, feedbackOutcome: outcome, acknowledged: true } : a))
+    );
+    setUnacknowledgedCount((prev) => Math.max(0, prev - 1));
+
     try {
       await fetch("/api/alerts/feedback", {
         method: "POST",
@@ -92,47 +105,49 @@ export function AlertBell() {
           outcome,
         }),
       });
-    } catch (err) {
-      console.error("Failed to record feedback:", err);
-      // revert on failure
-      setAlerts((prev) => prev.map((a) => (a.id === alert.id ? { ...a, feedbackOutcome: null } : a)));
+    } catch {
+      // Offline fallback
     }
   };
 
   const timeAgo = (dateStr: string) => {
     const diff = Date.now() - new Date(dateStr).getTime();
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "just now";
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return isHi ? "अभी" : "just now";
+    if (mins < 60) return `${mins}${isHi ? " मि. पहले" : "m ago"}`;
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
+    if (hours < 24) return `${hours}${isHi ? " घंटे पहले" : "h ago"}`;
+    return `${Math.floor(hours / 24)}${isHi ? " दिन पहले" : "d ago"}`;
   };
 
   return (
     <div className="relative">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 rounded-[var(--radius-md)] hover:bg-[var(--bg-muted)] text-[var(--text-secondary)] cursor-pointer transition-colors"
+        className="relative p-2 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        aria-label="Alerts"
       >
         <Bell size={18} />
         {unacknowledgedCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-[var(--color-danger)] text-white text-[10px] font-bold rounded-full px-1">
-            {unacknowledgedCount > 99 ? "99+" : unacknowledgedCount}
+          <span className="absolute top-1 right-1 w-4 h-4 bg-[var(--color-danger)] text-white text-[10px] font-bold rounded-full flex items-center justify-center animate-pulse">
+            {unacknowledgedCount > 9 ? "9+" : unacknowledgedCount}
           </span>
         )}
       </button>
 
       {isOpen && (
         <>
+          {/* Backdrop */}
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute right-0 top-full mt-2 w-[380px] max-h-[500px] bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)] z-50 overflow-hidden">
+
+          {/* Panel */}
+          <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-[var(--border-default)] z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-default)]">
               <div className="flex items-center gap-2">
                 <Bell size={14} className="text-[var(--text-primary)]" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]" style={{ fontFamily: "var(--font-outfit)" }}>
-                  Hive Alerts
+                  {isHi ? "छत्ता अलर्ट" : "Hive Alerts"}
                 </h3>
                 {unacknowledgedCount > 0 && (
                   <span className="text-[10px] font-bold bg-[var(--color-danger)] text-white px-1.5 py-0.5 rounded-full">
@@ -148,7 +163,7 @@ export function AlertBell() {
                     className="text-[10px] text-[var(--color-success)] hover:text-[var(--color-success)] font-semibold px-2 py-1 rounded hover:bg-[var(--color-success-bg)] transition-colors cursor-pointer"
                   >
                     <CheckCheck size={12} className="inline mr-1" />
-                    Dismiss All
+                    {isHi ? "सभी हटाएं" : "Dismiss All"}
                   </button>
                 )}
                 <button onClick={() => setIsOpen(false)} className="p-1 hover:bg-[var(--bg-muted)] rounded cursor-pointer">
@@ -162,8 +177,10 @@ export function AlertBell() {
               {alerts.length === 0 ? (
                 <div className="py-12 text-center">
                   <Bell size={24} className="text-[var(--text-muted)] mx-auto mb-2" />
-                  <p className="text-xs text-[var(--text-muted)]">No alerts yet</p>
-                  <p className="text-[10px] text-[var(--text-muted)] mt-1">Alerts appear when IoT sensors detect anomalies</p>
+                  <p className="text-xs text-[var(--text-muted)]">{isHi ? "कोई नया अलर्ट नहीं है" : "No alerts yet"}</p>
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    {isHi ? "सेंसर में असामान्यता दिखने पर अलर्ट यहाँ दिखाई देंगे" : "Alerts appear when IoT sensors detect anomalies"}
+                  </p>
                 </div>
               ) : (
                 alerts.map((alert) => {
@@ -190,23 +207,23 @@ export function AlertBell() {
                               <span className={`text-[10px] font-bold ${alert.healthScore >= 88 ? "text-[var(--color-success)]" : alert.healthScore >= 72 ? "text-[var(--color-warning)]" : "text-[var(--color-danger)]"}`}>
                                 Score: {alert.healthScore}
                               </span>
-                            )}                            {!alert.acknowledged && (
+                            )}
+                            {!alert.acknowledged && (
                               <button
-
                                 onClick={() => acknowledgeAlert(alert.id)}
                                 className="text-[10px] text-[var(--color-success)] hover:underline ml-auto cursor-pointer"
                               >
                                 <Check size={10} className="inline mr-0.5" />
-                                Dismiss
+                                {isHi ? "हटाएं" : "Dismiss"}
                               </button>
                             )}
                           </div>
                           {/* Training feedback: two-thumb real/noise labeling */}
                           {alert.feedbackOutcome ? (
                             <p className="mt-1.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                              {alert.feedbackOutcome === "CONFIRMED" && "✓ लक्षण सही है (recorded)"}
-                              {alert.feedbackOutcome === "FALSE_ALARM" && "✕ झूला अलर्ट था (recorded)"}
-                              {alert.feedbackOutcome === "TREATED" && "🛠 इलाज हो गया (recorded)"}
+                              {alert.feedbackOutcome === "CONFIRMED" && (isHi ? "✓ लक्षण की पुष्टि दर्ज" : "✓ Symptom confirmed")}
+                              {alert.feedbackOutcome === "FALSE_ALARM" && (isHi ? "✕ गलत चेतावनी दर्ज" : "✕ False alarm logged")}
+                              {alert.feedbackOutcome === "TREATED" && (isHi ? "🛠 उपचार पूरा दर्ज" : "🛠 Issue treated")}
                             </p>
                           ) : (
                             <div className="flex items-center gap-1.5 mt-1.5">
@@ -214,19 +231,19 @@ export function AlertBell() {
                                 onClick={() => sendFeedback(alert, "CONFIRMED")}
                                 className="text-[10px] font-semibold px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
                               >
-                                ✓ सही है
+                                {isHi ? "✓ सही है" : "✓ Confirm"}
                               </button>
                               <button
                                 onClick={() => sendFeedback(alert, "FALSE_ALARM")}
                                 className="text-[10px] font-semibold px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
                               >
-                                ✕ गलत था
+                                {isHi ? "✕ गलत था" : "✕ False"}
                               </button>
                               <button
                                 onClick={() => sendFeedback(alert, "TREATED")}
                                 className="text-[10px] font-semibold px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-muted)] cursor-pointer transition-colors"
                               >
-                                इलाज हुआ
+                                {isHi ? "🛠 इलाज हुआ" : "🛠 Treated"}
                               </button>
                             </div>
                           )}

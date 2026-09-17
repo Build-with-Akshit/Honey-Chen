@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { useLanguage } from "@/context/LanguageContext";
-import { AudioSpeaker } from "@/components/ui/AudioSpeaker";
+import { useSetPageAudio } from "@/context/BeekeeperAudioContext";
 import {
   Truck,
   Calendar,
@@ -95,27 +95,25 @@ export default function MobileProcessingVanPage() {
     ? "केवीआईसी मोबाइल प्रोसेसिंग वैन सुविधा। वैन नंबर पीयू शून्य एक दो सितंबर को आपके सोनीपत क्लस्टर आ रही है। यह वैन खेत पर ही तीन सौ किलोग्राम तक शहद का फिल्ट्रेशन और नमी परीक्षण करती है। आप अपना स्लॉट अभी बुक कर सकते हैं।"
     : "KVIC Mobile Honey Processing Van service. Van number PU-01 arrives at Sonipat cluster on 2nd September. It features on-the-spot filtration and moisture testing for up to 300 kilograms per day. You can book your slot now.";
 
+  // Connect live voice script to dedicated top-bar voice AI
+  useSetPageAudio(audioText);
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--honey-50)] border border-[var(--honey-200)] text-[var(--honey-700)] text-xs font-semibold mb-2">
-            <Sparkles size={13} className="text-[var(--honey-600)]" />
-            {isHindi ? "केवीआईसी 2022 नवाचार पहल" : "KVIC 2022 PIB Flagship Initiative"}
-          </div>
-          <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
-            {isHindi ? "केवीआईसी मोबाइल हनी प्रोसेसिंग वैन" : "KVIC Mobile Honey Processing Van"}
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            {isHindi
-              ? "गाँव-खेत पर ही 300 किग्रा/दिन शुद्धिकरण, नमी नियंत्रण एवं त्वरित लैब टेस्टिंग"
-              : "In-situ 300 KG/8-hr filtration, moisture reduction & instant lab testing at farm gate"}
-          </p>
+      <div>
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--honey-50)] border border-[var(--honey-200)] text-[var(--honey-700)] text-xs font-semibold mb-2">
+          <Sparkles size={13} className="text-[var(--honey-600)]" />
+          {isHindi ? "केवीआईसी 2022 नवाचार पहल" : "KVIC 2022 PIB Flagship Initiative"}
         </div>
-        <div className="flex items-center gap-2">
-          <AudioSpeaker text={audioText} label={isHindi ? "वैन की जानकारी सुनें" : "Listen Van Info"} />
-        </div>
+        <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
+          {isHindi ? "केवीआईसी मोबाइल हनी प्रोसेसिंग वैन" : "KVIC Mobile Honey Processing Van"}
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          {isHindi
+            ? "गाँव-खेत पर ही 300 किग्रा/दिन शुद्धिकरण, नमी नियंत्रण एवं त्वरित लैब टेस्टिंग"
+            : "In-situ 300 KG/8-hr filtration, moisture reduction & instant lab testing at farm gate"}
+        </p>
       </div>
 
       {/* Feature Highlight Banner */}
@@ -140,7 +138,7 @@ export default function MobileProcessingVanPage() {
             <div>
               <p className="text-xs text-white/80 font-medium">{isHindi ? "नमी नियंत्रण (FSSAI)" : "Moisture Control"}</p>
               <p className="text-lg font-bold font-[family-name:var(--font-outfit)]">&lt; 20% Standard</p>
-              <p className="text-xs text-white/70 mt-0.5">{isHindi ? "खमीर (fermentation) से बचाव" : "Prevents crystallization"}</p>
+              <p className="text-xs text-white/70 mt-0.5">{isHindi ? "किण्वन व खमीर से बचाव" : "Prevents fermentation"}</p>
             </div>
           </div>
 
@@ -174,7 +172,7 @@ export default function MobileProcessingVanPage() {
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-[family-name:var(--font-outfit)] text-lg font-bold text-[var(--text-primary)]">
-              {isHindi ? "मोबाइल वैन का भ्रमण कार्यक्रम (Schedule)" : "Active Mobile Van Cluster Fleet"}
+              {isHindi ? "मोबाइल वैन का भ्रमण कार्यक्रम" : "Active Mobile Van Cluster Fleet"}
             </h2>
             <span className="text-xs font-semibold text-[var(--honey-700)] bg-[var(--honey-50)] px-2.5 py-1 rounded-full border border-[var(--honey-200)]">
               {isHindi ? "3 वैन कार्यरत" : "3 Vans Active"}
@@ -208,7 +206,7 @@ export default function MobileProcessingVanPage() {
                       {van.status === "EN_ROUTE" && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                           <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                          {isHindi ? "रास्ते में है (En Route)" : "En Route"}
+                          {isHindi ? "रास्ते में है" : "En Route"}
                         </span>
                       )}
                       {van.status === "OPERATIONAL" && (
@@ -220,7 +218,7 @@ export default function MobileProcessingVanPage() {
                       {van.status === "SCHEDULED" && (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                           <Clock size={12} />
-                          {isHindi ? "निर्धारित (Scheduled)" : "Scheduled"}
+                          {isHindi ? "निर्धारित" : "Scheduled"}
                         </span>
                       )}
                     </div>
@@ -254,7 +252,7 @@ export default function MobileProcessingVanPage() {
                           : "bg-[var(--honey-100)] text-[var(--honey-800)] hover:bg-[var(--honey-200)]"
                       }`}
                     >
-                      {isSelected ? (isHindi ? "चयनित (Selected)" : "Selected") : (isHindi ? "यह वैन चुनें" : "Select Van")}
+                      {isSelected ? (isHindi ? "चयनित ✓" : "Selected ✓") : (isHindi ? "यह वैन चुनें" : "Select Van")}
                     </button>
                   </div>
                 </div>
@@ -343,7 +341,7 @@ export default function MobileProcessingVanPage() {
 
                 <div>
                   <label className="block font-semibold text-[var(--text-secondary)] mb-1">
-                    {isHindi ? "बी-बॉक्स पहचान संख्या (Hive Code)" : "Source Hive Code"}
+                    {isHindi ? "बी-बॉक्स पहचान संख्या" : "Source Hive Code"}
                   </label>
                   <input
                     type="text"
@@ -375,19 +373,19 @@ export default function MobileProcessingVanPage() {
 
                 <div>
                   <label className="block font-semibold text-[var(--text-secondary)] mb-1">
-                    {isHindi ? "फूल का प्रकार (Flora Source)" : "Floral Origin"}
+                    {isHindi ? "फूल का प्रकार" : "Floral Origin"}
                   </label>
                   <select
                     value={honeyType}
                     onChange={(e) => setHoneyType(e.target.value)}
                     className="input text-xs"
                   >
-                    <option value="Mustard Flower (Sarson)">सरसों (Mustard Flower - Sarson)</option>
-                    <option value="Eucalyptus (Safeda)">सफेदा (Eucalyptus - Safeda)</option>
-                    <option value="Litchi Flower">लीची (Litchi Flower - Muzaffarpur)</option>
-                    <option value="Sunflower (Surajmukhi)">सूरजमुखी (Sunflower)</option>
-                    <option value="Multiflora (Wild Forest)">जंगली शहद (Multiflora Forest)</option>
-                    <option value="Jamun Flower">जामुन (Jamun Flower)</option>
+                    <option value="Mustard Flower (Sarson)">{isHindi ? "सरसों का फूल" : "Mustard Flower"}</option>
+                    <option value="Eucalyptus (Safeda)">{isHindi ? "सफेदा / यूकेलिप्टस" : "Eucalyptus (Safeda)"}</option>
+                    <option value="Litchi Flower">{isHindi ? "लीची का फूल" : "Litchi Flower"}</option>
+                    <option value="Sunflower (Surajmukhi)">{isHindi ? "सूरजमुखी" : "Sunflower"}</option>
+                    <option value="Multiflora (Wild Forest)">{isHindi ? "जंगली बहुपुष्पी शहद" : "Wild Multiflora"}</option>
+                    <option value="Jamun Flower">{isHindi ? "जामुन का फूल" : "Jamun Flower"}</option>
                   </select>
                 </div>
 
@@ -408,7 +406,7 @@ export default function MobileProcessingVanPage() {
                   className="btn-primary w-full py-2.5 text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <Truck size={14} />
-                  {isHindi ? "स्लॉट आरक्षित करें (Book Slot)" : "Confirm Reservation"}
+                  {isHindi ? "स्लॉट आरक्षित करें" : "Confirm Reservation"}
                 </button>
               </form>
             )}

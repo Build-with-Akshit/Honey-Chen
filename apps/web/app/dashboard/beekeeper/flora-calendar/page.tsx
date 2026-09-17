@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { useLanguage } from "@/context/LanguageContext";
-import { AudioSpeaker } from "@/components/ui/AudioSpeaker";
+import { useSetPageAudio } from "@/context/BeekeeperAudioContext";
 import {
   Flower2,
   Compass,
@@ -152,34 +152,32 @@ export default function FloraCalendarPage() {
     ? "भारतीय फूल एवं प्रवास कैलेंडर। वर्तमान में हरियाणा और राजस्थान में सरसों का फूल सक्रिय है। यह कॉलोनी बढ़ाने और भरपूर शहद उत्पादन के लिए सर्वोत्तम है। मार्च में बक्सों को लीची के बागों में मुजफ्फरपुर या रामनगर ले जाने की सलाह दी जाती है।"
     : "Indian Flora and Migratory Beekeeping Calendar. Currently Mustard Sarson is active in Haryana and Rajasthan. It provides very high nectar yield. For March, migrating boxes to Litchi orchards in Muzaffarpur or Ramnagar is recommended for premium monofloral honey.";
 
+  // Connect live voice script to dedicated top-bar voice AI
+  useSetPageAudio(audioText);
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--honey-50)] border border-[var(--honey-200)] text-[var(--honey-700)] text-xs font-semibold mb-2">
-            <Compass size={13} className="text-[var(--honey-600)]" />
-            {isHindi ? "प्रवासी मधुमक्खी पालन गाइड" : "Migratory Apiary Intelligence"}
-          </div>
-          <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
-            {isHindi ? "भारतीय फूल एवं प्रवास कैलेंडर (Flora Calendar)" : "Indian Flora Bloom & Migration Calendar"}
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            {isHindi
-              ? "मौसम के अनुसार फूलों का खिलना, प्रवास योजना और अधिकतम शहद उत्पादन गाइड"
-              : "Track seasonal nectar flows, plan box relocation, and maximize monofloral honey yield"}
-          </p>
+      <div>
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--honey-50)] border border-[var(--honey-200)] text-[var(--honey-700)] text-xs font-semibold mb-2">
+          <Compass size={13} className="text-[var(--honey-600)]" />
+          {isHindi ? "प्रवासी मधुमक्खी पालन गाइड" : "Migratory Apiary Intelligence"}
         </div>
-        <div className="flex items-center gap-2">
-          <AudioSpeaker text={audioText} label={isHindi ? "कैलेंडर की जानकारी सुनें" : "Listen Flora Advisory"} />
-        </div>
+        <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
+          {isHindi ? "भारतीय फूल एवं प्रवास कैलेंडर" : "Indian Flora Bloom & Migration Calendar"}
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1">
+          {isHindi
+            ? "मौसम के अनुसार फूलों का खिलना, प्रवास योजना और अधिकतम शहद उत्पादन गाइड"
+            : "Track seasonal nectar flows, plan box relocation, and maximize monofloral honey yield"}
+        </p>
       </div>
 
       {/* Migration Route Visualizer */}
       <div className="bg-gradient-to-r from-amber-900 via-[var(--honey-800)] to-orange-900 rounded-[var(--radius-xl)] p-6 text-white shadow-md relative overflow-hidden">
         <h2 className="text-base font-bold font-[family-name:var(--font-outfit)] mb-2 flex items-center gap-2">
           <Sparkles size={18} className="text-[var(--honey-400)]" />
-          {isHindi ? "वार्षिक प्रवास चक्र (Annual Migration Route)" : "Recommended Annual Migration Circuit"}
+          {isHindi ? "वार्षिक प्रवास चक्र" : "Recommended Annual Migration Circuit"}
         </h2>
         <p className="text-xs text-white/80 max-w-2xl mb-6">
           {isHindi
@@ -220,7 +218,7 @@ export default function FloraCalendarPage() {
         {/* Left 2 Cols: Flora Timeline List */}
         <div className="lg:col-span-2 space-y-3">
           <h2 className="font-[family-name:var(--font-outfit)] text-lg font-bold text-[var(--text-primary)]">
-            {isHindi ? "प्रमुख भारतीय शहद वनस्पति (Flora List)" : "Major Indian Honey Floral Sources"}
+            {isHindi ? "प्रमुख भारतीय शहद वनस्पतियाँ" : "Major Indian Honey Floral Sources"}
           </h2>
 
           <div className="space-y-3">

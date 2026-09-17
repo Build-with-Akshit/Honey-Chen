@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import QRScannerWidget from "@/components/QRScannerWidget";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
+import Footer from "@/components/Footer";
 
 /** Journey strip (design.md §5.3 shape language; content.md §4.2 labels). */
 const JOURNEY: { icon: IconKey; key: string }[] = [
@@ -262,87 +263,75 @@ export default function Home() {
     );
 
   return (
-    <main className="min-h-[100dvh] w-full">
-      {/* ── Mobile shell: the exact column users liked ── */}
-      <div className="mx-auto w-full max-w-[480px] px-4 pb-10 lg:hidden">
-        <header
-          className="flex items-center justify-between py-3"
-          style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}
-        >
-          {header}
-        </header>
-        {heroCopy}
-        {!isLoading && user && (
-          <section className="mt-8">
-            <Link href={dashboardFor(user.role)} className="btn-primary w-full">
-              <AppIcon name="home" size={24} ariaLabel="" />
-              {t("land.tile.beekeeperSub")}
-            </Link>
-            <button onClick={logout} className="btn-ghost mt-2 w-full text-[14px]">
-              <AppIcon name="logout" size={20} ariaLabel="" />
-              {t("logout")}
-            </button>
-          </section>
-        )}
-        {scanCard}
-        {entryTiles}
-        {journey}
-        {demoEntry}
-        {isLoading && (
-          <div className="mt-8 space-y-3" aria-busy="true">
-            <div className="skeleton h-16 w-full" />
-            <div className="skeleton h-16 w-full" />
-          </div>
-        )}
-        <footer className="mt-12 border-t pt-6 text-center" style={{ borderColor: "var(--line)" }}>
-          <p className="text-[14px]" style={{ color: "var(--ink-mute)" }}>
-            {t("kvicTitle")}
-          </p>
-        </footer>
-      </div>
-
-      {/* ── Desktop composition (lg+) ── */}
-      <div className="hidden lg:block">
-        <header
-          className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b px-8 py-4"
-          style={{ borderColor: "var(--line)" }}
-        >
-          {header}
-        </header>
-
-        <div className="mx-auto w-full max-w-[1200px] px-8 pb-16">
-          {/* Hero: copy left, scan card right */}
-          <div className="grid grid-cols-[1.15fr_0.85fr] items-center gap-16 pt-20">
-            {heroCopy}
-            <div className="mx-auto w-full max-w-[520px]">{scanCard}</div>
-          </div>
-
+    <main className="min-h-[100dvh] w-full flex flex-col justify-between">
+      <div className="flex-1">
+        {/* ── Mobile shell: the exact column users liked ── */}
+        <div className="mx-auto w-full max-w-[480px] px-4 pb-12 lg:hidden">
+          <header
+            className="flex items-center justify-between py-3"
+            style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}
+          >
+            {header}
+          </header>
+          {heroCopy}
+          {!isLoading && user && (
+            <section className="mt-8">
+              <Link href={dashboardFor(user.role)} className="btn-primary w-full">
+                <AppIcon name="home" size={24} ariaLabel="" />
+                {t("land.tile.beekeeperSub")}
+              </Link>
+              <button onClick={logout} className="btn-ghost mt-2 w-full text-[14px]">
+                <AppIcon name="logout" size={20} ariaLabel="" />
+                {t("logout")}
+              </button>
+            </section>
+          )}
+          {scanCard}
           {entryTiles}
           {journey}
           {demoEntry}
-
-          {/* Desktop loading skeleton */}
           {isLoading && (
-            <div className="mt-14 grid grid-cols-3 gap-4" aria-busy="true">
-              <div className="skeleton h-28 w-full" />
-              <div className="skeleton h-28 w-full" />
-              <div className="skeleton h-28 w-full" />
+            <div className="mt-8 space-y-3" aria-busy="true">
+              <div className="skeleton h-16 w-full" />
+              <div className="skeleton h-16 w-full" />
             </div>
           )}
+        </div>
 
-          <footer
-            className="mt-20 flex items-center justify-between border-t pt-8"
+        {/* ── Desktop composition (lg+) ── */}
+        <div className="hidden lg:block">
+          <header
+            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b px-8 py-4"
             style={{ borderColor: "var(--line)" }}
           >
-            <p className="text-[14px] font-medium" style={{ color: "var(--ink-soft)" }}>
-              {t("kvicTitle")}
-            </p>
-            <p className="text-[13px]" style={{ color: "var(--ink-mute)" }}>
-              {t("land.foot.rights")}
-            </p>
-          </footer>
+            {header}
+          </header>
+
+          <div className="mx-auto w-full max-w-[1200px] px-8 pb-16">
+            {/* Hero: copy left, scan card right */}
+            <div className="grid grid-cols-[1.15fr_0.85fr] items-center gap-16 pt-20">
+              {heroCopy}
+              <div className="mx-auto w-full max-w-[520px]">{scanCard}</div>
+            </div>
+
+            {entryTiles}
+            {journey}
+            {demoEntry}
+
+            {/* Desktop loading skeleton */}
+            {isLoading && (
+              <div className="mt-14 grid grid-cols-3 gap-4" aria-busy="true">
+                <div className="skeleton h-28 w-full" />
+                <div className="skeleton h-28 w-full" />
+                <div className="skeleton h-28 w-full" />
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Screen Bottom Full-Width Footer */}
+      <Footer />
     </main>
   );
 }

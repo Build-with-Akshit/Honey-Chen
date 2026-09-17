@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
+import { speakSpeechText } from "@/lib/speech";
 
 export interface DangerTakeoverProps {
   open: boolean;
@@ -31,9 +32,13 @@ export default function DangerTakeover({
   const { t, language } = useLanguage();
   const [speaking, setSpeaking] = useState(false);
   const spokenRef = useRef(false);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
 
   const stopSpeech = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (cancelSpeechRef.current) {
+      cancelSpeechRef.current();
+      cancelSpeechRef.current = null;
+    } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     setSpeaking(false);
@@ -58,25 +63,26 @@ export default function DangerTakeover({
     };
   }, [open, stopVibration, stopSpeech]);
 
-  const speak = useCallback(() => {
+  const speak = useCallback(async () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const script =
       t(`danger.${kind}.speak`) || t(`danger.${kind}.body`, { reason: reason ?? "" });
-    const utterance = new SpeechSynthesisUtterance(script);
-    utterance.lang = language === "hi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.95;
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find((v) =>
-      language === "hi"
-        ? v.lang.startsWith("hi") || v.name.includes("Hindi")
-        : v.lang.startsWith("en")
-    );
-    if (voice) utterance.voice = voice;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    setSpeaking(true);
+
+    const cancelFn = await speakSpeechText({
+      text: script,
+      language: language as "hi" | "en",
+      onStart: () => setSpeaking(true),
+      onEnd: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+      onError: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+    });
+
+    cancelSpeechRef.current = cancelFn;
   }, [kind, reason, t, language]);
 
   const handleAcknowledge = () => {

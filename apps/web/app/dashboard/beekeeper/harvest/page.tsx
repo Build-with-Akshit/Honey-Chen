@@ -34,20 +34,43 @@ export default function BeekeeperHarvestPage() {
   const [hivesLoading, setHivesLoading] = useState(true);
 
   useEffect(() => {
+    // 1. Instant Cache Hydration (0ms render)
+    try {
+      const cached = localStorage.getItem("honeychain_cache_hives");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setHives(parsed);
+          setHivesLoading(false);
+          setFormData((prev) => ({
+            ...prev,
+            hiveCode: parsed[0].hiveCode,
+            honeyType: parsed[0].flowerSource || prev.honeyType,
+            originLocation: parsed[0].location || prev.originLocation,
+          }));
+          setSelectedHiveCodes([parsed[0].hiveCode]);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Stale-While-Revalidate in background
     honeyApi
       .getHives()
       .then((data) => {
-        setHives(data);
-        if (data.length > 0) {
-          setFormData((prev) => ({
-            ...prev,
-            hiveCode: data[0].hiveCode,
-            honeyType: data[0].flowerSource || prev.honeyType,
-            originLocation: data[0].location || prev.originLocation,
-          }));
-          setSelectedHiveCodes([data[0].hiveCode]);
-        } else {
-          setFormData((prev) => ({ ...prev, hiveCode: "" }));
+        if (Array.isArray(data)) {
+          setHives(data);
+          try {
+            localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
+          } catch (e) {}
+          if (data.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              hiveCode: prev.hiveCode || data[0].hiveCode,
+              honeyType: data[0].flowerSource || prev.honeyType,
+              originLocation: data[0].location || prev.originLocation,
+            }));
+            setSelectedHiveCodes((prev) => (prev.length === 0 ? [data[0].hiveCode] : prev));
+          }
         }
       })
       .catch(console.error)
@@ -255,7 +278,7 @@ export default function BeekeeperHarvestPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "अद्वितीय बैच आईडी (Batch ID)" : "Unique Batch ID"}
+                  {isHi ? "अद्वितीय बैच आईडी" : "Unique Batch ID"}
                 </label>
                 <input
                   type="text"
@@ -367,7 +390,7 @@ export default function BeekeeperHarvestPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "निकासी तिथि (Harvest Date)" : "Harvest Date"}
+                  {isHi ? "निकासी तिथि" : "Harvest Date"}
                 </label>
                 <input
                   type="date"
@@ -382,7 +405,7 @@ export default function BeekeeperHarvestPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "स्थान (Apiary Location)" : "Harvest Location (Apiary Cluster)"}
+                  {isHi ? "एपियरी स्थान" : "Harvest Location (Apiary Cluster)"}
                 </label>
                 <input
                   type="text"
