@@ -406,7 +406,7 @@ export default function BeekeeperDashboard() {
                 <div className="mt-3 flex items-center gap-2">
                   {isReady ? (
                     <Link
-                      href="/dashboard/beekeeper/harvest"
+                      href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
                       className="btn-primary !min-h-[38px] flex-1 text-xs font-bold justify-center flex items-center gap-1.5"
                     >
                       <Droplets size={14} className="fill-white/30" />

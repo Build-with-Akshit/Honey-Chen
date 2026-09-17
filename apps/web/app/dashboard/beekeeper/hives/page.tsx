@@ -86,6 +86,19 @@ export default function BeekeeperHivesPage() {
   const [gpsDetecting, setGpsDetecting] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<string>("");
 
+  // Hive Harvest Readiness Filter (All vs Ready vs Maturing)
+  const [filterStatus, setFilterStatus] = useState<"all" | "ready" | "maturing">("all");
+
+  const readyHivesCount = hives.filter((h) => (h.latestReading?.weight ?? 0) >= 38.0).length;
+  const maturingHivesCount = Math.max(0, hives.length - readyHivesCount);
+
+  const filteredHives = hives.filter((h) => {
+    const isReady = (h.latestReading?.weight ?? 0) >= 38.0;
+    if (filterStatus === "ready") return isReady;
+    if (filterStatus === "maturing") return !isReady;
+    return true;
+  });
+
   const isHiveCodeValid = HIVE_CODE_REGEX.test(newHiveCode.trim().toUpperCase());
 
   const loadHives = (isBackground = false) => {
@@ -566,115 +579,208 @@ export default function BeekeeperHivesPage() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {hives.map((hive) => {
-            const temp = hive.latestReading?.temperature ?? 34.2;
-            const hum = hive.latestReading?.humidity ?? 64.8;
-            const weight = hive.latestReading?.weight ?? 38.45;
-            const health = hive.healthScore ?? 92;
-
-            return (
-              <div
-                key={hive.id}
-                className="p-5 rounded-3xl bg-white border border-amber-200 hover:border-amber-400 hover:shadow-md transition-all space-y-4 flex flex-col justify-between group"
+        <div className="space-y-4">
+          {/* Quick Filter Bar & Honey Readiness Status */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-amber-200/90 shadow-2xs">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setFilterStatus("all")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  filterStatus === "all"
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
               >
-                {/* Header */}
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-base text-amber-950">
-                          {hive.hiveCode}
-                        </span>
-                        <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full">
-                          ACTIVE
-                        </span>
-                        {hive.latitude && (
-                          <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded-md" title="GPS Locked">
-                            📍 GPS
-                          </span>
-                        )}
+                {isHi ? "सभी बक्से" : "All Hives"} ({hives.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("ready")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  filterStatus === "ready"
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
+                }`}
+              >
+                <span>🍯</span>
+                <span>{isHi ? "शहद तैयार" : "Ready for Harvest"} ({readyHivesCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterStatus("maturing")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  filterStatus === "maturing"
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "bg-blue-50 text-blue-900 border border-blue-200 hover:bg-blue-100"
+                }`}
+              >
+                <span>⏳</span>
+                <span>{isHi ? "पक रहा है" : "Maturing (< 38 kg)"} ({maturingHivesCount})</span>
+              </button>
+            </div>
+
+            <span className="text-[11px] font-semibold text-gray-500">
+              {isHi
+                ? "KVIC मानक: केवल 38.0 kg+ भार वाले पके छत्तों से ही शहद निकालें"
+                : "KVIC Rule: Only ripe colonies ≥ 38.0 kg gross weight are harvest-eligible"}
+            </span>
+          </div>
+
+          {filteredHives.length === 0 ? (
+            <div className="p-8 text-center bg-white rounded-2xl border border-gray-200 text-gray-500 text-xs font-semibold">
+              {isHi ? "इस फ़िल्टर में कोई छत्ता नहीं मिला" : "No hives match this filter."}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredHives.map((hive) => {
+                const temp = hive.latestReading?.temperature ?? 34.2;
+                const hum = hive.latestReading?.humidity ?? 64.8;
+                const weight = hive.latestReading?.weight ?? 38.45;
+                const health = hive.healthScore ?? 92;
+                const isReady = weight >= 38.0;
+
+                return (
+                  <div
+                    key={hive.id}
+                    className={`p-5 rounded-3xl bg-white border-2 transition-all space-y-4 flex flex-col justify-between group ${
+                      isReady
+                        ? "border-amber-300 hover:border-amber-400 shadow-xs hover:shadow-md"
+                        : "border-gray-200/80 hover:border-gray-300 opacity-95"
+                    }`}
+                  >
+                    {/* Header */}
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-black text-base text-amber-950">
+                              {hive.hiveCode}
+                            </span>
+                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full">
+                              ACTIVE
+                            </span>
+                            {isReady ? (
+                              <span className="text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
+                                <span>🍯</span>
+                                <span>{isHi ? "शहद तैयार" : "Ready"}</span>
+                              </span>
+                            ) : (
+                              <span
+                                className="text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-full flex items-center gap-1"
+                                title={isHi ? `शहद परिपक्व हो रहा है (${weight} kg < 38 kg)` : `Maturing (${weight} kg < 38 kg)`}
+                              >
+                                <span>⏳</span>
+                                <span>{isHi ? "पक रहा है" : "Maturing"}</span>
+                              </span>
+                            )}
+                            {hive.latitude && (
+                              <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded-md" title="GPS Locked">
+                                📍 GPS
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-amber-800/80 font-medium mt-0.5 line-clamp-1" title={hive.location}>
+                            📍 {hive.location}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHive(hive.id, hive.hiveCode)}
+                          className="w-7 h-7 rounded-lg text-amber-800/40 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-xs transition-colors cursor-pointer"
+                          title="Remove Hive"
+                        >
+                          🗑️
+                        </button>
                       </div>
-                      <p className="text-xs text-amber-800/80 font-medium mt-0.5 line-clamp-1" title={hive.location}>
-                        📍 {hive.location}
-                      </p>
+
+                      <div className="flex items-center justify-between text-xs text-amber-900 bg-amber-50/70 px-3 py-1.5 rounded-xl border border-amber-100">
+                        <span className="font-semibold truncate max-w-[170px]" title={hive.flowerSource}>
+                          🌸 {hive.flowerSource}
+                        </span>
+                        <span className="font-mono font-bold text-emerald-800 shrink-0">
+                          Health: {health}%
+                        </span>
+                      </div>
+
+                      {hive.beeColonyType && (
+                        <div className="text-[11px] text-gray-500 italic px-1 flex items-center justify-between">
+                          <span>Species:</span>
+                          <span className="font-medium text-gray-700">{hive.beeColonyType}</span>
+                        </div>
+                      )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteHive(hive.id, hive.hiveCode)}
-                      className="w-7 h-7 rounded-lg text-amber-800/40 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center text-xs transition-colors cursor-pointer"
-                      title="Remove Hive"
-                    >
-                      🗑️
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-amber-900 bg-amber-50/70 px-3 py-1.5 rounded-xl border border-amber-100">
-                    <span className="font-semibold truncate max-w-[170px]" title={hive.flowerSource}>
-                      🌸 {hive.flowerSource}
-                    </span>
-                    <span className="font-mono font-bold text-emerald-800 shrink-0">
-                      Health: {health}%
-                    </span>
-                  </div>
-
-                  {hive.beeColonyType && (
-                    <div className="text-[11px] text-gray-500 italic px-1 flex items-center justify-between">
-                      <span>Species:</span>
-                      <span className="font-medium text-gray-700">{hive.beeColonyType}</span>
+                    {/* 3 Telemetry Metrics */}
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs bg-[#fffdf9] p-3 rounded-2xl border border-amber-200/80">
+                      <div>
+                        <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                          {isHi ? "ब्रूड" : "Brood"}
+                        </span>
+                        <span className="font-mono font-black text-xs text-amber-950">{temp}°C</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                          {isHi ? "नमी" : "Humidity"}
+                        </span>
+                        <span className="font-mono font-black text-xs text-amber-950">{hum}%</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                          {isHi ? "वजन" : "Mass"}
+                        </span>
+                        <span className={`font-mono font-black text-xs ${isReady ? "text-emerald-700 font-extrabold" : "text-gray-700"}`}>
+                          {weight} kg
+                        </span>
+                      </div>
                     </div>
-                  )}
-                </div>
 
-                {/* 3 Telemetry Metrics */}
-                <div className="grid grid-cols-3 gap-2 text-center text-xs bg-[#fffdf9] p-3 rounded-2xl border border-amber-200/80">
-                  <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
-                      {isHi ? "ब्रूड" : "Brood"}
-                    </span>
-                    <span className="font-mono font-black text-xs text-amber-950">{temp}°C</span>
+                    {/* Action Buttons: Only Ready hives can be harvested */}
+                    <div className="flex items-center gap-2 pt-1 border-t border-amber-100">
+                      <Link
+                        href="/dashboard/beekeeper/iot"
+                        className="flex-1 text-center py-2 px-2 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        📡 {isHi ? "सेंसर" : "Sensors"}
+                      </Link>
+
+                      <Link
+                        href={`/dashboard/beekeeper/ai?hive=${encodeURIComponent(hive.hiveCode)}`}
+                        className="flex-1 text-center py-2 px-2 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
+                      >
+                        🤖 {isHi ? "AI सलाह" : "Ask AI"}
+                      </Link>
+
+                      {isReady ? (
+                        <Link
+                          href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
+                          className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-extrabold text-white bg-amber-500 hover:bg-amber-600 transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1"
+                        >
+                          <span>🍯</span>
+                          <span>{isHi ? "शहद निकालें" : "Harvest"}</span>
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="flex-1 text-center py-2 px-2 rounded-xl text-[11px] font-semibold text-gray-400 bg-gray-100/90 border border-gray-200 cursor-not-allowed select-none flex items-center justify-center gap-1"
+                          title={
+                            isHi
+                              ? `शहद अभी पक रहा है (वजन ${weight} kg — निकासी हेतु 38.0 kg आवश्यक)`
+                              : `Honey still maturing (${weight} kg — 38.0 kg required for harvest)`
+                          }
+                        >
+                          <span>⏳</span>
+                          <span>{isHi ? "तैयार नहीं" : "Not Ready"}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
-                      {isHi ? "नमी" : "Humidity"}
-                    </span>
-                    <span className="font-mono font-black text-xs text-amber-950">{hum}%</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
-                      {isHi ? "वजन" : "Mass"}
-                    </span>
-                    <span className="font-mono font-black text-xs text-emerald-800">{weight} kg</span>
-                  </div>
-                </div>
-
-                {/* 3 Obvious Action Buttons */}
-                <div className="flex items-center gap-2 pt-1 border-t border-amber-100">
-                  <Link
-                    href="/dashboard/beekeeper/iot"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    📡 Sensors
-                  </Link>
-
-                  <Link
-                    href="/dashboard/beekeeper/ai"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    🤖 Ask AI
-                  </Link>
-
-                  <Link
-                    href="/dashboard/beekeeper/harvest"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-white bg-amber-500 hover:bg-amber-600 transition-colors shadow-2xs cursor-pointer"
-                  >
-                    🍯 Harvest
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

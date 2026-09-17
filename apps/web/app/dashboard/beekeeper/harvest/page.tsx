@@ -115,6 +115,8 @@ export default function BeekeeperHarvestPage() {
   const [copiedHash, setCopiedHash] = useState(false);
 
   useEffect(() => {
+    const urlParamHive = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("hive") : null;
+
     // 1. Instant Cache Hydration (0ms render)
     try {
       const cached = localStorage.getItem("honeychain_cache_hives");
@@ -123,17 +125,20 @@ export default function BeekeeperHarvestPage() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setHives(parsed);
           setHivesLoading(false);
-          const firstHive = parsed[0];
-          const initialQty = computeTotalQuantity([firstHive.hiveCode], parsed);
-          const initialLoc = getHiveLocationStr(firstHive);
+          const chosenHive =
+            (urlParamHive && parsed.find((h: any) => h.hiveCode === urlParamHive)) ||
+            parsed.find((h: any) => (h.latestReading?.weight ?? 0) >= 38.0) ||
+            parsed[0];
+          const initialQty = computeTotalQuantity([chosenHive.hiveCode], parsed);
+          const initialLoc = getHiveLocationStr(chosenHive);
           setFormData((prev) => ({
             ...prev,
-            hiveCode: firstHive.hiveCode,
-            honeyType: firstHive.flowerSource || prev.honeyType,
+            hiveCode: chosenHive.hiveCode,
+            honeyType: chosenHive.flowerSource || prev.honeyType,
             originLocation: initialLoc,
             quantityKg: prev.quantityKg || initialQty,
           }));
-          setSelectedHiveCodes([firstHive.hiveCode]);
+          setSelectedHiveCodes([chosenHive.hiveCode]);
         }
       }
     } catch (e) {}
@@ -148,17 +153,20 @@ export default function BeekeeperHarvestPage() {
             localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
           } catch (e) {}
           if (data.length > 0) {
-            const firstHive = data[0];
-            const initialQty = computeTotalQuantity([firstHive.hiveCode], data);
-            const initialLoc = getHiveLocationStr(firstHive);
+            const chosenHive =
+              (urlParamHive && data.find((h: any) => h.hiveCode === urlParamHive)) ||
+              data.find((h: any) => (h.latestReading?.weight ?? 0) >= 38.0) ||
+              data[0];
+            const initialQty = computeTotalQuantity([chosenHive.hiveCode], data);
+            const initialLoc = getHiveLocationStr(chosenHive);
             setFormData((prev) => ({
               ...prev,
-              hiveCode: prev.hiveCode || firstHive.hiveCode,
-              honeyType: firstHive.flowerSource || prev.honeyType,
+              hiveCode: prev.hiveCode || chosenHive.hiveCode,
+              honeyType: chosenHive.flowerSource || prev.honeyType,
               originLocation: initialLoc,
               quantityKg: prev.quantityKg || initialQty,
             }));
-            setSelectedHiveCodes((prev) => (prev.length === 0 ? [firstHive.hiveCode] : prev));
+            setSelectedHiveCodes((prev) => (prev.length === 0 ? [chosenHive.hiveCode] : prev));
           }
         }
       })
@@ -484,6 +492,7 @@ export default function BeekeeperHarvestPage() {
                     {hives.map((h) => {
                       const selected = selectedHiveCodes.includes(h.hiveCode);
                       const isPrimary = selectedHiveCodes[0] === h.hiveCode;
+                      const isReady = (h.latestReading?.weight ?? 0) >= 38.0;
                       return (
                         <button
                           key={h.hiveCode}
@@ -494,16 +503,25 @@ export default function BeekeeperHarvestPage() {
                               ? isPrimary
                                 ? "bg-amber-600 text-white shadow-xs"
                                 : "bg-amber-100 text-amber-900 border border-amber-300"
-                              : "bg-gray-100 text-gray-600 hover:bg-gray-200 border border-transparent"
+                              : isReady
+                              ? "bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
+                              : "bg-gray-100 text-gray-500 hover:bg-gray-200 border border-transparent"
                           }`}
                         >
                           {isPrimary && <span title="Primary hive">★</span>}
+                          {isReady && !selected && <span title="Ready to harvest">🍯</span>}
                           <span>{h.hiveCode}</span>
-                          {h.flowerSource && (
-                            <span className="text-[10px] opacity-75 font-normal">
-                              ({h.flowerSource.split(" ")[0]})
-                            </span>
-                          )}
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              selected && isPrimary
+                                ? "text-amber-100"
+                                : isReady
+                                ? "text-amber-800"
+                                : "text-gray-400 font-normal"
+                            }`}
+                          >
+                            {isReady ? (isHi ? "✓ तैयार" : "✓ Ready") : (isHi ? "पक रहा" : "Maturing")}
+                          </span>
                         </button>
                       );
                     })}
@@ -517,6 +535,19 @@ export default function BeekeeperHarvestPage() {
                       ? "बैच हैश में इन सभी बक्सों की क्रमबद्ध पहचान शामिल होगी"
                       : "Multi-hive cryptographic hash v2"}
                   </p>
+                )}
+                {selectedHiveCodes.some((code) => {
+                  const hive = hives.find((h) => h.hiveCode === code);
+                  return (hive?.latestReading?.weight ?? 0) < 38.0;
+                }) && (
+                  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+                    <span>⚠️</span>
+                    <span>
+                      {isHi
+                        ? "चेतावनी: चयनित बक्सों में से कुछ का वजन 38.0 kg से कम है (शहद अभी पूरी तरह नहीं पका है)।"
+                        : "Caution: Selected hives include immature colonies (< 38.0 kg). Unripe honey may have moisture > 20%."}
+                    </span>
+                  </div>
                 )}
               </div>
 
