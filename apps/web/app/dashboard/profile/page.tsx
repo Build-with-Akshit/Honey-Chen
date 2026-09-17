@@ -179,7 +179,7 @@ export default function ProfilePage() {
         {/* Left Column: User Identity Card */}
         <div className="space-y-5">
           <Card className="p-6 text-center shadow-sm border border-[var(--line)]">
-            <div className="block md:flex gap-6 items-center">
+            <div className="block md:flex gap-6 items-center pb-4">
               <div>
                 <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 mx-auto flex items-center justify-center text-white font-bold text-3xl shadow-md mb-4 border-2 border-amber-300 md:my-auto">
                   {user.name.charAt(0).toUpperCase()}
@@ -196,7 +196,7 @@ export default function ProfilePage() {
             </div>
 
             {/* KVIC Honey Mission Cluster Info */}
-            <div className="mt-6 pt-5 border-t border-[var(--line)] text-left space-y-2.5">
+            <div className="pt-5 border-t border-[var(--line)] text-left space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 bg-amber-50/80 p-2.5 rounded-lg border border-amber-200">
                 <MapPin size={15} className="text-amber-600 shrink-0" />
                 <div className="min-w-0">
