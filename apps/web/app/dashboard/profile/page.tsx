@@ -175,9 +175,9 @@ export default function ProfilePage() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6">
+      <div className="space-y-6">
         {/* Left Column: User Identity Card */}
-        <div className="md:col-span-2 space-y-5">
+        <div className="space-y-5">
           <Card className="p-6 text-center shadow-sm border border-[var(--line)]">
             <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 mx-auto flex items-center justify-center text-white font-bold text-3xl shadow-md mb-4 border-2 border-amber-300">
               {user.name.charAt(0).toUpperCase()}
@@ -208,7 +208,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Right Column: Settings & Preferences */}
-        <div className="md:col-span-2 space-y-6">
+        <div className="space-y-6">
           {/* 1. Language Preferences (खाता भाषा प्राथमिकता) */}
           <Card className="p-6 space-y-4 shadow-sm border border-[var(--line)]">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
