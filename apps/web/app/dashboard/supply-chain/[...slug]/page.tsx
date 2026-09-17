@@ -71,7 +71,16 @@ function TransferButton({ batch, user, onDone }: { batch: any; user: any; onDone
     setUsersLoading(true);
     try {
       const { honeyApi } = await import("@/lib/api");
-      const data = await honeyApi.getUsers();
+      // 🏛️ KVIC Supply Chain Protocol: restrict target actors based on current role
+      let roleFilter: { role?: string; roles?: string } | undefined = undefined;
+      if (user?.role === "PROCESSOR") {
+        roleFilter = { roles: "DISTRIBUTOR,LAB" };
+      } else if (user?.role === "DISTRIBUTOR") {
+        roleFilter = { roles: "WHOLESALER,RETAILER" };
+      } else if (user?.role === "WHOLESALER") {
+        roleFilter = { role: "RETAILER" };
+      }
+      const data = await honeyApi.getUsers(roleFilter);
       setUsers(data || []);
     } catch (err) {
       console.error("Failed to fetch users:", err);

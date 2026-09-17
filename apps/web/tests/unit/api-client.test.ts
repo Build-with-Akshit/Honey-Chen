@@ -159,4 +159,28 @@ describe("honeyApi", () => {
       expect.any(Object)
     );
   });
+
+  it("getUsers calls GET /users and supports role filters", async () => {
+    (global.fetch as any).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve([]),
+    });
+
+    await honeyApi.getUsers();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/users",
+      expect.any(Object)
+    );
+
+    (global.fetch as any).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve([]),
+    });
+
+    await honeyApi.getUsers({ role: "PROCESSOR" });
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/users?role=PROCESSOR",
+      expect.any(Object)
+    );
+  });
 });

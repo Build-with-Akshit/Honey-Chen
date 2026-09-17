@@ -11,15 +11,15 @@ interface LanguageContextType {
 }
 
 const LanguageContext = createContext<LanguageContextType>({
-  language: "hi", // Hindi-first (plan.md decision #1)
+  language: "en", // English-first by default
   setLanguage: () => {},
   cycleLanguage: () => {},
   t: (key) => String(key),
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  // Hindi is the default; saved preference wins after first visit.
-  const [language, setLanguageState] = useState<Language>("hi");
+  // English is the default; saved preference wins after first visit.
+  const [language, setLanguageState] = useState<Language>("en");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -29,7 +29,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       setLanguageState(saved);
       document.documentElement.lang = saved;
     } else {
-      document.documentElement.lang = "hi";
+      document.documentElement.lang = "en";
     }
   }, []);
 

@@ -22,6 +22,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
 import BeekeeperVoiceButton from "@/components/ui/BeekeeperVoiceButton";
+import WalletGuideModal from "@/components/wallet/WalletGuideModal";
 import {
   House,
   Hexagon,
@@ -153,9 +154,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const isBeekeeper = user?.role === "BEEKEEPER";
 
-  // Aggressively prefetch all dashboard routes into browser cache so clicks are instant (0ms)
+  // In production, prefetch dashboard routes into browser cache. In dev mode, skip mass-prefetch to prevent dev-server bottleneck.
   useEffect(() => {
-    if (!user) return;
+    if (!user || process.env.NODE_ENV === "development") return;
     const items = NAV_ITEMS[user.role as UserRole] || [];
     // Small delay so initial page render isn't contested
     const timeout = setTimeout(() => {
@@ -556,7 +557,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             ) : (
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-gray-50/90 text-xs font-medium text-gray-700">
-                <span className="text-gray-500">{t("iotActive")}:</span>
+                <span className="text-gray-500">{t("wallet.network")}:</span>
                 {wallet.isConnected ? (
                   wallet.isCorrectNetwork ? (
                     <span className="flex items-center gap-1.5 font-semibold text-emerald-700">
@@ -596,39 +597,57 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {!wallet.isCorrectNetwork && (
                   <button
                     onClick={wallet.switchNetwork}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors shadow-xs"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors shadow-xs cursor-pointer"
                   >
                     <AppIcon name="warn" size={14} ariaLabel="" /> Switch Network
                   </button>
                 )}
-                <div className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 text-xs font-mono font-semibold text-gray-800 shadow-xs">
+                <button
+                  type="button"
+                  onClick={wallet.openModal}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 px-3 text-xs font-mono font-semibold text-gray-800 shadow-xs transition-colors cursor-pointer"
+                  title="View wallet details"
+                >
                   <span className="h-2 w-2 rounded-full bg-emerald-500" />
                   <span>{wallet.shortAddress}</span>
-                </div>
+                </button>
               </div>
             ) : (
               <div className="flex items-center gap-2 shrink-0">
-                {wallet.error && (
-                  <span
-                    className="hidden sm:inline-block max-w-[140px] truncate rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700"
-                    title={wallet.error}
-                  >
-                    {wallet.error}
-                  </span>
-                )}
                 <button
+                  type="button"
                   onClick={() => {
-                    if (!wallet.hasMetaMask) {
-                      window.open("https://metamask.io/download/", "_blank");
+                    if (!wallet.hasMetaMask || wallet.isConnecting) {
+                      wallet.openModal();
                     } else {
                       wallet.connect();
                     }
                   }}
-                  disabled={wallet.isConnecting}
-                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 px-4 text-xs font-bold text-white shadow-sm hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer border border-amber-600/30"
+                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+                    wallet.isConnecting
+                      ? "bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200 active:scale-[0.98] shadow-xs"
+                      : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-sm hover:shadow-md active:scale-[0.98] border-amber-600/30"
+                  }`}
+                  title={
+                    wallet.isConnecting
+                      ? "Approval pending in MetaMask - Click to view status or cancel"
+                      : undefined
+                  }
                 >
-                  <AppIcon name="wallet" size={15} ariaLabel="" />
-                  <span>{wallet.isConnecting ? "Connecting..." : "Connect Wallet"}</span>
+                  {wallet.isConnecting ? (
+                    <>
+                      <span className="relative flex h-2.5 w-2.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-600" />
+                      </span>
+                      <span>{t("wallet.connecting")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <AppIcon name="wallet" size={15} ariaLabel="" />
+                      <span>{t("wallet.connect")}</span>
+                    </>
+                  )}
                 </button>
               </div>
             )}
@@ -645,6 +664,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     {/* Full-Width Screen Bottom Footer */}
     <Footer isBeekeeper={isBeekeeper} />
+
+    {/* Web3 Wallet Assistant & Guidance Modal */}
+    <WalletGuideModal />
 
       {/* Mobile Bottom Navigation Bar (Beekeeper quick-access on mobile) */}
       {isBeekeeper && (

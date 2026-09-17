@@ -103,8 +103,6 @@ export default function CreateBatchPage() {
           // Quantity is stored in grams on the smart contract (18.5 KG = 18500)
           const quantityGrams = Math.floor(Number(formData.quantityKg) * 1000);
           const harvestTimestamp = Math.floor(new Date(formData.harvestDate || Date.now()).getTime() / 1000);
-
-          alert("Please approve the CREATE BATCH transaction in MetaMask to register this on the blockchain.");
           
           const tx = await contract.createBatch(
             formData.batchId,

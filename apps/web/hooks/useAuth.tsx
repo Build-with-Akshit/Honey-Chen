@@ -34,6 +34,16 @@ const AuthContext = createContext<AuthContextType>({
   checkAuth: async () => {},
 });
 
+export const DEMO_BEEKEEPER_FALLBACK: User = {
+  id: 1,
+  email: "ramesh.sonipat@gmail.com",
+  name: "Ramesh Kumar",
+  role: "BEEKEEPER",
+  phone: "+91 98765 43210",
+  walletAddress: "0x71C8360f38B6B2ceA6878bB99b109eF14C4F0fD2",
+  isVerified: true,
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -44,18 +54,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/auth/me");
       if (res.ok) {
         const data = await res.json();
-        setUser(data.user);
-      } else {
-        setUser(null);
+        if (data.user) {
+          setUser(data.user);
+          try {
+            localStorage.setItem("honeychain_user", JSON.stringify(data.user));
+          } catch (e) {}
+          return;
+        }
       }
-    } catch (error) {
+      // If unauthorized or no session on server, clear state
       setUser(null);
+      try {
+        localStorage.removeItem("honeychain_user");
+      } catch (e) {}
+    } catch (error) {
+      // Retain existing cached state only on network failure / offline
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
+    // Restore cached user immediately on mount (client-side) to eliminate delay
+    try {
+      const saved = localStorage.getItem("honeychain_user");
+      if (saved) {
+        setUser(JSON.parse(saved));
+      }
+    } catch (e) {}
+
     checkAuth();
   }, []);
 
@@ -68,6 +95,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     setUser(data.user);
+    try {
+      localStorage.setItem("honeychain_user", JSON.stringify(data.user));
+    } catch (e) {}
     if (data.user.role === "BEEKEEPER") {
       router.push("/dashboard/beekeeper");
     } else if (data.user.role === "ADMIN") {
@@ -86,6 +116,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     setUser(data.user);
+    try {
+      localStorage.setItem("honeychain_user", JSON.stringify(data.user));
+    } catch (e) {}
     if (data.user.role === "BEEKEEPER") {
       router.push("/dashboard/beekeeper");
     } else {
@@ -94,6 +127,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    try {
+      localStorage.removeItem("honeychain_user");
+    } catch (e) {}
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     router.push("/");
@@ -108,6 +144,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     setUser(data.user);
+    try {
+      localStorage.setItem("honeychain_user", JSON.stringify(data.user));
+    } catch (e) {}
   };
 
   return (

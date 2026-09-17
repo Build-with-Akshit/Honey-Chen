@@ -14,9 +14,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
-import QRScannerWidget from "@/components/QRScannerWidget";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
+import { ExternalLink, ArrowRight } from "lucide-react";
 
 /** Journey strip (design.md §5.3 shape language; content.md §4.2 labels). */
 const JOURNEY: { icon: IconKey; key: string }[] = [
@@ -41,9 +41,9 @@ export default function Home() {
   const header = (
     <>
       <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-gray-900">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10">
           <Image
-            src="/favicon.png"
+            src="/apple-icon.png"
             alt="HoneyChain Logo"
             width={36}
             height={36}
@@ -72,8 +72,9 @@ export default function Home() {
         <Link href="/marketplace" className="nav-link">
           {t("land.nav.marketplace")}
         </Link>
-        <Link href="/dashboard/beekeeper/ai" className="nav-link">
-          {t("land.nav.advice")}
+        <Link href="/trace" className="nav-link inline-flex items-center gap-1">
+          <span>🔍</span>
+          <span>{t("land.traceBoard") || "Trace Board"}</span>
         </Link>
         {!isLoading && user ? (
           <>
@@ -137,20 +138,72 @@ export default function Home() {
   );
 
   const scanCard = (
-    <section className="card mt-8 lg:mt-0" aria-label={t("land.cta.scan")}>
-      <div className="mb-4 flex flex-col items-center text-center">
+    <section className="card mt-8 lg:mt-0 !p-6 sm:!p-8 !border-amber-300/80 !bg-gradient-to-b from-amber-50/60 via-white to-amber-50/40 shadow-sm" aria-label={t("land.cta.scan")}>
+      <div className="flex flex-col items-center text-center">
         <span
-          className="mb-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-700 shadow-2xs"
+          className="mb-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-amber-200/80 border border-amber-400/40 text-amber-800 shadow-xs"
           aria-hidden
         >
-          <AppIcon name="verify" size={22} ariaLabel="" />
+          <AppIcon name="verify" size={28} ariaLabel="" />
         </span>
-        <h2 className="text-[20px] font-bold leading-[1.3] text-gray-900">{t("land.tile.verify")}</h2>
-        <p className="text-[14px] text-gray-500 mt-0.5">
-          {t("land.tile.verifySub")}
+        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-2">
+          <span>🏛️</span>
+          <span>{language === "hi" ? "सार्वजनिक ब्लॉकचेन नॉटरी" : "Public Blockchain Notary"}</span>
+        </div>
+        <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
+          {t("land.tile.verify")}
+        </h2>
+        <p className="text-xs sm:text-sm text-gray-600 mt-1.5 max-w-xs leading-relaxed">
+          {language === "hi"
+            ? "किसी भी शहद की बोतल की प्रामाणिकता, लैब टेस्ट और छत्ते का इतिहास बिना लॉगिन के तुरंत जांचें।"
+            : "Verify authenticity, CBRTI lab reports, and hive harvest history on the public ledger."}
         </p>
       </div>
-      <QRScannerWidget showDemoBatches={false} />
+
+      {/* Action Buttons */}
+      <div className="mt-6 space-y-3">
+        <Link
+          href="/trace"
+          className="w-full bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-3.5 px-5 rounded-2xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 text-center cursor-pointer"
+        >
+          <span className="text-lg">🔍</span>
+          <span>{language === "hi" ? "उपभोक्ता ट्रेस बोर्ड खोलें" : "Open Consumer Trace Board"}</span>
+          <ArrowRight size={16} />
+        </Link>
+
+        <Link
+          href="/trace?scan=true"
+          className="w-full bg-white hover:bg-amber-50 active:scale-[0.98] text-amber-950 border-2 border-amber-300/80 py-3 px-5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
+        >
+          <AppIcon name="scan" size={16} />
+          <span>{language === "hi" ? "कैमरे से QR कोड स्कैन करें" : "Scan Jar with Camera"}</span>
+        </Link>
+      </div>
+
+      {/* Trust Pills & Sample Batch Direct Link */}
+      <div className="mt-6 pt-4 border-t border-amber-200/70">
+        <div className="flex items-center justify-center gap-3 text-[11px] text-gray-500 font-semibold mb-3">
+          <span className="flex items-center gap-1 text-emerald-700">
+            <span>✓</span> {language === "hi" ? "100% सार्वजनिक" : "100% Public"}
+          </span>
+          <span className="text-gray-300">•</span>
+          <span className="flex items-center gap-1 text-emerald-700">
+            <span>✓</span> {language === "hi" ? "कोई लॉगिन नहीं" : "No Login Required"}
+          </span>
+        </div>
+
+        <div className="p-2.5 bg-amber-100/50 rounded-xl border border-amber-200/80 text-center">
+          <span className="text-[11px] text-amber-900 block font-medium">
+            {language === "hi" ? "लाइव टेस्ट बैच:" : "Live Demo Batch:"}{" "}
+            <Link
+              href="/trace/HC-2026-350525"
+              className="font-mono font-bold text-amber-800 underline hover:text-amber-950 ml-1"
+            >
+              HC-2026-350525 ↗
+            </Link>
+          </span>
+        </div>
+      </div>
     </section>
   );
 
@@ -254,11 +307,32 @@ export default function Home() {
 
   const demoEntry = !isLoading &&
     !user && (
-      <section className="mt-8 lg:hidden">
-        <Link href="/verify/HC-2026-963790" className="btn-secondary w-full">
-          <AppIcon name="scan" size={22} ariaLabel="" />
-          {t("land.tile.verifySub")}
-        </Link>
+      <section className="mt-8 mb-4">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-amber-500/10 border border-amber-300/80 shadow-xs">
+          <div className="text-center sm:text-left">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-1">
+              <span>🛡️</span>
+              <span>{language === "hi" ? "उपभोक्ता पारदर्शिता" : "Consumer Transparency"}</span>
+            </div>
+            <h3 className="text-base font-extrabold text-gray-900">
+              {language === "hi" ? "सत्यापित शहद ट्रेस बोर्ड का अनुभव लें" : "Experience the Public Honey Trace Board"}
+            </h3>
+            <p className="text-xs text-gray-600 mt-0.5 max-w-lg">
+              {language === "hi"
+                ? "देखें कि ग्राहक शहद के जार पर लगे QR कोड को स्कैन करके किस तरह शुद्धता, परीक्षण और छत्ते के स्रोत की पुष्टि करते हैं।"
+                : "See exactly how customers inspect floral origin, lab test certificates, and blockchain-signed hive records."}
+            </p>
+          </div>
+          <Link
+            href="/trace/HC-2026-350525"
+            target="_blank"
+            className="shrink-0 bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-3 px-6 rounded-full text-xs sm:text-sm font-bold transition-all shadow-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span className="text-base">🔍</span>
+            <span>{t("land.viewPassport") || (language === "hi" ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport")}</span>
+            <ExternalLink size={15} />
+          </Link>
+        </div>
       </section>
     );
 

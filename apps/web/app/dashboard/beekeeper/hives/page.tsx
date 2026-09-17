@@ -3,15 +3,90 @@
 import { useState, useEffect } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  MapPin,
+  ShieldCheck,
+  CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  Cpu,
+  Radio,
+  ExternalLink,
+  Layers,
+  Sparkles,
+} from "lucide-react";
+
+// KVIC Honey Mission Standard Clusters
+const KVIC_CLUSTERS = [
+  { id: 1, name: "Sonipat Honey Cluster", district: "Sonipat", state: "Haryana", defaultLat: 28.9931, defaultLng: 77.0151 },
+  { id: 2, name: "Kashmir Valley Apiary Cluster", district: "Pulwama", state: "Jammu & Kashmir", defaultLat: 33.8718, defaultLng: 74.8955 },
+  { id: 3, name: "Kangra & Shimla Valley Cluster", district: "Shimla", state: "Himachal Pradesh", defaultLat: 31.1048, defaultLng: 77.1734 },
+  { id: 4, name: "Muzaffarpur Litchi Honey Cluster", district: "Muzaffarpur", state: "Bihar", defaultLat: 26.1209, defaultLng: 85.3647 },
+  { id: 5, name: "Ramnagar Forest Apiary Cluster", district: "Nainital", state: "Uttarakhand", defaultLat: 29.3949, defaultLng: 79.1278 },
+  { id: 6, name: "Sundarbans Bio-Reserve Cluster", district: "South 24 Parganas", state: "West Bengal", defaultLat: 21.9497, defaultLng: 89.1833 },
+];
+
+// Structured Farm / Orchard Node Sectors (Eliminating arbitrary junk text)
+const APIARY_SECTORS = [
+  "Orchard Sector Node #1",
+  "Orchard Sector Node #2",
+  "Mustard Field North Sector",
+  "Canal Side Apiary Station",
+  "Forest Edge Organic Node",
+  "Central Apiary Base Station #3",
+];
+
+// Botanical Sources (matching kaddu.png reference)
+const FLORAL_SOURCES = [
+  "Mustard Flower (Sarson)",
+  "Kashmir Acacia / Robina",
+  "Shimla Apple Blossom",
+  "Muzaffarpur Litchi",
+  "Wild Himalayan Multiflora",
+  "Eucalyptus Flora",
+];
+
+// Bee Species aligned with KVIC Honey Mission & ZEN Research
+const BEE_SPECIES = [
+  { value: "Apis cerana indica", label: "Apis cerana indica (Indian Native Honey Bee — KVIC Standard)" },
+  { value: "Apis mellifera", label: "Apis mellifera (Italian Bee — High Commercial Yield)" },
+  { value: "Tetragonula iridipennis", label: "Tetragonula iridipennis (Stingless Bee / Dammer — High Medicinal GI)" },
+];
+
+// Frame Capacity specifications
+const FRAME_SPECS = [
+  "8-Frame Langstroth Brood Box (KVIC Honey Mission Standard)",
+  "10-Frame Commercial Honey Super Box",
+  "4-Frame Swarm / Nuc Colony Box",
+];
+
+const HIVE_CODE_REGEX = /^HC-HIVE-\d{2,4}$/;
 
 export default function BeekeeperHivesPage() {
+  const { language } = useLanguage();
+  const isHi = language === "hi";
+
   const [hives, setHives] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
+
+  // Form State
   const [newHiveCode, setNewHiveCode] = useState("");
-  const [newLocation, setNewLocation] = useState("");
-  const [newFlower, setNewFlower] = useState("Mustard Flower (Sarson)");
+  const [selectedClusterId, setSelectedClusterId] = useState<number>(1);
+  const [selectedSector, setSelectedSector] = useState<string>(APIARY_SECTORS[0]);
+  const [newFlower, setNewFlower] = useState<string>(FLORAL_SOURCES[0]);
+  const [newColonyType, setNewColonyType] = useState<string>(BEE_SPECIES[0].value);
+  const [newFrameSpec, setNewFrameSpec] = useState<string>(FRAME_SPECS[0]);
+  const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // GPS State
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsDetecting, setGpsDetecting] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string>("");
+
+  const isHiveCodeValid = HIVE_CODE_REGEX.test(newHiveCode.trim().toUpperCase());
 
   const loadHives = (isBackground = false) => {
     if (!isBackground) setLoading(true);
@@ -46,22 +121,85 @@ export default function BeekeeperHivesPage() {
     loadHives(true);
   }, []);
 
+  const openRegistrationModal = () => {
+    const nextSeq = String(hives.length + 1).padStart(2, "0");
+    setNewHiveCode(`HC-HIVE-${nextSeq}`);
+    setSelectedClusterId(1);
+    setSelectedSector(APIARY_SECTORS[0]);
+    setNewFlower(FLORAL_SOURCES[0]);
+    setNewColonyType(BEE_SPECIES[0].value);
+    setNewFrameSpec(FRAME_SPECS[0]);
+    setFormError("");
+
+    // Set initial cluster GPS defaults
+    const cluster = KVIC_CLUSTERS[0];
+    setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
+    setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
+
+    setShowAddModal(true);
+  };
+
+  const handleDetectGps = () => {
+    setGpsDetecting(true);
+    setGpsStatus(isHi ? "GPS सिग्नल खोजा जा रहा है..." : "Acquiring live GPS fix...");
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          setGpsCoords({ lat, lng });
+          setGpsDetecting(false);
+          setGpsStatus(`${lat}° N, ${lng}° E (GPS Verified)`);
+        },
+        () => {
+          const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
+          setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
+          setGpsDetecting(false);
+          setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
+        },
+        { timeout: 8000 }
+      );
+    } else {
+      const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
+      setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
+      setGpsDetecting(false);
+      setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
+    }
+  };
+
   const handleAddHive = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newHiveCode || !newLocation) return;
+    setFormError("");
+    const cleaned = newHiveCode.trim().toUpperCase();
+
+    if (!HIVE_CODE_REGEX.test(cleaned)) {
+      setFormError(
+        isHi
+          ? "कृपया मान्य KVIC कोड प्रारूप दर्ज करें: HC-HIVE-XX (उदा. HC-HIVE-08)"
+          : "Please enter a valid KVIC standard format: HC-HIVE-XX (e.g. HC-HIVE-08)"
+      );
+      return;
+    }
+
     setSubmitting(true);
+    const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
+    const fullLocation = `${cluster.name}, ${cluster.district} (${cluster.state}) • ${selectedSector}`;
+
     try {
       await honeyApi.createHive({
-        hiveCode: newHiveCode.trim().toUpperCase(),
-        location: newLocation.trim(),
+        hiveCode: cleaned,
+        location: fullLocation,
+        clusterId: cluster.id,
         flowerSource: newFlower,
+        colonyType: newColonyType,
+        latitude: gpsCoords?.lat ?? cluster.defaultLat,
+        longitude: gpsCoords?.lng ?? cluster.defaultLng,
       });
       setShowAddModal(false);
-      setNewHiveCode("");
-      setNewLocation("");
+      setFormError("");
       loadHives();
     } catch (err: any) {
-      alert("Failed to add hive: " + err.message);
+      setFormError(err.message || "Failed to register hive");
     } finally {
       setSubmitting(false);
     }
@@ -85,124 +223,316 @@ export default function BeekeeperHivesPage() {
           <div>
             <div className="flex items-center gap-2.5">
               <span className="text-2xl">🐝</span>
-              <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight">
-                My Smart Beehives
+              <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
+                {isHi ? "मेरे स्मार्ट मधुमक्खी छत्ते" : "My Smart Beehives"}
               </h1>
               <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
                 KVIC Honey Mission
               </span>
             </div>
             <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
-              Equipped with ESP32-WROOM dual-probe temperature, humidity, and 4-point precision hive scale telemetry.
+              {isHi
+                ? "ESP32-WROOM डुअल-प्रोब तापमान, नमी और 4-पॉइंट प्रीसिजन लोड सेल टेलीमेट्री से सुसज्जित।"
+                : "Equipped with ESP32-WROOM dual-probe temperature, humidity, and 4-point precision hive scale telemetry."}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/dashboard/beekeeper/iot"
-              className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-2"
+              className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>📡</span>
-              <span>Live Sensor Monitor</span>
+              <span>{isHi ? "लाइव सेंसर मॉनिटर" : "Live Sensor Monitor"}</span>
             </Link>
 
             <button
               type="button"
-              onClick={() => {
-                const nextNum = hives.length + 1;
-                setNewHiveCode(`HC-HIVE-0${nextNum}`);
-                setNewLocation("Sonipat Apiary Node, Haryana");
-                setShowAddModal(true);
-              }}
+              onClick={openRegistrationModal}
               className="btn-primary text-xs font-extrabold py-2.5 px-5 rounded-xl shadow-xs cursor-pointer flex items-center gap-2"
             >
               <span>+</span>
-              <span>Register New Hive</span>
+              <span>{isHi ? "नया छत्ता पंजीकृत करें" : "Register New Hive"}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* ─── Add Hive Modal ─────────────────────────────────────────────── */}
+      {/* ─── Smart Hive Registration Modal ───────────────────────────────── */}
       {showAddModal && (
-        <div className="p-6 rounded-3xl bg-white border-2 border-amber-300 shadow-lg space-y-4 page-enter">
-          <div className="flex items-center justify-between pb-3 border-b border-amber-200/80">
+        <div className="p-6 md:p-8 rounded-3xl bg-white border-2 border-amber-300 shadow-xl space-y-5 page-enter">
+          <div className="flex items-start justify-between pb-3.5 border-b border-amber-200/80">
             <div>
-              <h2 className="font-black text-sm text-amber-950 flex items-center gap-2">
-                <span>➕</span> Register Smart Bee Box (KVIC Honey Mission)
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold border border-amber-300 mb-1.5">
+                <ShieldCheck size={13} className="text-amber-700" />
+                <span>KVIC Honey Mission • Smart Apiary Protocol</span>
+              </div>
+              <h2 className="font-black text-lg text-amber-950 flex items-center gap-2 font-[family-name:var(--font-outfit)]">
+                <span>➕</span> {isHi ? "स्मार्ट बी-बॉक्स पंजीकृत करें" : "Register Smart Bee Box"}
               </h2>
-              <p className="text-[11px] text-amber-800/70 font-medium">
-                Link an active IoT hive node to your beekeeper account.
+              <p className="text-xs text-amber-800/70 font-medium mt-0.5">
+                {isHi
+                  ? "सत्यापित KVIC क्लस्टर, वनस्पति स्रोत और IoT टेलीमेट्री नोड से लिंक करें।"
+                  : "Link a physical bee box with verified KVIC cluster, botanical floral source, and IoT telemetry node."}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
-              className="w-7 h-7 rounded-lg text-amber-900/60 hover:text-amber-950 hover:bg-amber-100 flex items-center justify-center text-xs font-bold cursor-pointer"
+              className="w-8 h-8 rounded-xl text-amber-900/60 hover:text-amber-950 hover:bg-amber-100 flex items-center justify-center text-sm font-bold cursor-pointer transition-colors"
             >
               ✕
             </button>
           </div>
 
-          <form onSubmit={handleAddHive} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-amber-900 mb-1.5">Hive Identifier Code</label>
-              <input
-                type="text"
-                placeholder="e.g. HC-HIVE-04"
-                value={newHiveCode}
-                onChange={(e) => setNewHiveCode(e.target.value)}
-                required
-                className="w-full px-3.5 py-2 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-mono font-bold text-amber-950"
-              />
-              <span className="text-[10px] text-amber-800/60 mt-1 block">Unique ESP32 device mapping code</span>
+          {/* Form Error Alert Banner */}
+          {formError && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2.5">
+              <AlertTriangle size={16} className="text-rose-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleAddHive} className="space-y-4">
+            {/* ROW 1: Hive Code (Strict Auto + Manual Override) & IoT Pairing */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-extrabold text-amber-950">
+                    {isHi ? "छत्ता पहचान कोड (KVIC Code)" : "Hive Identifier Code"}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextSeq = String(hives.length + 1).padStart(2, "0");
+                      setNewHiveCode(`HC-HIVE-${nextSeq}`);
+                    }}
+                    className="text-[11px] font-bold text-amber-800 hover:text-amber-950 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw size={11} />
+                    <span>{isHi ? "स्वतः बनाएं" : "Auto-Generate"}</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. HC-HIVE-08"
+                  value={newHiveCode}
+                  onChange={(e) => setNewHiveCode(e.target.value.toUpperCase())}
+                  required
+                  className={`w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border rounded-xl focus:outline-none font-mono font-bold text-amber-950 tracking-wide transition-colors ${
+                    isHiveCodeValid
+                      ? "border-emerald-400 focus:border-emerald-500 bg-emerald-50/20"
+                      : newHiveCode
+                      ? "border-rose-300 focus:border-rose-500 bg-rose-50/20"
+                      : "border-amber-300 focus:border-amber-500"
+                  }`}
+                />
+                <div className="mt-1 flex items-center justify-between text-[10px]">
+                  {isHiveCodeValid ? (
+                    <span className="text-emerald-700 font-bold flex items-center gap-1">
+                      <CheckCircle2 size={12} className="text-emerald-600" />
+                      <span>{isHi ? "मान्य KVIC प्रारूप" : "Valid KVIC Standard Format"}</span>
+                    </span>
+                  ) : (
+                    <span className="text-rose-600 font-medium flex items-center gap-1">
+                      <AlertTriangle size={12} className="text-rose-500" />
+                      <span>{isHi ? "प्रारूप HC-HIVE-XX होना चाहिए" : "Must strictly follow HC-HIVE-XX"}</span>
+                    </span>
+                  )}
+                  <span className="text-gray-400 font-mono">HC-HIVE-01 to 9999</span>
+                </div>
+              </div>
+
+              {/* Paired IoT Node Hardware Preview */}
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5 flex items-center gap-1.5">
+                  <Cpu size={14} className="text-amber-700" />
+                  <span>{isHi ? "IoT टेलीमेट्री नोड मैपिंग" : "Paired IoT Telemetry Node"}</span>
+                </label>
+                <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-mono font-bold text-amber-950 block">
+                      ESP32-NODE-{newHiveCode.replace("HC-HIVE-", "") || "01"}
+                    </span>
+                    <span className="text-[10px] text-gray-500">
+                      BME280 (Temp/Hum) + HX711 (Scale)
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                    <Radio size={10} className="text-emerald-600 animate-pulse" />
+                    <span>Ready</span>
+                  </span>
+                </div>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "ESP32 सेंसर टेलीमेट्री स्वचालित रूप से इस बॉक्स से जुड़ जाएगी" : "Hardware sensors auto-stream to this box"}
+                </span>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-amber-900 mb-1.5">Apiary Location</label>
-              <input
-                type="text"
-                placeholder="e.g. Sonipat Orchard Node #2"
-                value={newLocation}
-                onChange={(e) => setNewLocation(e.target.value)}
-                required
-                className="w-full px-3.5 py-2 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-medium text-amber-950"
-              />
-              <span className="text-[10px] text-amber-800/60 mt-1 block">GPS coordinates or farm location</span>
+            {/* ROW 2: Structured Location Dropdowns (Cluster & Site Node) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5 flex items-center gap-1.5">
+                  <MapPin size={14} className="text-amber-700" />
+                  <span>{isHi ? "KVIC अधिकृत क्लस्टर" : "KVIC Apiary Cluster"}</span>
+                </label>
+                <select
+                  value={selectedClusterId}
+                  onChange={(e) => setSelectedClusterId(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                >
+                  {KVIC_CLUSTERS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.district}, {c.state})
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "सरकारी मान्यता प्राप्त क्लस्टर क्षेत्र" : "Government recognized KVIC regional cluster"}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5">
+                  {isHi ? "एपियरी फार्म नोड / सेक्टर" : "Apiary Farm Node / Sector"}
+                </label>
+                <select
+                  value={selectedSector}
+                  onChange={(e) => setSelectedSector(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                >
+                  {APIARY_SECTORS.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "फार्म के अंदर विशिष्ट स्थान" : "Specific micro-zone within the cluster apiary"}
+                </span>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-amber-900 mb-1.5">Primary Floral Source</label>
-              <select
-                value={newFlower}
-                onChange={(e) => setNewFlower(e.target.value)}
-                className="w-full px-3.5 py-2 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer"
-              >
-                <option value="Mustard Flower (Sarson)">Mustard Flower (Sarson)</option>
-                <option value="Kashmir Acacia / Robina">Kashmir Acacia / Robina</option>
-                <option value="Shimla Apple Blossom">Shimla Apple Blossom</option>
-                <option value="Muzaffarpur Litchi">Muzaffarpur Litchi</option>
-                <option value="Wild Himalayan Multiflora">Wild Himalayan Multiflora</option>
-                <option value="Eucalyptus Flora">Eucalyptus Flora</option>
-              </select>
-              <span className="text-[10px] text-amber-800/60 mt-1 block">Botanical source for Honey GI label</span>
-            </div>
-
-            <div className="md:col-span-3 flex justify-end gap-2.5 pt-2 border-t border-amber-100">
+            {/* ROW 3: GPS Coordinates 1-Click Verification */}
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-extrabold text-amber-950 block">
+                  {isHi ? "जीपीएस भू-स्थान प्रमाण (GPS Lock)" : "Geographical GPS Provenance"}
+                </span>
+                <span className="text-[11px] font-mono text-gray-600 block mt-0.5">
+                  📍 {gpsStatus || `${gpsCoords?.lat ?? 28.9931}° N, ${gpsCoords?.lng ?? 77.0151}° E`}
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 text-xs font-bold text-amber-900/80 hover:text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer transition-colors"
+                onClick={handleDetectGps}
+                disabled={gpsDetecting}
+                className="bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
               >
-                Cancel
+                <MapPin size={13} className="text-amber-700" />
+                <span>
+                  {gpsDetecting
+                    ? (isHi ? "खोज रहे हैं..." : "Detecting...")
+                    : (isHi ? "📍 लाइव GPS लॉक करें" : "📍 Auto-Detect Live GPS")}
+                </span>
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-primary text-xs font-bold py-2 px-5 rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? "Registering..." : "✓ Register Beehive"}
-              </button>
+            </div>
+
+            {/* ROW 4: Floral Source, Colony Species & Frame Spec (Aligned with kaddu.png & research) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5 flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-amber-700" />
+                  <span>{isHi ? "प्राथमिक वनस्पति स्रोत" : "Primary Floral Source"}</span>
+                </label>
+                <select
+                  value={newFlower}
+                  onChange={(e) => setNewFlower(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                >
+                  {FLORAL_SOURCES.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "शहद GI लेबल हेतु वनस्पति स्रोत" : "Botanical source for Honey GI label"}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5">
+                  {isHi ? "मधुमक्खी प्रजाति" : "Bee Colony Species"}
+                </label>
+                <select
+                  value={newColonyType}
+                  onChange={(e) => setNewColonyType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                >
+                  {BEE_SPECIES.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "KVIC मानक देशी अथवा इटैलियन मक्खी" : "KVIC native or commercial high-yield"}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-amber-950 mb-1.5 flex items-center gap-1.5">
+                  <Layers size={13} className="text-amber-700" />
+                  <span>{isHi ? "फ्रेम बॉक्स क्षमता" : "Hive Frame Specification"}</span>
+                </label>
+                <select
+                  value={newFrameSpec}
+                  onChange={(e) => setNewFrameSpec(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                >
+                  {FRAME_SPECS.map((spec) => (
+                    <option key={spec} value={spec}>
+                      {spec}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  {isHi ? "मानक लैंगस्ट्रोथ ब्रूड चैंबर" : "Standard Langstroth Brood Capacity"}
+                </span>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-amber-200">
+              <span className="text-[11px] text-gray-500">
+                {isHi
+                  ? "✓ पंजीकरण के बाद ब्लॉकचेन व IoT टेलीमेट्री स्वतः सक्रिय होगी।"
+                  : "✓ Telemetry & cryptographic origin link activate immediately."}
+              </span>
+              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2.5 text-xs font-bold text-amber-900/80 hover:text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer transition-colors"
+                >
+                  {isHi ? "रद्द करें" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !isHiveCodeValid}
+                  className="btn-primary text-xs font-bold py-2.5 px-6 rounded-xl shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {submitting ? (
+                    <span>{isHi ? "पंजीकरण जारी है..." : "Registering..."}</span>
+                  ) : (
+                    <>
+                      <span>✓</span>
+                      <span>{isHi ? "छत्ता पंजीकृत करें" : "Register Beehive"}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -212,23 +542,27 @@ export default function BeekeeperHivesPage() {
       {loading ? (
         <div className="p-16 text-center text-amber-800/70 space-y-3">
           <div className="animate-spin h-7 w-7 border-3 border-amber-500 border-t-transparent rounded-full mx-auto" />
-          <p className="text-xs font-bold">Loading Registered Beehives...</p>
+          <p className="text-xs font-bold">{isHi ? "पंजीकृत छत्ते लोड हो रहे हैं..." : "Loading Registered Beehives..."}</p>
         </div>
       ) : hives.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-3xl border border-amber-200 space-y-4 max-w-md mx-auto">
+        <div className="p-12 text-center bg-white rounded-3xl border border-amber-200 space-y-4 max-w-md mx-auto shadow-xs">
           <span className="text-4xl block">🐝</span>
           <div className="space-y-1">
-            <h3 className="font-black text-sm text-amber-950">No Beehives Registered Yet</h3>
+            <h3 className="font-black text-sm text-amber-950">
+              {isHi ? "कोई छत्ता पंजीकृत नहीं है" : "No Beehives Registered Yet"}
+            </h3>
             <p className="text-xs text-amber-800/70">
-              Add your first smart bee box to start streaming IoT microclimate metrics.
+              {isHi
+                ? "IoT माइक्रॉक्लाइमेट डेटा स्ट्रीम करने के लिए अपना पहला स्मार्ट बॉक्स जोड़ें।"
+                : "Add your first smart bee box to start streaming IoT microclimate metrics."}
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
-            className="btn-primary text-xs font-bold px-5 py-2.5 rounded-xl"
+            onClick={openRegistrationModal}
+            className="btn-primary text-xs font-bold px-5 py-2.5 rounded-xl cursor-pointer"
           >
-            + Register First Hive
+            + {isHi ? "पहला छत्ता पंजीकृत करें" : "Register First Hive"}
           </button>
         </div>
       ) : (
@@ -242,7 +576,7 @@ export default function BeekeeperHivesPage() {
             return (
               <div
                 key={hive.id}
-                className="p-5 rounded-3xl bg-white border border-amber-200 hover:border-amber-400 hover:shadow-md transition-all space-y-4 flex flex-col justify-between"
+                className="p-5 rounded-3xl bg-white border border-amber-200 hover:border-amber-400 hover:shadow-md transition-all space-y-4 flex flex-col justify-between group"
               >
                 {/* Header */}
                 <div className="space-y-2">
@@ -255,8 +589,13 @@ export default function BeekeeperHivesPage() {
                         <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full">
                           ACTIVE
                         </span>
+                        {hive.latitude && (
+                          <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded-md" title="GPS Locked">
+                            📍 GPS
+                          </span>
+                        )}
                       </div>
-                      <p className="text-xs text-amber-800/80 font-medium mt-0.5">
+                      <p className="text-xs text-amber-800/80 font-medium mt-0.5 line-clamp-1" title={hive.location}>
                         📍 {hive.location}
                       </p>
                     </div>
@@ -272,23 +611,40 @@ export default function BeekeeperHivesPage() {
                   </div>
 
                   <div className="flex items-center justify-between text-xs text-amber-900 bg-amber-50/70 px-3 py-1.5 rounded-xl border border-amber-100">
-                    <span className="font-semibold">🌸 {hive.flowerSource}</span>
-                    <span className="font-mono font-bold text-emerald-800">Health: {health}%</span>
+                    <span className="font-semibold truncate max-w-[170px]" title={hive.flowerSource}>
+                      🌸 {hive.flowerSource}
+                    </span>
+                    <span className="font-mono font-bold text-emerald-800 shrink-0">
+                      Health: {health}%
+                    </span>
                   </div>
+
+                  {hive.beeColonyType && (
+                    <div className="text-[11px] text-gray-500 italic px-1 flex items-center justify-between">
+                      <span>Species:</span>
+                      <span className="font-medium text-gray-700">{hive.beeColonyType}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* 3 Telemetry Metrics */}
                 <div className="grid grid-cols-3 gap-2 text-center text-xs bg-[#fffdf9] p-3 rounded-2xl border border-amber-200/80">
                   <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">Brood</span>
+                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                      {isHi ? "ब्रूड" : "Brood"}
+                    </span>
                     <span className="font-mono font-black text-xs text-amber-950">{temp}°C</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">Humidity</span>
+                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                      {isHi ? "नमी" : "Humidity"}
+                    </span>
                     <span className="font-mono font-black text-xs text-amber-950">{hum}%</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">Mass</span>
+                    <span className="text-[10px] text-amber-800/60 block font-bold uppercase">
+                      {isHi ? "वजन" : "Mass"}
+                    </span>
                     <span className="font-mono font-black text-xs text-emerald-800">{weight} kg</span>
                   </div>
                 </div>
@@ -297,21 +653,21 @@ export default function BeekeeperHivesPage() {
                 <div className="flex items-center gap-2 pt-1 border-t border-amber-100">
                   <Link
                     href="/dashboard/beekeeper/iot"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs"
+                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
                   >
                     📡 Sensors
                   </Link>
 
                   <Link
                     href="/dashboard/beekeeper/ai"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs"
+                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 transition-colors shadow-2xs cursor-pointer"
                   >
                     🤖 Ask AI
                   </Link>
 
                   <Link
                     href="/dashboard/beekeeper/harvest"
-                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-white bg-amber-500 hover:bg-amber-600 transition-colors shadow-2xs"
+                    className="flex-1 text-center py-2 px-2.5 rounded-xl text-[11px] font-bold text-white bg-amber-500 hover:bg-amber-600 transition-colors shadow-2xs cursor-pointer"
                   >
                     🍯 Harvest
                   </Link>

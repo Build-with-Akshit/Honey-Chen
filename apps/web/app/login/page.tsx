@@ -6,6 +6,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ethers } from "ethers";
+import { useWallet } from "@/hooks/useWallet";
+import WalletGuideModal from "@/components/wallet/WalletGuideModal";
 import {
   Eye,
   EyeOff,
@@ -25,6 +27,7 @@ const DEMO_ACCOUNTS = [
 
 export default function Login() {
   const { login, user, isLoading } = useAuth();
+  const wallet = useWallet();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -33,9 +36,31 @@ export default function Login() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [web3Loading, setWeb3Loading] = useState(false);
+  const [stats, setStats] = useState({
+    beekeepers: "13",
+    activeHives: "10",
+    batches: "26",
+    totalHoneyKg: "360.2 kg",
+  });
 
   useEffect(() => {
-    if (!isLoading && user) {
+    fetch("/api/stats/public")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && !data.error) {
+          setStats({
+            beekeepers: String(data.beekeepers ?? "13"),
+            activeHives: String(data.activeHives ?? "10"),
+            batches: String(data.batches ?? "26"),
+            totalHoneyKg: data.totalHoneyKg || "360.2 kg",
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (user && !isLoading) {
       if (user.role === "BEEKEEPER") router.push("/dashboard/beekeeper");
       else if (user.role === "ADMIN") router.push("/dashboard/admin");
       else router.push("/dashboard/supply-chain");
@@ -47,7 +72,8 @@ export default function Login() {
     setWeb3Loading(true);
 
     if (typeof window === "undefined" || !window.ethereum) {
-      setError("MetaMask is not installed. Please install it to use Web3 login.");
+      wallet.openModal();
+      setError("MetaMask is not installed. Please follow the guide on screen to install it.");
       setWeb3Loading(false);
       return;
     }
@@ -122,10 +148,10 @@ export default function Login() {
 
           <div className="grid grid-cols-2 gap-3">
             {[
-              { value: "12", label: "Beekeepers" },
-              { value: "8", label: "Active Hives" },
-              { value: "23", label: "Honey Batches" },
-              { value: "290.7 kg", label: "Honey Tracked" },
+              { value: stats.beekeepers, label: "Beekeepers" },
+              { value: stats.activeHives, label: "Active Hives" },
+              { value: stats.batches, label: "Honey Batches" },
+              { value: stats.totalHoneyKg, label: "Honey Tracked" },
             ].map((stat) => (
               <div key={stat.label} className="p-4 rounded-[var(--radius-lg)] bg-white/10 backdrop-blur-sm border border-white/15 shadow-xs">
                 <p className="text-xl font-bold font-[family-name:var(--font-outfit)]">{stat.value}</p>
@@ -303,6 +329,7 @@ export default function Login() {
           </div>
         </div>
       </div>
+      <WalletGuideModal />
     </div>
   );
 }

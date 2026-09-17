@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   allowedDevOrigins: ["10.191.187.47", "localhost", "127.0.0.1"],
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "ethers",
+      "leaflet",
+      "canvas-confetti",
+      "gsap",
+    ],
+  },
 };
 
 export default nextConfig;

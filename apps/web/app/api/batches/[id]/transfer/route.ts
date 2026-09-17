@@ -34,9 +34,42 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         const recipient = await prisma.user.findFirst({
           where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
         });
-        if (recipient) recipientId = recipient.id;
-        else return NextResponse.json({ error: `No registered user found with wallet ${recipientWallet}` }, { status: 404 });
+        if (recipient) {
+          recipientId = recipient.id;
+
+          // 🏛️ KVIC Supply Chain Protocol Validation
+          if (user!.role === 'BEEKEEPER') {
+            if (recipient.role !== 'PROCESSOR') {
+              return NextResponse.json({
+                error: "KVIC Protocol Violation: Raw comb honey from apiaries can ONLY be transferred to a certified KVIC Processing Facility (PROCESSOR)."
+              }, { status: 403 });
+            }
+          } else if (user!.role === 'PROCESSOR') {
+            if (recipient.role !== 'DISTRIBUTOR') {
+              return NextResponse.json({
+                error: "KVIC Protocol Violation: Processed honey batches can only be transferred to an authorized DISTRIBUTOR."
+              }, { status: 403 });
+            }
+          } else if (user!.role === 'DISTRIBUTOR') {
+            if (recipient.role !== 'WHOLESALER' && recipient.role !== 'RETAILER') {
+              return NextResponse.json({
+                error: "KVIC Protocol Violation: Bulk distribution consignments can only be transferred to a WHOLESALER or RETAILER."
+              }, { status: 403 });
+            }
+          } else if (user!.role === 'WHOLESALER') {
+            if (recipient.role !== 'RETAILER') {
+              return NextResponse.json({
+                error: "KVIC Protocol Violation: Wholesaler stock can only be transferred to certified RETAILER outlets."
+              }, { status: 403 });
+            }
+          }
+        } else {
+          return NextResponse.json({ error: `No registered user found with wallet ${recipientWallet}` }, { status: 404 });
+        }
       }
+
+      // Ensure stage conforms to KVIC protocol
+      const targetStage = (user!.role === 'BEEKEEPER') ? 'PROCESSING' : (stage || "PENDING_TRANSFER");
 
       // We just log an event so it appears in the recipient's dashboard
       await prisma.supplyChainEvent.create({
@@ -44,7 +77,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           batchId: batch.id,
           stage: "PENDING_TRANSFER",
           location: location || "Pending Accept",
-          notes: notes || `Transfer initiated to ${stage}`,
+          notes: notes || `Transfer initiated to ${targetStage}`,
           txHash: generatedTx,
           actorId: recipientId, // Associate with recipient so they see it
         }

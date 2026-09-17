@@ -5,6 +5,7 @@ import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 
 import { useAuth } from "@/hooks/useAuth";
+import { ExternalLink } from "lucide-react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
 
 export default function BeekeeperBatchesPage() {
@@ -84,8 +85,6 @@ export default function BeekeeperBatchesPage() {
         let finalTxHash = batch.blockchainTx || "0x0000000000000000000000000000000000000000000000000000000000000000";
 
         if (!exists) {
-          alert("Please approve the CREATE BATCH transaction in MetaMask to sync this batch to the blockchain.");
-          
           const tx = await contract.createBatch(
             batch.batchId || batch.id,
             metadataHash,
@@ -126,10 +125,11 @@ export default function BeekeeperBatchesPage() {
     setSelectedStage("1");
     setUsersLoading(true);
     try {
-      const data = await honeyApi.getUsers();
+      // 🏛️ KVIC Protocol: Beekeeper raw honey can ONLY be transferred to certified KVIC Processors
+      const data = await honeyApi.getUsers({ role: "PROCESSOR" });
       setUsers(data || []);
     } catch (err) {
-      console.error("Failed to fetch users:", err);
+      console.error("Failed to fetch processors:", err);
       setUsers([]);
     } finally {
       setUsersLoading(false);
@@ -139,10 +139,9 @@ export default function BeekeeperBatchesPage() {
   const handleTransfer = async () => {
     if (!selectedUser || !transferModal.batch) return;
 
-    const stages = ["PROCESSING", "QUALITY_TESTED", "DISTRIBUTED", "RETAIL"];
-    const stageInt = parseInt(selectedStage);
-    const blockchainStageInt = stageInt + 1;
-    const dbStage = stages[stageInt - 1];
+    // 🏛️ KVIC Protocol: Raw honey custody transfer is strictly Stage 2 (Processing)
+    const blockchainStageInt = 2; // SupplyChainStage.Processing in HoneyChain.sol
+    const dbStage = "PROCESSING";
 
     setTransferring(true);
     try {
@@ -171,13 +170,13 @@ export default function BeekeeperBatchesPage() {
         txHash: tx.hash,
         stage: dbStage,
         action: "INITIATE",
-        location: "Transferred on-chain",
-        notes: `Transfer initiated to ${selectedUser.name} (${selectedUser.role})`,
+        location: "KVIC Common Facility Centre (CFC)",
+        notes: `KVIC Custody Transfer initiated to ${selectedUser.name} (Processing Facility)`,
       });
 
       setTransferModal({ open: false, batch: null });
       setTimeout(() => {
-        alert(`✅ Transfer initiated to ${selectedUser.name} (${selectedUser.role})!\n\nWaiting for their acceptance on their dashboard.`);
+        alert(`✅ KVIC Handshake initiated to ${selectedUser.name}!\n\nWaiting for the Common Facility Centre to accept receipt on their dashboard.`);
         window.location.reload();
       }, 100);
     } catch (err: any) {
@@ -302,10 +301,12 @@ export default function BeekeeperBatchesPage() {
                     <Link
                       href={`/trace/${batch.batchId || batch.id}`}
                       target="_blank"
-                      className="px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
+                      className="px-3 py-1.5 text-xs font-bold text-white bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] rounded-full transition-all shadow-2xs inline-flex items-center gap-1.5"
                       title="Open Public Consumer Trace Passport"
                     >
-                      Consumer QR 📱
+                      <span>🔍</span>
+                      <span>View Consumer Passport</span>
+                      <ExternalLink size={12} />
                     </Link>
                     <Link
                       href={`/verify/${batch.batchId || batch.id}`}
@@ -368,13 +369,19 @@ export default function BeekeeperBatchesPage() {
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             {/* Header */}
-            <div className="p-6 border-b border-gray-100 bg-gradient-to-r from-amber-50 to-orange-50">
+            <div className="p-6 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-gray-900">📤 Transfer Batch</h2>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Select recipient for{" "}
-                    <span className="font-mono font-bold text-amber-700">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">🏛️</span>
+                    <h2 className="text-lg font-bold text-gray-900">KVIC Custody Transfer</h2>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full">
+                      SIH PS 26021
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-600 mt-1">
+                    Handshake transfer for batch{" "}
+                    <span className="font-mono font-bold text-amber-800">
                       {transferModal.batch?.batchId}
                     </span>
                   </p>
@@ -386,51 +393,86 @@ export default function BeekeeperBatchesPage() {
                   ✕
                 </button>
               </div>
+
+              {/* KVIC Protocol Explanatory Callout */}
+              <div className="mt-3.5 p-3 bg-amber-50/90 border border-amber-200/90 rounded-xl">
+                <div className="flex items-start gap-2">
+                  <span className="text-amber-600 text-sm mt-0.5">📜</span>
+                  <div className="text-[11px] text-amber-900 leading-relaxed">
+                    <span className="font-bold">KVIC Honey Mission Mandate:</span> Raw comb honey contains moisture (&gt;20%) and wax particles. Under national standards, raw harvest must be delivered to an authorized <strong>Common Facility Centre (CFC) / Processing Plant</strong> for cold micro-filtration (&lt;45°C) before distribution.
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Pipeline Step Indicator */}
+              <div className="mt-3 flex items-center justify-between text-[10px] font-semibold bg-white/70 p-2 rounded-xl border border-amber-100">
+                <div className="flex items-center gap-1 text-emerald-700">
+                  <span>✓</span>
+                  <span>1. Harvested</span>
+                </div>
+                <span className="text-gray-300">➔</span>
+                <div className="flex items-center gap-1 text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md font-bold ring-1 ring-amber-300">
+                  <span>🏭</span>
+                  <span>2. KVIC Processing</span>
+                </div>
+                <span className="text-gray-300">➔</span>
+                <div className="text-gray-400">3. Lab Test</div>
+                <span className="text-gray-300">➔</span>
+                <div className="text-gray-400">4. Retail</div>
+              </div>
             </div>
 
             {/* Body */}
             <div className="p-6 space-y-5">
               {/* Recipient Selection */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-2">
-                  Select Buyer / Next Custodian
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-bold text-gray-700">
+                    Authorized KVIC Processing Plant (CFC)
+                  </label>
+                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    🔒 Processors Only
+                  </span>
+                </div>
+
                 {usersLoading ? (
                   <div className="p-6 text-center">
                     <div className="animate-spin h-5 w-5 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-2" />
-                    <p className="text-xs text-gray-400">Loading registered users...</p>
+                    <p className="text-xs text-gray-400">Fetching verified KVIC processors...</p>
                   </div>
                 ) : users.length === 0 ? (
-                  <div className="p-6 text-center border-2 border-dashed border-gray-200 rounded-xl">
-                    <p className="text-sm text-gray-500">No registered users with wallets found.</p>
-                    <p className="text-[10px] text-gray-400 mt-1">
-                      Ask the buyer to register on Honey-Chan and connect their MetaMask wallet.
+                  <div className="p-6 text-center border-2 border-dashed border-amber-200 bg-amber-50/30 rounded-xl">
+                    <span className="text-2xl mb-1 block">🏭</span>
+                    <p className="text-sm font-semibold text-gray-700">No registered KVIC Processing Plants found.</p>
+                    <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
+                      Please ensure your local KVIC Common Facility Centre (CFC) has registered on HoneyChain and connected their MetaMask wallet.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
                     {users.map((u) => (
                       <button
                         key={u.id}
                         onClick={() => setSelectedUser(u)}
-                        className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
+                        className={`w-full flex items-center gap-3 p-3.5 rounded-xl border-2 transition-all text-left ${
                           selectedUser?.id === u.id
-                            ? "border-amber-400 bg-amber-50 shadow-sm"
+                            ? "border-amber-500 bg-amber-50/80 shadow-sm"
                             : "border-gray-100 hover:border-amber-200 hover:bg-amber-50/30"
                         }`}
                       >
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-lg shrink-0">
-                          {roleIcon(u.role)}
+                        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-100 to-orange-100 flex items-center justify-center text-xl shrink-0 border border-amber-200/60 shadow-xs">
+                          🏭
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-gray-800 truncate">{u.name}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span
-                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${roleColor(
-                                u.role
-                              )}`}
-                            >
-                              {u.role}
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-gray-900 truncate">{u.name}</p>
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 border border-blue-200">
+                              CERTIFIED CFC
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-[10px] font-medium text-gray-500">
+                              KVIC Facility Node
                             </span>
                             <span className="text-[10px] font-mono text-gray-400 truncate">
                               {u.walletAddress?.slice(0, 6)}...{u.walletAddress?.slice(-4)}
@@ -438,7 +480,9 @@ export default function BeekeeperBatchesPage() {
                           </div>
                         </div>
                         {selectedUser?.id === u.id && (
-                          <span className="text-amber-500 text-lg">✓</span>
+                          <div className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                            ✓
+                          </div>
                         )}
                       </button>
                     ))}
@@ -446,30 +490,47 @@ export default function BeekeeperBatchesPage() {
                 )}
               </div>
 
-              {/* Stage Selection */}
+              {/* Locked Mandatory Stage Display */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-2">
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
                   Transfer to Stage
                 </label>
-                <select
-                  value={selectedStage}
-                  onChange={(e) => setSelectedStage(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-amber-400"
-                >
-                  <option value="1">🏭 Processing</option>
-                  <option value="2">🧪 Quality Testing</option>
-                  <option value="3">🚚 Distribution</option>
-                  <option value="4">🏪 Retail</option>
-                </select>
+                <div className="p-3.5 bg-gradient-to-r from-amber-50/80 to-orange-50/60 border border-amber-200 rounded-xl flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">🏭</span>
+                    <div>
+                      <p className="text-xs font-bold text-amber-950">
+                        Stage 2: Processing (CFC Intake)
+                      </p>
+                      <p className="text-[10px] text-amber-800/80 mt-0.5">
+                        Mandatory next step: Scientific cold-filtration & settling
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold text-amber-800 bg-white/90 px-2.5 py-1 rounded-lg border border-amber-200 flex items-center gap-1 shadow-xs">
+                    <span>🔒</span> Locked by Protocol
+                  </span>
+                </div>
+                <p className="text-[10px] text-gray-400 mt-1 pl-1">
+                  * Raw honey cannot bypass processing or be dispatched directly to retail shelves.
+                </p>
               </div>
 
-              {/* Selected User Preview */}
+              {/* Selected User Confirmation Card */}
               {selectedUser && (
-                <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-xs">
-                  <p className="font-semibold text-green-800">
-                    Transferring to: {selectedUser.name} ({selectedUser.role})
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                      <span>✓</span> Custody Handshake Target:
+                    </span>
+                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                      CFC Verified
+                    </span>
+                  </div>
+                  <p className="font-bold text-emerald-800">
+                    {selectedUser.name}
                   </p>
-                  <p className="font-mono text-green-600 mt-0.5 text-[10px]">
+                  <p className="font-mono text-emerald-700 mt-0.5 text-[10px] truncate">
                     Wallet: {selectedUser.walletAddress}
                   </p>
                 </div>
@@ -477,7 +538,7 @@ export default function BeekeeperBatchesPage() {
             </div>
 
             {/* Footer */}
-            <div className="p-6 border-t border-gray-100 bg-gray-50/50 flex gap-3">
+            <div className="p-6 border-t border-gray-100 bg-gray-50/60 flex gap-3">
               <button
                 onClick={() => setTransferModal({ open: false, batch: null })}
                 className="flex-1 py-2.5 text-xs font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
@@ -487,9 +548,19 @@ export default function BeekeeperBatchesPage() {
               <button
                 onClick={handleTransfer}
                 disabled={!selectedUser || transferring}
-                className="flex-1 py-2.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 py-2.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
               >
-                {transferring ? "⏳ Processing on Blockchain..." : "🔗 Initiate Transfer"}
+                {transferring ? (
+                  <>
+                    <span className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
+                    <span>Signing on Blockchain...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🔗</span>
+                    <span>Initiate KVIC Transfer</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

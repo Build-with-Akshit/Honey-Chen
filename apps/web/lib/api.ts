@@ -83,5 +83,12 @@ export const honeyApi = {
   clearChatHistory: () => fetchApi<any>("/ai/chat/history", { method: "DELETE" }),
   verifyBatch: (batchId: string) => fetchApi<any>(`/verify/${batchId}`),
   getBlockchainStatus: () => fetchApi<any>("/blockchain/status"),
-  getUsers: () => fetchApi<any[]>("/users"),
+  getUsers: (params?: { role?: string; roles?: string }) => {
+    if (!params) return fetchApi<any[]>("/users");
+    const query = new URLSearchParams();
+    if (params.role) query.set("role", params.role);
+    if (params.roles) query.set("roles", params.roles);
+    const qs = query.toString();
+    return fetchApi<any[]>(qs ? `/users?${qs}` : "/users");
+  },
 };

@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/hooks/useAuth";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { BeekeeperAudioProvider } from "@/context/BeekeeperAudioContext";
+import { WalletProvider } from "@/hooks/useWallet";
 import RouteTracker from "@/components/RouteTracker";
 
 const inter = Inter({
@@ -28,10 +29,10 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/favicon.png", sizes: "32x32", type: "image/png" },
-      { url: "/icon.png", sizes: "192x192", type: "image/png" },
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
     ],
     shortcut: "/favicon.png",
-    apple: "/favicon.png",
+    apple: "/apple-icon.png",
   },
 };
 
@@ -48,14 +49,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="hi">
+    <html lang="en">
       <body suppressHydrationWarning className={`${inter.variable} ${devanagari.variable} font-sans antialiased min-h-screen`}>
         <LanguageProvider>
           <AuthProvider>
-            <BeekeeperAudioProvider>
-              <RouteTracker />
-              {children}
-            </BeekeeperAudioProvider>
+            <WalletProvider>
+              <BeekeeperAudioProvider>
+                <RouteTracker />
+                {children}
+              </BeekeeperAudioProvider>
+            </WalletProvider>
           </AuthProvider>
         </LanguageProvider>
         <script

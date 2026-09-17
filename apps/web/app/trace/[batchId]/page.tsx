@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import DangerTakeover from "@/components/ui/DangerTakeover";
@@ -172,7 +173,7 @@ export default function ConsumerTracePage() {
       {/* ── Top Bar: Brand and Batch Identifier ── */}
       <header className="flex items-center justify-between gap-2 py-2.5 border-b border-amber-200/60 mb-4">
         <div className="flex items-center gap-2">
-          <AppIcon name="hives" size={18} ariaLabel="" className="text-amber-700" />
+          <Image src="/apple-icon.png" alt="HoneyChain" width={22} height={22} className="rounded-md object-contain shadow-2xs" />
           <span className="font-bold text-xs tracking-wider uppercase text-amber-900 font-[family-name:var(--font-outfit)]">
             HoneyChain
           </span>
