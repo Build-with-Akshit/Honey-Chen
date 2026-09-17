@@ -1,12 +1,23 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import QRScannerWidget from "@/components/QRScannerWidget";
 import AppIcon from "@/components/icons/AppIcon";
 import { useLanguage } from "@/context/LanguageContext";
 
 export default function BeekeeperScanPage() {
+  const router = useRouter();
   const { language, t } = useLanguage();
   const isHi = language === "hi";
+
+  useEffect(() => {
+    // Scan section is exclusively for mobile beekeepers.
+    // On desktop PC (width >= 768px), redirect to Beekeeper Dashboard.
+    if (typeof window !== "undefined" && window.innerWidth >= 768) {
+      router.replace("/dashboard/beekeeper");
+    }
+  }, [router]);
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto pb-12">

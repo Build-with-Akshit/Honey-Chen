@@ -45,6 +45,12 @@ function getRouteDefaultSpeech(
       : "Hive Monitoring Center. Track real-time temperature, humidity, and weight across all your hive boxes. Green indicates healthy colonies, while amber highlights harvest readiness.";
   }
 
+  if (pathname.includes("/iot")) {
+    return isHi
+      ? "लाइव सेंसर डेटा एवं टेलीमेट्री। ईएसपी-32 सेंसर से आपके छत्ते का रियल-टाइम तापमान, आर्द्रता, वजन और मधुमक्खी गतिविधि यहाँ सीधे अपडेट हो रही है।"
+      : "Live Sensor Data and Telemetry. Real-time ESP-32 temperature, humidity, precision hive scale weight, and foraging activity streams are actively updating here.";
+  }
+
   if (pathname.includes("/harvest")) {
     return isHi
       ? "शहद निकासी पंजीकरण। यहाँ अपने निकाले गए शहद का वजन और स्रोत बक्सा दर्ज करें, जिससे ब्लॉकचेन पर डिजिटल प्रमाण पत्र तैयार होगा।"

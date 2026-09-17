@@ -161,14 +161,9 @@ export default function CreateBatchPage() {
 
   /* Serialized jar label: when the API returned jar codes, the QR encodes
      serial + secret (?j=&s=) so each printed label is unique per jar. */
-  const jars: { serial: string; secret: string }[] =
-    (createdBatch as any)?.jars || [];
-  const [selectedJarIdx, setSelectedJarIdx] = useState(0);
-  const selectedJar = jars[selectedJarIdx];
-  const jarUrl =
-    verificationUrl && selectedJar
-      ? `${verificationUrl}?j=${selectedJar.serial}&s=${selectedJar.secret}`
-      : "";
+  const drumSealId = createdBatch
+    ? `KVIC-DRUM-${(createdBatch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "343034"}`
+    : "";
 
   // Flush queued harvests when connectivity returns.
   useEffect(() => {
@@ -439,40 +434,16 @@ export default function CreateBatchPage() {
 
             {/* QR Card Container */}
             <div id="printable-qr-label" className="max-w-xs mx-auto p-6 bg-amber-50/60 border-2 border-dashed border-amber-300 rounded-2xl space-y-4">
-              <div className="print-only text-center mb-4 pb-4 border-b border-amber-200">
-                <h1 className="text-2xl font-bold text-amber-900 flex items-center justify-center gap-2">
-                  <span>🍯</span> Honey-Chan
+              <div className="text-center mb-2 pb-3 border-b border-amber-200">
+                <h1 className="text-xl font-bold text-amber-900 flex items-center justify-center gap-2">
+                  <span>🍯</span> Honey Batch Passport
                 </h1>
-                <p className="text-[10px] text-amber-700 uppercase tracking-widest font-bold mt-1">100% Pure • Blockchain Verified</p>
+                <p className="text-[10px] text-amber-700 uppercase tracking-widest font-bold mt-0.5">Cryptographic Verification Tag</p>
               </div>
-
-              {jars.length > 1 && (
-                <div className="no-print flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white p-2">
-                  <button
-                    type="button"
-                    className="px-2 py-1 text-xs font-bold rounded disabled:opacity-30"
-                    disabled={selectedJarIdx === 0}
-                    onClick={() => setSelectedJarIdx((i) => Math.max(0, i - 1))}
-                  >
-                    ← Prev
-                  </button>
-                  <span className="text-xs font-mono font-bold text-amber-900">
-                    Jar {selectedJarIdx + 1} / {jars.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="px-2 py-1 text-xs font-bold rounded disabled:opacity-30"
-                    disabled={selectedJarIdx === jars.length - 1}
-                    onClick={() => setSelectedJarIdx((i) => Math.min(jars.length - 1, i + 1))}
-                  >
-                    Next →
-                  </button>
-                </div>
-              )}
 
               <div className="flex justify-center bg-white p-4 rounded-xl shadow-sm border border-amber-100">
                 <QRCodeSVG
-                  value={jarUrl || verificationUrl}
+                  value={verificationUrl}
                   size={180}
                   level="H"
                   includeMargin={true}
@@ -485,22 +456,14 @@ export default function CreateBatchPage() {
                 />
               </div>
 
-              {selectedJar && (
-                <div className="no-print rounded-lg bg-amber-100 border border-amber-300 p-2 text-center">
-                  <p className="text-[10px] uppercase tracking-widest font-bold text-amber-800">Scratch code (under cap)</p>
-                  <p className="text-lg font-mono font-bold tracking-[0.3em] text-amber-900">{selectedJar.secret}</p>
-                  <p className="text-[10px] text-amber-700">Print this code on the label — it proves the jar is original</p>
-                </div>
-              )}
-
               <div className="text-left text-xs space-y-1 bg-white p-3 rounded-lg border border-amber-100">
                 <p className="font-bold text-gray-800">{createdBatch.honeyType}</p>
-                <p className="text-gray-500">Qty: {createdBatch.quantity} KG • Hive: {createdBatch.hive?.hiveCode || formData.hiveCode}</p>
-                <p className="text-gray-400 text-[10px] truncate">Hash: {createdBatch.blockchainTx}</p>
+                <p className="text-gray-500">Net Quantity: {createdBatch.quantity} KG</p>
+                <p className="text-gray-400 text-[10px] truncate">Tx: {createdBatch.blockchainTx || createdBatch.metadataHash}</p>
               </div>
 
-              <p className="text-[11px] text-amber-800 font-semibold text-center">
-                Scan with any phone camera to verify authenticity
+              <p className="text-[10px] text-amber-800 font-semibold text-center">
+                Scannable by any mobile camera or intake scanner
               </p>
             </div>
 

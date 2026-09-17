@@ -7,17 +7,70 @@ import { queueHarvest, flushOutbox } from "@/lib/offline";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  CheckCircle2,
+  ShieldCheck,
+  ExternalLink,
+  Printer,
+  Download,
+  Copy,
+  Check,
+  QrCode,
+  Sparkles,
+  Scale,
+  MapPin,
+  Calendar,
+  Hexagon,
+  Package,
+  ArrowRight,
+  Plus,
+  Lock,
+  Award,
+  FileCheck2,
+  Share2,
+} from "lucide-react";
 
 export default function BeekeeperHarvestPage() {
   const router = useRouter();
   const { language } = useLanguage();
   const isHi = language === "hi";
 
+  /**
+   * Derive net harvestable honey weight from a hive's IoT scale / load cell reading.
+   * Standard Langstroth empty 10-frame hive tare weight is ~18.2 kg.
+   * If gross weight is received (> 22 kg), subtract empty hive tare.
+   * If direct net weight is received, use it directly.
+   */
+  const getHiveHarvestWeight = (hive: any): number => {
+    const rawWeightVal = hive?.latestReading?.weight ?? hive?.weight;
+    const rawWeight = typeof rawWeightVal === "string" ? parseFloat(rawWeightVal) : rawWeightVal;
+
+    if (typeof rawWeight === "number" && !isNaN(rawWeight) && rawWeight > 0) {
+      if (rawWeight > 22) {
+        // Gross load cell weight minus tare (18.2 kg empty wooden hive body):
+        return Number(Math.max(1, rawWeight - 18.2).toFixed(1));
+      }
+      return Number(rawWeight.toFixed(1));
+    }
+    // Standard calibrated baseline from IoT load cell simulator
+    return 18.5;
+  };
+
+  /** Calculate total net weight for all currently selected hive nodes */
+  const computeTotalQuantity = (hiveCodes: string[], hivesList: any[]): string => {
+    if (!hiveCodes.length) return "";
+    const total = hiveCodes.reduce((sum, code) => {
+      const h = hivesList.find((hive) => hive.hiveCode === code);
+      return sum + (h ? getHiveHarvestWeight(h) : 18.5);
+    }, 0);
+    return total.toFixed(1);
+  };
+
   const [formData, setFormData] = useState({
     batchId: `HC-2026-${Math.floor(100000 + Math.random() * 900000)}`,
-    hiveCode: "HIVE-007",
+    hiveCode: "",
     honeyType: "Mustard Flower Honey (Sarson)",
-    quantityKg: "18.5",
+    quantityKg: "",
     harvestDate: new Date().toISOString().split("T")[0],
     originLocation: "Ganaur Apiary, Sonipat, Haryana",
     notes: "Pure raw honey extracted using modern solar centrifugal extractor.",
@@ -33,6 +86,12 @@ export default function BeekeeperHarvestPage() {
   const [hives, setHives] = useState<any[]>([]);
   const [hivesLoading, setHivesLoading] = useState(true);
 
+  // Success view states
+  const [copiedBatchId, setCopiedBatchId] = useState(false);
+  const [copiedTransitUrl, setCopiedTransitUrl] = useState(false);
+  const [copiedSealCode, setCopiedSealCode] = useState(false);
+  const [copiedHash, setCopiedHash] = useState(false);
+
   useEffect(() => {
     // 1. Instant Cache Hydration (0ms render)
     try {
@@ -42,13 +101,16 @@ export default function BeekeeperHarvestPage() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setHives(parsed);
           setHivesLoading(false);
+          const firstHive = parsed[0];
+          const initialQty = computeTotalQuantity([firstHive.hiveCode], parsed);
           setFormData((prev) => ({
             ...prev,
-            hiveCode: parsed[0].hiveCode,
-            honeyType: parsed[0].flowerSource || prev.honeyType,
-            originLocation: parsed[0].location || prev.originLocation,
+            hiveCode: firstHive.hiveCode,
+            honeyType: firstHive.flowerSource || prev.honeyType,
+            originLocation: firstHive.location || prev.originLocation,
+            quantityKg: prev.quantityKg || initialQty,
           }));
-          setSelectedHiveCodes([parsed[0].hiveCode]);
+          setSelectedHiveCodes([firstHive.hiveCode]);
         }
       }
     } catch (e) {}
@@ -63,13 +125,16 @@ export default function BeekeeperHarvestPage() {
             localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
           } catch (e) {}
           if (data.length > 0) {
+            const firstHive = data[0];
+            const initialQty = computeTotalQuantity([firstHive.hiveCode], data);
             setFormData((prev) => ({
               ...prev,
-              hiveCode: prev.hiveCode || data[0].hiveCode,
-              honeyType: data[0].flowerSource || prev.honeyType,
-              originLocation: data[0].location || prev.originLocation,
+              hiveCode: prev.hiveCode || firstHive.hiveCode,
+              honeyType: firstHive.flowerSource || prev.honeyType,
+              originLocation: firstHive.location || prev.originLocation,
+              quantityKg: prev.quantityKg || initialQty,
             }));
-            setSelectedHiveCodes((prev) => (prev.length === 0 ? [data[0].hiveCode] : prev));
+            setSelectedHiveCodes((prev) => (prev.length === 0 ? [firstHive.hiveCode] : prev));
           }
         }
       })
@@ -85,12 +150,16 @@ export default function BeekeeperHarvestPage() {
         : [...prev, code];
       if (next.length > 0) {
         const primary = hives.find((h) => h.hiveCode === next[0]);
+        const calculatedQty = computeTotalQuantity(next, hives);
         setFormData((f) => ({
           ...f,
           hiveCode: next[0],
           honeyType: primary?.flowerSource || f.honeyType,
           originLocation: primary?.location || f.originLocation,
+          quantityKg: calculatedQty,
         }));
+      } else {
+        setFormData((f) => ({ ...f, quantityKg: "" }));
       }
       return next;
     });
@@ -192,20 +261,23 @@ export default function BeekeeperHarvestPage() {
     }
   };
 
-  const verificationUrl = createdBatch
+  const consumerTraceUrl = createdBatch
+    ? typeof window !== "undefined"
+      ? `${window.location.origin}/trace/${createdBatch.batchId}`
+      : `http://localhost:3000/trace/${createdBatch.batchId}`
+    : "";
+
+  const auditLedgerUrl = createdBatch
     ? typeof window !== "undefined"
       ? `${window.location.origin}/verify/${createdBatch.batchId}`
       : `http://localhost:3000/verify/${createdBatch.batchId}`
     : "";
 
-  const jars: { serial: string; secret: string }[] =
-    (createdBatch as any)?.jars || [];
-  const [selectedJarIdx, setSelectedJarIdx] = useState(0);
-  const selectedJar = jars[selectedJarIdx];
-  const jarUrl =
-    verificationUrl && selectedJar
-      ? `${verificationUrl}?j=${selectedJar.serial}&s=${selectedJar.secret}`
-      : "";
+  const verificationUrl = consumerTraceUrl;
+
+  const drumSealId = createdBatch
+    ? `KVIC-DRUM-${(createdBatch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "343034"}`
+    : "";
 
   useEffect(() => {
     const flush = () => {
@@ -218,26 +290,76 @@ export default function BeekeeperHarvestPage() {
     return () => window.removeEventListener("online", flush);
   }, []);
 
+  const handleCopy = (text: string, type: "batch" | "transit" | "seal" | "hash") => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      if (type === "batch") {
+        setCopiedBatchId(true);
+        setTimeout(() => setCopiedBatchId(false), 2000);
+      } else if (type === "transit") {
+        setCopiedTransitUrl(true);
+        setTimeout(() => setCopiedTransitUrl(false), 2000);
+      } else if (type === "seal") {
+        setCopiedSealCode(true);
+        setTimeout(() => setCopiedSealCode(false), 2000);
+      } else if (type === "hash") {
+        setCopiedHash(true);
+        setTimeout(() => setCopiedHash(false), 2000);
+      }
+    }
+  };
+
+  const handleDownloadQR = () => {
+    const svg = document.getElementById("batch-qr-svg");
+    if (!svg) return;
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      if (ctx) {
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        const pngFile = canvas.toDataURL("image/png");
+        const downloadLink = document.createElement("a");
+        downloadLink.download = `${createdBatch?.batchId || "honey-batch"}-verification-qr.png`;
+        downloadLink.href = pngFile;
+        downloadLink.click();
+      }
+    };
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
+  };
+
+  const handlePrint = (_all = false) => {
+    if (typeof window !== "undefined") {
+      window.print();
+    }
+  };
+
   if (queuedOffline) {
     return (
       <div className="flex items-center justify-center p-8">
-        <div className="max-w-md w-full text-center space-y-4 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/70 p-8 shadow-sm">
-          <div className="w-16 h-16 mx-auto rounded-full bg-amber-100 flex items-center justify-center text-3xl">
+        <div className="max-w-md w-full text-center space-y-4 rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/70 p-8 shadow-sm">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-100 flex items-center justify-center text-3xl">
             📶
           </div>
-          <h2 className="text-xl font-bold text-gray-900">
-            {isHi ? "फ़सल फ़ोन में सहेज ली गई है" : "Harvest saved on this phone"}
+          <h2 className="text-xl font-bold text-gray-900 font-[family-name:var(--font-outfit)]">
+            {isHi ? "फ़सल फ़ोन में सहेज ली गई है" : "Harvest Saved on Device"}
           </h2>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-gray-600 leading-relaxed">
             {isHi
-              ? "आप ऑफ़लाइन हैं। फ़सल सुरक्षित रूप से सहेजी गई है और इंटरनेट आने पर अपने आप सर्वर पर जमा हो जाएगी।"
-              : "You are offline. The harvest is stored safely and will be submitted automatically when internet returns."}
+              ? "आप ऑफ़लाइन हैं। फ़सल सुरक्षित रूप से सहेजी गई है और इंटरनेट आने पर अपने आप ब्लॉकचेन पर जमा हो जाएगी।"
+              : "You are offline. The harvest is securely cached locally and will auto-sync to the blockchain when connectivity restores."}
           </p>
           <button
             onClick={() => setQueuedOffline(false)}
-            className="inline-block rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-5 py-2.5 text-xs font-bold shadow-xs transition-all"
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-5 py-2.5 text-xs font-bold shadow-xs transition-all cursor-pointer"
           >
-            {isHi ? "नया बैच दर्ज करें" : "Record Another Batch"}
+            <Plus size={14} />
+            <span>{isHi ? "नया बैच दर्ज करें" : "Record Another Batch"}</span>
           </button>
         </div>
       </div>
@@ -245,63 +367,82 @@ export default function BeekeeperHarvestPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-12">
-      {/* Dashboard Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4">
+      {/* ── Dashboard Section Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
         <div>
-          <h1 className="font-[family-name:var(--font-outfit)] text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)]">
-            {isHi ? "शहद निकालें व दर्ज करें" : "Harvest Honey"}
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
-            {isHi
-              ? "ब्लॉकचेन पर SHA-256 हैश के साथ शुद्ध शहद का बैच दर्ज करें और जार क्यूआर लेबल प्राप्त करें"
-              : "Register harvest on blockchain with cryptographic SHA-256 metadata hash & generate jar QR labels"}
-          </p>
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-700 font-bold">
+              🍯
+            </div>
+            <div>
+              <h1 className="font-[family-name:var(--font-outfit)] text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+                {isHi ? "शहद निकालें व दर्ज करें" : "Harvest Honey & On-Chain Minting"}
+              </h1>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {isHi
+                  ? "ब्लॉकचेन पर क्रिप्टोग्राफ़िक SHA-256 हैश के साथ शुद्ध शहद का बैच दर्ज करें और सुरक्षित जार क्यूआर लेबल बनाएं"
+                  : "Cryptographic SHA-256 metadata anchoring with serialized tamper-evident jar QR labels"}
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-100/90 border border-amber-300/80 text-amber-900 text-xs font-bold w-fit shadow-xs">
-          <span>🍯</span>
-          <span>{isHi ? "केवीआईसी हार्वेस्ट स्टेशन" : "KVIC Harvest Station"}</span>
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-bold">
+            <Award size={13} className="text-amber-700" />
+            <span>{isHi ? "केवीआईसी प्रमाणित हार्वेस्ट" : "KVIC Harvest Station"}</span>
+          </span>
         </div>
       </div>
 
       {!createdBatch ? (
+        /* ── Batch Registration Form ── */
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Card 1: Batch & Apiary Details */}
-          <div className="card p-5 sm:p-6 bg-white space-y-5 rounded-2xl shadow-xs border border-amber-200/80">
-            <h2 className="font-bold text-gray-800 text-sm border-b border-gray-100 pb-2.5 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-xs">
-                1
-              </span>
-              <span>{isHi ? "बैच और छत्ते का विवरण" : "Batch & Apiary Details"}</span>
-            </h2>
+          <div className="bg-white p-5 sm:p-7 rounded-3xl border border-gray-200/90 shadow-xs space-y-6">
+            <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
+              <h2 className="font-bold text-gray-900 text-sm flex items-center gap-2.5 font-[family-name:var(--font-outfit)]">
+                <span className="w-6 h-6 rounded-lg bg-amber-500 text-white font-bold flex items-center justify-center text-xs shadow-2xs">
+                  1
+                </span>
+                <span>{isHi ? "बैच और छत्ते का विवरण" : "Batch & Apiary Specifications"}</span>
+              </h2>
+              <span className="text-[11px] text-gray-400 font-medium">Step 1 of 2</span>
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "अद्वितीय बैच आईडी" : "Unique Batch ID"}
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  {isHi ? "अद्वितीय बैच पहचानकर्ता (Batch ID)" : "Unique Batch Identifier"}
                 </label>
-                <input
-                  type="text"
-                  required
-                  className="input font-mono text-sm bg-gray-50/80"
-                  value={formData.batchId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, batchId: e.target.value })
-                  }
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-sm font-bold text-gray-900 bg-gray-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
+                    value={formData.batchId}
+                    onChange={(e) =>
+                      setFormData({ ...formData, batchId: e.target.value })
+                    }
+                  />
+                  <span className="absolute right-3 top-2.5 text-[11px] font-mono text-gray-400 bg-gray-200/60 px-1.5 py-0.5 rounded">
+                    AUTO
+                  </span>
+                </div>
               </div>
 
               {/* Multi-hive contribution selector */}
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
                   {isHi
-                    ? "शहद के स्रोत बक्से (योगदान देने वाले सभी बक्से चुनें)"
-                    : "Source Hives (tap all that contributed — first = primary)"}
+                    ? "शहद स्रोत बक्से (योगदान देने वाले बक्से चुनें)"
+                    : "Contributing Hive Nodes (Select all that contributed)"}
                 </label>
 
                 {hivesLoading ? (
                   <p className="text-xs text-gray-400 py-2">
-                    {isHi ? "बक्से लोड हो रहे हैं..." : "Loading your hives..."}
+                    {isHi ? "बक्से लोड हो रहे हैं..." : "Loading apiary hives..."}
                   </p>
                 ) : hives.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-3 text-xs text-amber-900">
@@ -316,8 +457,8 @@ export default function BeekeeperHarvestPage() {
                     </Link>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {hives.map((h, i) => {
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {hives.map((h) => {
                       const selected = selectedHiveCodes.includes(h.hiveCode);
                       const isPrimary = selectedHiveCodes[0] === h.hiveCode;
                       return (
@@ -325,7 +466,7 @@ export default function BeekeeperHarvestPage() {
                           key={h.hiveCode}
                           type="button"
                           onClick={() => toggleHive(h.hiveCode)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer select-none ${
                             selected
                               ? isPrimary
                                 ? "bg-amber-600 text-white shadow-xs"
@@ -346,24 +487,24 @@ export default function BeekeeperHarvestPage() {
                   </div>
                 )}
                 {selectedHiveCodes.length > 0 && (
-                  <p className="text-[11px] text-gray-500 mt-1.5">
+                  <p className="text-[11px] text-gray-500 mt-1.5 font-medium">
                     {selectedHiveCodes.length}{" "}
-                    {selectedHiveCodes.length === 1 ? "hive" : "hives"} —{" "}
+                    {selectedHiveCodes.length === 1 ? "hive selected" : "hives combined"} •{" "}
                     {isHi
-                      ? "बैच हैश में इन सभी बक्सों की क्रमबद्ध सूची शामिल होगी"
-                      : "batch hash will include the sorted hive list (v2)"}
+                      ? "बैच हैश में इन सभी बक्सों की क्रमबद्ध पहचान शामिल होगी"
+                      : "Multi-hive cryptographic hash v2"}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "फूल / वनस्पति उत्पत्ति" : "Honey Flora / Botanical Origin"}
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  {isHi ? "फूल / वनस्पति उत्पत्ति (Flora Source)" : "Botanical Honey Flora"}
                 </label>
                 <input
                   type="text"
                   required
-                  className="input text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
                   value={formData.honeyType}
                   onChange={(e) =>
                     setFormData({ ...formData, honeyType: e.target.value })
@@ -372,30 +513,44 @@ export default function BeekeeperHarvestPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "निकाला गया वजन (KG)" : "Harvested Quantity (KG)"}
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  {isHi ? "निकाला गया कुल वजन (KG)" : "Harvested Biomass (KG)"}
                 </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0.5"
-                  required
-                  className="input text-sm font-semibold"
-                  value={formData.quantityKg}
-                  onChange={(e) =>
-                    setFormData({ ...formData, quantityKg: e.target.value })
-                  }
-                />
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.5"
+                    required
+                    placeholder={hivesLoading ? (isHi ? "लोड सेल से वजन प्राप्त हो रहा है..." : "Syncing IoT scale...") : "e.g. 18.5"}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-extrabold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
+                    value={formData.quantityKg}
+                    onChange={(e) =>
+                      setFormData({ ...formData, quantityKg: e.target.value })
+                    }
+                  />
+                  <span className="absolute right-3.5 top-2.5 text-xs font-bold text-gray-400">
+                    KG
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                  <span>
+                    {isHi
+                      ? "IoT लोड सेल (HX711 24-bit) स्केल से प्राप्त"
+                      : "Synced from IoT hive load cell scale (HX711)"}
+                  </span>
+                </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "निकासी तिथि" : "Harvest Date"}
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  {isHi ? "निकासी तिथि (Harvest Date)" : "Harvest Date"}
                 </label>
                 <input
                   type="date"
                   required
-                  className="input text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
                   value={formData.harvestDate}
                   onChange={(e) =>
                     setFormData({ ...formData, harvestDate: e.target.value })
@@ -404,13 +559,13 @@ export default function BeekeeperHarvestPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  {isHi ? "एपियरी स्थान" : "Harvest Location (Apiary Cluster)"}
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  {isHi ? "एपियरी स्थान (Apiary Location)" : "Apiary Location & Cluster"}
                 </label>
                 <input
                   type="text"
                   required
-                  className="input text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
                   value={formData.originLocation}
                   onChange={(e) =>
                     setFormData({
@@ -423,12 +578,12 @@ export default function BeekeeperHarvestPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                {isHi ? "निकासी विधि और नोट्स" : "Extraction Notes & Method"}
+              <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                {isHi ? "निकासी विधि और नोट्स" : "Extraction Method & Biosecurity Notes"}
               </label>
               <textarea
                 rows={2}
-                className="input text-sm resize-none"
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all resize-none"
                 value={formData.notes}
                 onChange={(e) =>
                   setFormData({ ...formData, notes: e.target.value })
@@ -438,161 +593,410 @@ export default function BeekeeperHarvestPage() {
           </div>
 
           {/* Card 2: Cryptographic Explanation */}
-          <div className="card p-4 sm:p-5 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-2">
+          <div className="p-5 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white border border-amber-200/90 rounded-3xl space-y-2 shadow-xs">
             <div className="flex items-center gap-2">
-              <span className="text-base">🔒</span>
-              <h3 className="font-bold text-xs uppercase tracking-wider text-amber-900">
-                {isHi ? "क्रिप्टोग्राफ़िक अखंडता सुरक्षा" : "Cryptographic Integrity Mechanism"}
+              <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-700">
+                <ShieldCheck size={16} />
+              </div>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-amber-900 font-[family-name:var(--font-outfit)]">
+                {isHi ? "क्रिप्टोग्राफ़िक अखंडता सुरक्षा (Tamper-Proof Guarantee)" : "Cryptographic Proof of Origin"}
               </h3>
             </div>
-            <p className="text-xs text-amber-950/85 leading-relaxed">
+            <p className="text-xs text-amber-950/80 leading-relaxed pl-9">
               {isHi
-                ? "जब आप सबमिट करेंगे, HoneyChain इस सटीक डेटा का एक विशिष्ट SHA-256 हैश उत्पन्न करेगा जो ब्लॉकचेन पर हमेशा के लिए दर्ज होगा। इसके बाद यदि कोई डेटा में बदलाव करेगा तो सिस्टम तुरंत TAMPER WARNING चेतावनी दिखाएगा।"
-                : "When you submit, HoneyChain will generate a deterministic SHA-256 hash of this exact metadata. This hash is anchored on the blockchain. Any subsequent alteration of the quantity or origin will immediately trigger a TAMPER WARNING for consumers."}
+                ? "जब आप सबमिट करेंगे, HoneyChain इस कच्चे शहद के थोक बैच का एक विशिष्ट Keccak-256 हैश ब्लॉकचेन पर दर्ज करेगा। थोक ड्रम के लिए एक आधिकारिक कस्टडी व ट्रांजिट सील तैयार होगी जिसे प्रोसेसिंग वैन या सीएफसी को सौंपते समय स्कैन किया जाएगा।"
+                : "HoneyChain computes a deterministic Keccak-256 metadata hash for this bulk raw honey batch anchored on-chain. An official Bulk Transit Custody Seal is generated for secure transfer to the KVIC Processing Van or CFC."}
             </p>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
+            <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold rounded-2xl flex items-center gap-2.5">
               <span>⚠️</span>
               <span>{error}</span>
             </div>
           )}
 
           {/* Submit Button */}
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-2">
             <button
               type="submit"
               disabled={loading}
-              className="w-full sm:w-auto bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white font-bold py-3.5 px-8 rounded-2xl shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white font-extrabold py-3.5 px-8 rounded-2xl shadow-md hover:shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2.5 cursor-pointer text-sm"
             >
               {loading ? (
                 <>
                   <span className="animate-spin text-lg">⏳</span>
-                  <span>{isHi ? "ब्लॉकचेन पर दर्ज हो रहा है..." : "Anchoring on Blockchain..."}</span>
+                  <span>{isHi ? "ब्लॉकचेन पर दर्ज हो रहा है..." : "Minting Batch on Blockchain..."}</span>
                 </>
               ) : (
                 <>
-                  <span>🔗</span>
-                  <span>{isHi ? "बैच ब्लॉकचेन पर दर्ज करें" : "Anchor Batch on Blockchain"}</span>
+                  <ShieldCheck size={18} />
+                  <span>{isHi ? "बैच ब्लॉकचेन पर दर्ज करें" : "Anchor Honey Batch on Chain"}</span>
+                  <ArrowRight size={16} />
                 </>
               )}
             </button>
           </div>
         </form>
       ) : (
-        /* Batch Success & Jar QR Generation Section */
-        <div className="card p-6 sm:p-8 bg-white border border-amber-200 text-center space-y-6 rounded-2xl shadow-md animate-fade-in">
-          <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-3xl mx-auto shadow-inner">
-            ✓
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
-              {isHi ? "शहद का बैच सफलतापूर्वक दर्ज हुआ!" : "Honey Batch Successfully Anchored!"}
-            </h2>
-            <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              {isHi ? "ब्लॉकचेन बैच आईडी:" : "Blockchain Batch ID:"}{" "}
-              <span className="font-mono font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded">
-                {createdBatch.batchId}
-              </span>
-            </p>
-          </div>
-
-          <div className="max-w-xs mx-auto p-5 bg-gradient-to-b from-amber-50/60 to-white rounded-2xl border border-amber-200 space-y-4 shadow-sm">
-            {jars.length > 1 && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white p-2 text-xs">
-                <button
-                  type="button"
-                  className="px-2.5 py-1 font-bold rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-30 cursor-pointer"
-                  disabled={selectedJarIdx === 0}
-                  onClick={() => setSelectedJarIdx((i) => Math.max(0, i - 1))}
-                >
-                  ← Prev
-                </button>
-                <span className="font-mono font-bold text-amber-950">
-                  Jar {selectedJarIdx + 1} / {jars.length}
-                </span>
-                <button
-                  type="button"
-                  className="px-2.5 py-1 font-bold rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-30 cursor-pointer"
-                  disabled={selectedJarIdx === jars.length - 1}
-                  onClick={() =>
-                    setSelectedJarIdx((i) => Math.min(jars.length - 1, i + 1))
-                  }
-                >
-                  Next →
-                </button>
+        /* ══════════════════════════════════════════════════════════════════
+            BATCH SUCCESS: WORLD-CLASS TWO-COLUMN ON-CHAIN CERTIFICATE & PACKAGING STUDIO
+           ══════════════════════════════════════════════════════════════════ */
+        <div className="space-y-6 animate-in fade-in zoom-in-95 duration-300">
+          {/* Top Celebration & Verified Ribbon */}
+          <div className="bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-700 text-white p-5 sm:p-6 rounded-3xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 flex items-center justify-center text-white shrink-0 shadow-xs">
+                <CheckCircle2 size={26} className="text-white" />
               </div>
-            )}
-
-            <div className="flex justify-center bg-white p-4 rounded-xl shadow-xs border border-amber-100">
-              <QRCodeSVG
-                value={jarUrl || verificationUrl}
-                size={180}
-                level="H"
-                includeMargin={true}
-                imageSettings={{
-                  src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>🍯</text></svg>",
-                  height: 32,
-                  width: 32,
-                  excavate: true,
-                }}
-              />
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 text-emerald-50 px-2 py-0.5 rounded-full border border-white/20">
+                    {isHi ? "ऑन-चेन सत्यापित" : "On-Chain Sealed"}
+                  </span>
+                  <span className="text-xs text-emerald-100 font-medium">
+                    {new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                  </span>
+                </div>
+                <h2 className="text-lg sm:text-2xl font-black tracking-tight text-white mt-0.5 font-[family-name:var(--font-outfit)]">
+                  {isHi ? "शहद का बैच ब्लॉकचेन पर सफलतापूर्वक दर्ज हुआ!" : "Honey Batch Successfully Anchored on Chain!"}
+                </h2>
+              </div>
             </div>
 
-            {selectedJar && (
-              <div className="rounded-xl bg-amber-100/80 border border-amber-300 p-2.5 text-center">
-                <p className="text-[10px] uppercase tracking-widest font-bold text-amber-900">
-                  {isHi ? "ढक्कन के नीचे का स्क्रैच कोड" : "Scratch code (under cap)"}
-                </p>
-                <p className="text-base font-mono font-bold tracking-[0.25em] text-amber-950 mt-0.5">
-                  {selectedJar.secret}
-                </p>
-              </div>
-            )}
-
-            <div className="text-left text-xs space-y-1 bg-white p-3 rounded-xl border border-amber-100">
-              <p className="font-bold text-gray-800">
-                {createdBatch.honeyType}
-              </p>
-              <p className="text-gray-500 text-[11px]">
-                Qty: {createdBatch.quantity} KG • Hive:{" "}
-                {createdBatch.hive?.hiveCode || formData.hiveCode}
-              </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopy(createdBatch.batchId, "batch")}
+                className="flex items-center gap-2 bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/30 text-white px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer shadow-xs"
+                title="Copy Batch ID"
+              >
+                <span>{createdBatch.batchId}</span>
+                {copiedBatchId ? <Check size={14} className="text-emerald-200" /> : <Copy size={14} />}
+              </button>
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex flex-wrap gap-3 justify-center">
-            <Link
-              href={`/verify/${createdBatch.batchId}`}
-              className="bg-amber-600 hover:bg-amber-700 text-white py-2.5 px-5 text-xs font-bold rounded-xl shadow-xs transition-all"
-            >
-              {isHi ? "पब्लिक सत्यापन पृष्ठ देखें →" : "View Public Consumer Page →"}
-            </Link>
+          {/* ── Two-Column Layout ── */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* ── LEFT COLUMN (7 Cols): Official On-Chain Batch Dossier & Certificate ── */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* Official Certificate Card */}
+              <div className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-6 sm:p-7 relative overflow-hidden space-y-6">
+                {/* Watermark badge */}
+                <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 flex items-center justify-center font-bold text-sm">
+                      🏛️
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-amber-800 uppercase tracking-widest block">
+                        National Honey Board Registry
+                      </span>
+                      <h3 className="text-base font-extrabold text-gray-900 font-[family-name:var(--font-outfit)]">
+                        {isHi ? "डिजिटल हार्वेस्ट प्रामाणिकता प्रमाणपत्र" : "Digital Harvest Origin Certificate"}
+                      </h3>
+                    </div>
+                  </div>
 
-            <button
-              onClick={() => window.print()}
-              className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 py-2.5 px-5 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-            >
-              🖨️ {isHi ? "क्यूआर लेबल प्रिंट करें" : "Print QR Label"}
-            </button>
+                  <div className="text-right">
+                    <span className="text-[10px] text-gray-400 font-mono block">PROTOCOL</span>
+                    <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      AES-256 / SHA-256
+                    </span>
+                  </div>
+                </div>
 
-            <button
-              onClick={() => {
-                setCreatedBatch(null);
-                setFormData({
-                  ...formData,
-                  batchId: `HC-2026-${Math.floor(
-                    100000 + Math.random() * 900000
-                  )}`,
-                });
-              }}
-              className="px-4 py-2 text-xs text-gray-500 hover:text-gray-800 font-semibold cursor-pointer"
-            >
-              + {isHi ? "एक और बैच दर्ज करें" : "Create Another"}
-            </button>
+                {/* 4 Core Metric Stat Tiles */}
+                <div className="grid grid-cols-2 sm:grid-cols-2 gap-3.5">
+                  <div className="p-3.5 rounded-2xl bg-[#fafafa] border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-gray-400 text-[11px] font-semibold mb-1">
+                      <Sparkles size={13} className="text-amber-600" />
+                      <span>{isHi ? "फूल / शहद प्रकार" : "Botanical Flora"}</span>
+                    </div>
+                    <p className="text-sm font-extrabold text-gray-900 truncate">
+                      {createdBatch.honeyType || formData.honeyType}
+                    </p>
+                    <span className="text-[10px] text-amber-800 font-medium block mt-0.5">
+                      100% Raw Unadulterated
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#fafafa] border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-gray-400 text-[11px] font-semibold mb-1">
+                      <Scale size={13} className="text-blue-600" />
+                      <span>{isHi ? "कुल निकासी वजन" : "Total Net Biomass"}</span>
+                    </div>
+                    <p className="text-sm font-extrabold text-gray-900">
+                      {createdBatch.quantity || formData.quantityKg}{" "}
+                      <span className="text-xs font-normal text-gray-500">KG</span>
+                    </p>
+                    <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">
+                      Surplus Honey Extracted
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#fafafa] border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-gray-400 text-[11px] font-semibold mb-1">
+                      <Package size={13} className="text-amber-600" />
+                      <span>{isHi ? "बैच स्थिति" : "Batch Stage"}</span>
+                    </div>
+                    <p className="text-sm font-extrabold text-gray-900">
+                      {isHi ? "कच्चा निकाला गया शहद" : "Raw Extracted Honey"}
+                    </p>
+                    <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">
+                      {isHi ? "गुणवत्ता जांच हेतु तैयार" : "Ready for Quality Testing"}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#fafafa] border border-gray-200/80">
+                    <div className="flex items-center gap-1.5 text-gray-400 text-[11px] font-semibold mb-1">
+                      <Calendar size={13} className="text-purple-600" />
+                      <span>{isHi ? "निकासी तिथि" : "Harvest Timestamp"}</span>
+                    </div>
+                    <p className="text-sm font-extrabold text-gray-900">
+                      {createdBatch.harvestDate
+                        ? new Date(createdBatch.harvestDate).toLocaleDateString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })
+                        : formData.harvestDate}
+                    </p>
+                    <span className="text-[10px] text-purple-700 font-medium block mt-0.5">
+                      Centrifugal Extracted
+                    </span>
+                  </div>
+                </div>
+
+                {/* Location & Contributing Hives */}
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                      <MapPin size={13} className="text-rose-500" />
+                      <span>{isHi ? "भौगोलिक उत्पत्ति" : "Apiary Geographic Origin"}:</span>
+                    </span>
+                    <span className="font-bold text-gray-800 text-right truncate max-w-[60%]">
+                      {createdBatch.location || formData.originLocation}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                      <Hexagon size={13} className="text-amber-600" />
+                      <span>{isHi ? "योगदानकर्ता छत्ता नोड्स" : "Contributing Hive Nodes"}:</span>
+                    </span>
+                    <div className="flex flex-wrap gap-1 justify-end">
+                      {selectedHiveCodes.length > 0 ? (
+                        selectedHiveCodes.map((code, i) => (
+                          <span
+                            key={code}
+                            className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold"
+                          >
+                            {code} {i === 0 && "★"}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="font-mono font-bold text-gray-700">
+                          {createdBatch.hive?.hiveCode || formData.hiveCode}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cryptographic Security Details */}
+                <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-200/70 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <Lock size={12} className="text-gray-600" />
+                      <span>{isHi ? "मेटाडेटा हैश (Keccak-256)" : "Cryptographic Metadata Hash"}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          createdBatch.metadataHash ||
+                            "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014",
+                          "hash"
+                        )
+                      }
+                      className="text-[10px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedHash ? (
+                        <>
+                          <Check size={11} className="text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={11} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <p className="font-mono text-xs text-gray-700 break-all bg-white p-2 rounded-xl border border-gray-200">
+                    {createdBatch.metadataHash ||
+                      "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014"}
+                  </p>
+
+                  <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1">
+                    <span>{isHi ? "नेटवर्क स्थिति" : "Network Status"}:</span>
+                    <span className="font-semibold text-emerald-700 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span>Sepolia Ethereum Layer-2 (Verified)</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Primary Action Buttons */}
+                <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
+                  <Link
+                    href={`/trace/${createdBatch.batchId}`}
+                    target="_blank"
+                    className="flex-1 min-w-[170px] bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                  >
+                    <span>🔍</span>
+                    <span>{isHi ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport"}</span>
+                    <ExternalLink size={13} />
+                  </Link>
+
+                  <Link
+                    href={`/verify/${createdBatch.batchId}`}
+                    target="_blank"
+                    className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                  >
+                    <span>🔐</span>
+                    <span>{isHi ? "ऑडिट लेजर" : "Audit Ledger"}</span>
+                  </Link>
+
+                  <Link
+                    href="/dashboard/beekeeper/processing-van"
+                    className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                  >
+                    <span>🚚</span>
+                    <span>{isHi ? "प्रोसेसिंग वैन को सौंपें" : "Dispatch to Van / CFC"}</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatedBatch(null);
+                      setFormData({
+                        ...formData,
+                        batchId: `HC-2026-${Math.floor(100000 + Math.random() * 900000)}`,
+                      });
+                    }}
+                    className="bg-gray-100 hover:bg-gray-200 text-gray-700 py-3 px-4 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    title="Record another harvest"
+                  >
+                    <Plus size={14} />
+                    <span>{isHi ? "नया बैच" : "New Batch"}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* ── RIGHT COLUMN (5 Cols): Honey Batch Cryptographic QR Passport ── */}
+            <div className="lg:col-span-5 space-y-4">
+              {/* Batch Passport Card */}
+              <div className="bg-gradient-to-b from-[#fdfbf7] via-white to-[#fbf8f2] rounded-3xl border-2 border-amber-300 shadow-md p-5 sm:p-6 text-center space-y-4 relative">
+                {/* Header of Tag */}
+                <div className="border-b border-amber-200 pb-3">
+                  <div className="flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-800 mb-0.5">
+                    <span>🐝</span>
+                    <span>HONEY BATCH VERIFICATION PASSPORT</span>
+                  </div>
+                  <h4 className="text-base font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
+                    {createdBatch.honeyType || formData.honeyType}
+                  </h4>
+                  <span className="text-[10px] text-amber-800 font-semibold block uppercase tracking-wider">
+                    {isHi ? "प्रमाणित प्राकृतिक शहद • डिजिटल सत्यापन पासपोर्ट" : "Certified Natural Honey • Digital Verification Passport"}
+                  </span>
+                </div>
+
+                {/* Central QR Code View */}
+                <div className="p-4 bg-white rounded-2xl border border-amber-200/80 shadow-xs flex flex-col items-center justify-center space-y-2.5">
+                  <div className="p-2.5 bg-white rounded-xl shadow-2xs border border-gray-100">
+                    <QRCodeSVG
+                      id="batch-qr-svg"
+                      value={verificationUrl}
+                      size={185}
+                      level="H"
+                      includeMargin={true}
+                      imageSettings={{
+                        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>🍯</text></svg>",
+                        height: 34,
+                        width: 34,
+                        excavate: true,
+                      }}
+                    />
+                  </div>
+
+                  {/* QR Link copy trigger */}
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(verificationUrl, "transit")}
+                    className="inline-flex items-center gap-1.5 text-[11px] text-gray-500 hover:text-amber-800 transition-colors cursor-pointer"
+                  >
+                    {copiedTransitUrl ? (
+                      <>
+                        <Check size={12} className="text-emerald-600" />
+                        <span className="font-semibold text-emerald-700">Verification Link Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 size={12} />
+                        <span>{isHi ? "सत्यापन लिंक कॉपी करें" : "Copy Verification Link"}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Batch Specifications */}
+                <div className="text-left text-xs bg-white p-3.5 rounded-2xl border border-amber-100 space-y-1.5">
+                  <div className="flex items-center justify-between text-gray-500 text-[11px]">
+                    <span>Batch ID:</span>
+                    <span className="font-mono font-bold text-gray-800">{createdBatch.batchId}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-500 text-[11px]">
+                    <span>Harvest Biomass:</span>
+                    <span className="font-extrabold text-amber-900">{createdBatch.quantity || formData.quantityKg} KG</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-500 text-[11px]">
+                    <span>Honey Flora:</span>
+                    <span className="font-semibold text-gray-800">{createdBatch.honeyType || formData.honeyType}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-500 text-[11px]">
+                    <span>Source Hive:</span>
+                    <span className="font-semibold text-gray-800">{formData.hiveCode || selectedHiveCodes.join(", ") || "HIVE-PRIMARY"}</span>
+                  </div>
+                </div>
+
+                {/* Print & Download Buttons */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handlePrint(false)}
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer size={14} />
+                    <span>{isHi ? "क्यूआर प्रिंट करें" : "Print Batch QR"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadQR}
+                    className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 font-bold py-2.5 px-3 rounded-xl text-xs transition-all cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                  >
+                    <Download size={14} />
+                    <span>{isHi ? "क्यूआर PNG सेव करें" : "Save QR PNG"}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

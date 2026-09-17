@@ -73,16 +73,22 @@ export default function QRScannerWidget({
     setScanning(false);
 
     let batchId = decodedText.trim();
+    let isTraceUrl = false;
     if (decodedText.includes("/verify/")) {
       batchId = decodedText.split("/verify/")[1].split("?")[0].split("#")[0];
     } else if (decodedText.includes("/trace/")) {
       batchId = decodedText.split("/trace/")[1].split("?")[0].split("#")[0];
+      isTraceUrl = true;
     }
 
     if (onScanSuccess) {
       onScanSuccess(batchId);
     } else {
-      router.push(`/verify/${encodeURIComponent(batchId)}`);
+      if (isTraceUrl) {
+        router.push(`/trace/${encodeURIComponent(batchId)}`);
+      } else {
+        router.push(`/verify/${encodeURIComponent(batchId)}`);
+      }
     }
   };
 

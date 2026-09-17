@@ -42,6 +42,10 @@
 | AI | Python + FastAPI |
 | IoT | Simulator → ESP32 (HTTP POST to Serverless API) |
 
+> **Data convention:** Hive sensor weight and batch quantity are kilograms in
+> the web/database layer. The contract receives integer grams only at its
+> transaction boundary. Batch integrity uses Keccak-256 of canonical metadata.
+
 ## 🚀 Why Next.js Serverless API? (Modern Architecture)
 Instead of a traditional monolithic Express.js backend, Honey Chain utilizes the **Next.js App Router** (`apps/web/app/api`).
 * **Vercel-Deployment Ready:** APIs deploy as globally distributed serverless functions. Infinite scalability with zero server management.

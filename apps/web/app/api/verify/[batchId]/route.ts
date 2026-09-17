@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSession } from "@/lib/auth";
 import {
   getOnChainBatch,
+  getOnChainHistory,
   verifyBatchHash,
   computeMetadataHash,
   isBlockchainReachable,
@@ -60,6 +62,23 @@ export async function GET(
         { status: 404 }
       );
     }
+
+    // ── Stakeholder Authorization Guard ──
+    const sessionUser = await getSession();
+    if (!sessionUser) {
+      return NextResponse.json({
+        authorized: false,
+        isPublicConsumer: true,
+        batchId: rawId,
+        message: "Access to internal blockchain audit ledger is restricted to authorized supply chain stakeholders.",
+        consumerUrl: `/trace/${encodeURIComponent(rawId)}`,
+      });
+    }
+
+    let onChainHistory: any[] = [];
+    try {
+      onChainHistory = await getOnChainHistory(rawId);
+    } catch (e) {}
 
     // ── Serialized jar check (anti-photocopy) ────────────────────────
     // QR encodes ?j=<serial>&s=<secret>. The secret is printed under a
@@ -326,6 +345,14 @@ export async function GET(
       hiveHealth,
 
       // Verification result
+      authorized: true,
+      authorizedUser: {
+        id: sessionUser.id,
+        name: sessionUser.name,
+        role: sessionUser.role,
+        email: sessionUser.email,
+      },
+      onChainHistory,
       verified: !isTampered && hashMatch && verificationMode !== "unverified",
       verificationMode,
       hashMatch: !isTampered && hashMatch,

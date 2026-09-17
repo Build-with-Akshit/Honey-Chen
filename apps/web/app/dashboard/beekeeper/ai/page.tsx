@@ -35,7 +35,6 @@ import {
   Edit3,
   Trash2,
   Loader2,
-  ShieldCheck,
 } from "lucide-react";
 
 interface ChatMessage {
@@ -47,8 +46,9 @@ interface ChatMessage {
 }
 
 export default function BeekeeperAIPage() {
-  const { language } = useLanguage();
+  const { language, setLanguage } = useLanguage();
   const isHi = language === "hi";
+  const isVoiceInputRef = useRef(false);
   const { user } = useAuth();
   const userName = user?.name || "Akshit Gupta";
   const userInitials =
@@ -218,6 +218,10 @@ export default function BeekeeperAIPage() {
   const [askingAI, setAskingAI] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [showVoiceScopeModal, setShowVoiceScopeModal] = useState(false);
+  const [micErrorModal, setMicErrorModal] = useState<string | null>(null);
+  const [messageFeedback, setMessageFeedback] = useState<Record<string, "up" | "down">>({});
+  const recognitionRef = useRef<any>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -250,16 +254,24 @@ export default function BeekeeperAIPage() {
       const res = await fetch(`/api/ai/chat/sessions/${sessionId}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.session && Array.isArray(data.session.messages)) {
-          const mapped: ChatMessage[] = data.session.messages.map((m: any) => ({
-            id: m.id,
-            role: m.role,
-            text: m.text,
-            time: new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            provider: m.provider || "HoneyChain AI",
-          }));
-          setMessages(mapped);
-        }
+        const rawList = Array.isArray(data.messages)
+          ? data.messages
+          : Array.isArray(data.session?.messages)
+          ? data.session.messages
+          : [];
+
+        const mapped: ChatMessage[] = rawList.map((m: any) => ({
+          id: String(m.id),
+          role: m.role as "user" | "assistant",
+          text: m.text || "",
+          time:
+            m.time ||
+            (m.createdAt && !isNaN(new Date(m.createdAt).getTime())
+              ? new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })),
+          provider: m.provider || "HoneyChain AI",
+        }));
+        setMessages(mapped);
       }
     } catch (e) {
       console.warn("Failed to load session messages:", e);
@@ -486,6 +498,16 @@ export default function BeekeeperAIPage() {
     const query = (promptText || aiChatQuery).trim();
     if (!query || askingAI) return;
 
+    const wasVoice = isVoiceInputRef.current;
+    isVoiceInputRef.current = false;
+
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {}
+      setIsListening(false);
+    }
+
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -502,6 +524,10 @@ export default function BeekeeperAIPage() {
         query,
         hiveCode: selectedHive,
         sessionId: currentSessionId || undefined,
+        userName: user?.name || userName,
+        userRole: user?.role || "BEEKEEPER",
+        preferredLanguage: language === "hi" ? "hi" : "en",
+        isVoiceInput: wasVoice,
         telemetry: {
           temperature: aiData?.sensor_data?.temperature ?? 34.2,
           humidity: aiData?.sensor_data?.humidity ?? 64.8,
@@ -528,12 +554,20 @@ export default function BeekeeperAIPage() {
       };
 
       setMessages((prev) => [...prev, aiMsg]);
+
+      // If Hindi mode is set AND question was asked via voice microphone:
+      // Read aloud the response automatically in Hindi!
+      if (language === "hi" && wasVoice && res.reply) {
+        setTimeout(() => {
+          handleSpeak(res.reply, true);
+        }, 200);
+      }
     } catch (err: any) {
       console.error("AI Chat error:", err);
       const fallbackMsg: ChatMessage = {
         id: `ai-err-${Date.now()}`,
         role: "assistant",
-        text: `⚠️ **AI Agronomist Note for ${selectedHive}:** Colony temperature is currently **${(aiData?.sensor_data?.temperature ?? 34.2).toFixed(1)}°C** with humidity at **${(aiData?.sensor_data?.humidity ?? 64.8).toFixed(1)}%**. Biomass is holding strong at **${(aiData?.sensor_data?.weight ?? 38.45).toFixed(1)} kg**. Standard KVIC inspection protocol recommended.`,
+        text: `⚠️ **AI Note for ${userName} (${selectedHive}):** Colony temperature is currently **${(aiData?.sensor_data?.temperature ?? 34.2).toFixed(1)}°C** with humidity at **${(aiData?.sensor_data?.humidity ?? 64.8).toFixed(1)}%**. Biomass is holding strong at **${(aiData?.sensor_data?.weight ?? 38.45).toFixed(1)} kg**. Standard KVIC inspection protocol recommended.`,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         provider: "Local Biosecurity Engine",
       };
@@ -543,66 +577,159 @@ export default function BeekeeperAIPage() {
     }
   };
 
-  // ─── Speech Recognition (Hands-Free Voice) ────────────────────────────
-  const handleStartVoice = () => {
+  // ─── Speech Recognition (Hands-Free Voice Dictation) ────────────────
+  const handleStartVoice = async () => {
     if (typeof window === "undefined") return;
+
+    // If already listening, stop recording
+    if (isListening) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch (e) {}
+      }
+      setIsListening(false);
+      return;
+    }
+
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Speech recognition browser support: Chrome, Edge, Safari me available hai.");
+      setMicErrorModal(
+        isHi
+          ? "आपकें ब्राउज़र में वॉइस स्पीच-टू-टेक्स्ट सपोर्ट उपलब्ध नहीं है। कृपया Google Chrome या Microsoft Edge का उपयोग करें।"
+          : "Speech-to-text is not supported in this browser. Please use Google Chrome or Microsoft Edge."
+      );
       return;
     }
 
-    if (isListening) {
-      setIsListening(false);
-      return;
+    // Explicitly prompt for microphone access via getUserMedia to guarantee browser permission modal
+    if (navigator?.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+      } catch (mediaErr: any) {
+        console.warn("Microphone access denied or hardware not found:", mediaErr);
+        setMicErrorModal(
+          isHi
+            ? "माइक्रोफ़ोन की अनुमति अस्वीकार कर दी गई है या माइक हार्डवेयर बंद है। कृपया ब्राउज़र के एड्रेस बार (Address Bar) में 'ताला/सेटिंग्स' आइकन पर क्लिक करके Microphone को 'Allow' करें।"
+            : "Microphone permission was blocked or hardware is unavailable. Please click the lock/settings icon in your browser address bar and set Microphone to 'Allow'."
+        );
+        setIsListening(false);
+        return;
+      }
     }
 
     try {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch (e) {}
+      }
+
       const recognition = new SpeechRecognition();
-      recognition.lang = "hi-IN";
-      recognition.interimResults = false;
+      recognitionRef.current = recognition;
+      recognition.lang = language === "hi" ? "hi-IN" : "en-IN";
+      recognition.interimResults = true;
+      recognition.continuous = true;
       recognition.maxAlternatives = 1;
 
-      recognition.onstart = () => setIsListening(true);
-      recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        setAiChatQuery(transcript);
-        setIsListening(false);
-        handleAskAI(transcript);
+      recognition.onstart = () => {
+        setIsListening(true);
+        isVoiceInputRef.current = true;
       };
+
+      recognition.onresult = (event: any) => {
+        let currentTranscript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          currentTranscript += event.results[i][0].transcript;
+        }
+        if (currentTranscript) {
+          isVoiceInputRef.current = true;
+          setAiChatQuery(currentTranscript);
+        }
+      };
+
       recognition.onerror = (e: any) => {
         console.warn("Speech recognition error:", e);
+        if (e.error === "not-allowed" || e.error === "audio-capture") {
+          setIsListening(false);
+          setMicErrorModal(
+            isHi
+              ? "माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र एड्रेस बार में माइक्रोफ़ोन की अनुमति दें।"
+              : "Microphone permission was denied. Please allow microphone access in your browser address bar."
+          );
+        } else if (e.error !== "no-speech") {
+          setIsListening(false);
+        }
+      };
+
+      recognition.onend = () => {
         setIsListening(false);
       };
-      recognition.onend = () => setIsListening(false);
 
       recognition.start();
-    } catch (err) {
-      console.error("Mic error:", err);
+    } catch (err: any) {
+      console.error("Mic start error:", err);
       setIsListening(false);
     }
   };
 
+  const handleRateMessage = (id: string, rating: "up" | "down") => {
+    setMessageFeedback((prev) => ({
+      ...prev,
+      [id]: prev[id] === rating ? (undefined as any) : rating,
+    }));
+  };
+
   // ─── Speech Synthesis (Suniye) ─────────────────────────────────────────
-  const handleSpeak = (text: string) => {
+  const handleSpeak = (text: string, forceStart: boolean = false) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (isSpeaking) {
+    if (isSpeaking && !forceStart) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
       return;
     }
 
     window.speechSynthesis.cancel();
-    const cleanText = text.replace(/[*_#`]/g, "");
+    const cleanText = text
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/[#_`~>]/g, "")
+      .replace(/•/g, "")
+      .replace(/\n+/g, ". ")
+      .trim();
+
+    if (!cleanText) return;
+
     const utterance = new SpeechSynthesisUtterance(cleanText);
-
+    const isDevanagari = /[\u0900-\u097F]/.test(cleanText);
     const voices = window.speechSynthesis.getVoices();
-    const hindiVoice = voices.find((v) => v.lang.includes("hi") || v.lang.includes("IN"));
-    if (hindiVoice) utterance.voice = hindiVoice;
-    utterance.rate = 0.95;
 
+    if (isDevanagari || language === "hi") {
+      utterance.lang = "hi-IN";
+      const hindiVoice = voices.find(
+        (v) =>
+          v.lang === "hi-IN" ||
+          v.lang === "hi_IN" ||
+          v.lang.toLowerCase().includes("hindi") ||
+          v.lang.startsWith("hi")
+      );
+      if (hindiVoice) utterance.voice = hindiVoice;
+    } else {
+      utterance.lang = "en-IN";
+      const enVoice = voices.find(
+        (v) => v.lang === "en-IN" || v.lang === "en_IN" || v.lang.startsWith("en")
+      );
+      if (enVoice) utterance.voice = enVoice;
+    }
+
+    utterance.rate = 0.95;
+    utterance.pitch = 1.0;
+
+    utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
 
@@ -1001,20 +1128,20 @@ export default function BeekeeperAIPage() {
               </div>
             )}
 
-            {/* 2. Floating ChatGPT Dark Window */}
+            {/* 2. Floating ChatGPT Light Window */}
             {chatBubbleOpen && (
               <div
                 className={`fixed z-50 transition-all duration-300 flex overflow-hidden shadow-2xl ${
                   isFullScreen
-                    ? "inset-0 rounded-none bg-[#212121] text-[#ececec]"
-                    : "bottom-4 right-4 sm:bottom-6 sm:right-6 w-[min(96vw,880px)] h-[min(88vh,680px)] rounded-3xl border border-[#2f2f2f] bg-[#212121] text-[#ececec] animate-in fade-in zoom-in-95"
+                    ? "inset-0 rounded-none bg-[#fbfbfb] text-gray-800"
+                    : "bottom-4 right-4 sm:bottom-6 sm:right-6 w-[min(96vw,1140px)] h-[min(88vh,760px)] rounded-3xl border border-gray-200/90 bg-[#fbfbfb] text-gray-800 animate-in fade-in zoom-in-95"
                 }`}
               >
-                {/* ── Left Sidebar (ChatGPT Dark Aesthetic) ── */}
+                {/* ── Left Sidebar (Light Aesthetic) ── */}
                 <div
                   className={`${
                     chatSidebarOpen ? "w-full sm:w-64 lg:w-72 flex" : "hidden"
-                  } bg-[#171717] border-r border-[#262626] flex-col shrink-0 transition-all duration-200 z-20 select-none`}
+                  } bg-[#f7f7f8] border-r border-gray-200/80 flex-col shrink-0 transition-all duration-200 z-20 select-none`}
                 >
                   {/* Sidebar Header */}
                   <div className="p-3.5 flex items-center justify-between">
@@ -1028,7 +1155,7 @@ export default function BeekeeperAIPage() {
                           className="object-contain"
                         />
                       </div>
-                      <span className="text-sm font-semibold text-white tracking-tight">
+                      <span className="text-sm font-semibold text-gray-900 tracking-tight">
                         Bee Bot
                       </span>
                     </div>
@@ -1037,7 +1164,7 @@ export default function BeekeeperAIPage() {
                       <button
                         type="button"
                         onClick={() => setChatSidebarOpen(false)}
-                        className="w-7 h-7 rounded-lg text-[#b4b4b4] hover:text-white hover:bg-[#262626] flex items-center justify-center cursor-pointer transition-colors"
+                        className="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-800 hover:bg-gray-200/60 flex items-center justify-center cursor-pointer transition-colors"
                         title="Close sidebar"
                       >
                         <PanelLeftClose size={16} />
@@ -1050,44 +1177,33 @@ export default function BeekeeperAIPage() {
                     <button
                       type="button"
                       onClick={handleStartNewChat}
-                      className="w-full bg-[#212121] hover:bg-[#2a2a2a] text-[#ececec] hover:text-white border border-[#2f2f2f] font-medium text-xs py-2 px-3 rounded-xl flex items-center gap-2 transition-all cursor-pointer group active:scale-[0.98] shadow-xs"
+                      className="w-full bg-white hover:bg-gray-50 text-gray-800 hover:text-gray-900 border border-gray-200 font-medium text-xs py-2 px-3 rounded-xl flex items-center gap-2 transition-all cursor-pointer group active:scale-[0.98] shadow-xs"
                     >
-                      <SquarePen size={14} className="text-[#b4b4b4] group-hover:text-white" />
+                      <SquarePen size={14} className="text-gray-500 group-hover:text-gray-800" />
                       <span>New chat</span>
                     </button>
                   </div>
 
-                  {/* Quick Feature Indicators */}
-                  <div className="px-3 py-2 space-y-0.5 text-xs text-[#b4b4b4]">
-                    <div className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left text-[11px] text-[#9a9a9a]">
-                      <Radio size={14} className="text-amber-400" />
-                      <span>UrBAN Audio Analytics</span>
-                    </div>
-                    <div className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left text-[11px] text-[#9a9a9a]">
-                      <ShieldCheck size={14} className="text-emerald-400" />
-                      <span>Lab Trust Anchor</span>
-                    </div>
-                  </div>
 
                   {/* Session History (Recents) */}
                   <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-3 scrollbar-thin">
                     <div>
-                      <div className="px-2 py-1 text-[11px] font-semibold text-[#8e8e8e] flex items-center justify-between">
+                      <div className="px-2 py-1 text-[11px] font-semibold text-gray-500 flex items-center justify-between">
                         <span>Recents</span>
                         {sessions.length > 0 && (
-                          <span className="text-[10px] text-[#676767] font-mono">
+                          <span className="text-[10px] text-gray-400 font-mono">
                             {sessions.length}
                           </span>
                         )}
                       </div>
 
                       {loadingSessions && sessions.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-[#8e8e8e] flex items-center justify-center gap-2">
+                        <div className="p-4 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
                           <Loader2 size={14} className="animate-spin text-amber-500" />
                           <span>Loading chats...</span>
                         </div>
                       ) : sessions.length === 0 ? (
-                        <div className="px-3 py-4 text-center text-[11px] text-[#737373]">
+                        <div className="px-3 py-4 text-center text-[11px] text-gray-400">
                           No saved conversations yet
                         </div>
                       ) : (
@@ -1106,8 +1222,8 @@ export default function BeekeeperAIPage() {
                                 }}
                                 className={`group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
                                   isActive
-                                    ? "bg-[#212121] text-white font-medium"
-                                    : "text-[#b4b4b4] hover:bg-[#212121]/60 hover:text-[#ececec]"
+                                    ? "bg-white text-gray-900 font-semibold shadow-xs border border-gray-200/80"
+                                    : "text-gray-600 hover:bg-gray-200/60 hover:text-gray-900"
                                 }`}
                               >
                                 {isEditing ? (
@@ -1121,18 +1237,18 @@ export default function BeekeeperAIPage() {
                                       value={editingTitleText}
                                       onChange={(e) => setEditingTitleText(e.target.value)}
                                       autoFocus
-                                      className="flex-1 px-1.5 py-0.5 text-xs bg-[#171717] border border-amber-500 rounded text-white focus:outline-none"
+                                      className="flex-1 px-1.5 py-0.5 text-xs bg-white border border-amber-500 rounded text-gray-900 focus:outline-none"
                                     />
                                     <button
                                       type="submit"
-                                      className="text-emerald-400 hover:text-emerald-300 p-0.5 cursor-pointer"
+                                      className="text-emerald-600 hover:text-emerald-700 p-0.5 cursor-pointer"
                                     >
                                       <Check size={12} />
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setEditingSessionId(null)}
-                                      className="text-[#8e8e8e] hover:text-white p-0.5 cursor-pointer"
+                                      className="text-gray-400 hover:text-gray-700 p-0.5 cursor-pointer"
                                     >
                                       <X size={12} />
                                     </button>
@@ -1144,8 +1260,8 @@ export default function BeekeeperAIPage() {
                                         size={14}
                                         className={`shrink-0 ${
                                           isActive
-                                            ? "text-amber-400"
-                                            : "text-[#737373] group-hover:text-[#b4b4b4]"
+                                            ? "text-amber-600"
+                                            : "text-gray-400 group-hover:text-gray-600"
                                         }`}
                                       />
                                       <span className="truncate">{s.title || "Untitled Chat"}</span>
@@ -1160,7 +1276,7 @@ export default function BeekeeperAIPage() {
                                           setEditingSessionId(s.id);
                                           setEditingTitleText(s.title);
                                         }}
-                                        className="p-1 rounded hover:bg-[#2f2f2f] text-[#8e8e8e] hover:text-white cursor-pointer"
+                                        className="p-1 rounded hover:bg-gray-200 text-gray-400 hover:text-gray-700 cursor-pointer"
                                         title="Rename"
                                       >
                                         <Edit3 size={11} />
@@ -1168,7 +1284,7 @@ export default function BeekeeperAIPage() {
                                       <button
                                         type="button"
                                         onClick={(e) => handleDeleteSession(s.id, e)}
-                                        className="p-1 rounded hover:bg-[#2f2f2f] text-[#8e8e8e] hover:text-rose-400 cursor-pointer"
+                                        className="p-1 rounded hover:bg-gray-200 text-gray-400 hover:text-rose-600 cursor-pointer"
                                         title="Delete"
                                       >
                                         <Trash2 size={11} />
@@ -1187,50 +1303,76 @@ export default function BeekeeperAIPage() {
 
                 </div>
 
-                {/* ── Main Chat Area (ChatGPT Canvas) ── */}
-                <div className="flex-1 flex flex-col h-full bg-[#212121] relative overflow-hidden">
+                {/* ── Main Chat Area (Light Canvas) ── */}
+                <div className="flex-1 flex flex-col h-full bg-white relative overflow-hidden">
                   {/* Top Bar */}
-                  <div className="px-4 py-2.5 border-b border-[#2a2a2a] bg-[#212121]/90 backdrop-blur-sm flex items-center justify-between gap-3 shrink-0 z-10">
+                  <div className="px-4 py-2.5 border-b border-gray-200/80 bg-white/95 backdrop-blur-sm flex items-center justify-between gap-3 shrink-0 z-10">
                     <div className="flex items-center gap-2 min-w-0">
                       {!chatSidebarOpen && (
                         <button
                           type="button"
                           onClick={() => setChatSidebarOpen(true)}
-                          className="w-8 h-8 rounded-lg text-[#b4b4b4] hover:text-white hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                          className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                           title="Open sidebar"
                         >
                           <PanelLeft size={16} />
                         </button>
                       )}
-
-
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       {/* Active Hive Picker */}
-                      <div className="flex items-center gap-1.5 bg-[#171717] px-2.5 py-1 rounded-lg border border-[#2f2f2f] text-xs">
-                        <span className="text-[10px] text-[#8e8e8e]">Hive:</span>
+                      <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200 text-xs">
+                        <span className="text-[10px] text-gray-500">Hive:</span>
                         <select
                           value={selectedHive}
                           onChange={(e) => handleHiveChange(e.target.value)}
-                          className="text-xs font-bold text-white bg-transparent focus:outline-none cursor-pointer"
+                          className="text-xs font-bold text-gray-800 bg-transparent focus:outline-none cursor-pointer"
                         >
                           {hives.length > 0 ? (
                             hives.map((h) => (
                               <option
                                 key={h.id || h.hiveCode}
                                 value={h.hiveCode}
-                                className="bg-[#171717] text-white"
+                                className="bg-white text-gray-800"
                               >
                                 {h.hiveCode}
                               </option>
                             ))
                           ) : (
-                            <option value="H001" className="bg-[#171717] text-white">
+                            <option value="H001" className="bg-white text-gray-800">
                               H001
                             </option>
                           )}
                         </select>
+                      </div>
+
+                      {/* Language Mode Toggle: EN (English/Hinglish) | हि (Hindi) */}
+                      <div className="flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setLanguage("en")}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                            language === "en"
+                              ? "bg-white text-gray-900 shadow-xs border border-gray-200"
+                              : "text-gray-500 hover:text-gray-900"
+                          }`}
+                          title="English & Hinglish mode (English answers in Latin alphabet)"
+                        >
+                          EN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLanguage("hi")}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                            language === "hi"
+                              ? "bg-amber-500 text-white shadow-xs"
+                              : "text-gray-500 hover:text-gray-900"
+                          }`}
+                          title="हिंदी मोड (माइक से बोलने पर हिंदी जवाब और बोलकर सुनाना)"
+                        >
+                          हि
+                        </button>
                       </div>
 
                       {/* Aa Font Size Button */}
@@ -1238,7 +1380,7 @@ export default function BeekeeperAIPage() {
                         <button
                           type="button"
                           onClick={() => setShowTextMenu((p) => !p)}
-                          className="w-8 h-8 rounded-lg text-[#b4b4b4] hover:text-white hover:bg-[#2a2a2a] flex items-center justify-center text-xs font-bold cursor-pointer transition-colors"
+                          className="w-8 h-8 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center text-xs font-bold cursor-pointer transition-colors"
                           title="Adjust text size"
                         >
                           Aa
@@ -1246,15 +1388,15 @@ export default function BeekeeperAIPage() {
                         {showTextMenu && (
                           <div
                             ref={textMenuRef}
-                            className="absolute right-0 top-10 z-50 bg-[#171717] text-[#ececec] rounded-2xl shadow-2xl border border-[#2f2f2f] p-3 w-52 animate-in fade-in zoom-in-95 select-none"
+                            className="absolute right-0 top-10 z-50 bg-white text-gray-800 rounded-2xl shadow-xl border border-gray-200 p-3 w-52 animate-in fade-in zoom-in-95 select-none"
                           >
-                            <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#2a2a2a] text-xs font-semibold">
+                            <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100 text-xs font-semibold text-gray-700">
                               <span>Text Size</span>
-                              <span className="text-amber-400 font-mono text-[10px] bg-amber-500/10 px-1.5 py-0.5 rounded">
+                              <span className="text-amber-700 font-mono text-[10px] bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
                                 {chatFontSize.toUpperCase()}
                               </span>
                             </div>
-                            <div className="grid grid-cols-4 gap-1 bg-[#212121] p-1 rounded-xl">
+                            <div className="grid grid-cols-4 gap-1 bg-gray-100 p-1 rounded-xl">
                               {(["sm", "base", "lg", "xl"] as const).map((sz) => (
                                 <button
                                   key={sz}
@@ -1266,7 +1408,7 @@ export default function BeekeeperAIPage() {
                                   className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                     chatFontSize === sz
                                       ? "bg-amber-500 text-white shadow-xs"
-                                      : "text-[#8e8e8e] hover:text-white hover:bg-[#2a2a2a]"
+                                      : "text-gray-600 hover:text-gray-900 hover:bg-white"
                                   }`}
                                 >
                                   {sz === "sm" ? "S" : sz === "base" ? "M" : sz === "lg" ? "L" : "XL"}
@@ -1281,7 +1423,7 @@ export default function BeekeeperAIPage() {
                       <button
                         type="button"
                         onClick={() => setIsFullScreen((p) => !p)}
-                        className="w-8 h-8 rounded-lg text-[#b4b4b4] hover:text-white hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center cursor-pointer transition-colors"
                         title={isFullScreen ? "Exit Fullscreen (Esc)" : "Fullscreen (ChatGPT view)"}
                       >
                         {isFullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -1294,7 +1436,7 @@ export default function BeekeeperAIPage() {
                           setIsFullScreen(false);
                           setChatBubbleOpen(false);
                         }}
-                        className="w-8 h-8 rounded-lg text-[#b4b4b4] hover:text-white hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center cursor-pointer transition-colors"
                         title="Minimize (Restore Avatar)"
                       >
                         <Minus size={16} />
@@ -1305,26 +1447,26 @@ export default function BeekeeperAIPage() {
                   {/* Messages Stream */}
                   <div
                     ref={messagesContainerRef}
-                    className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5 scrollbar-thin flex flex-col"
+                    className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5 scrollbar-thin flex flex-col bg-white"
                   >
                     {loadingSessionMessages ? (
                       <div className="flex-1 flex flex-col items-center justify-center text-center p-8 space-y-3">
                         <Loader2 size={24} className="animate-spin text-amber-500" />
-                        <p className="text-xs font-bold text-white">
+                        <p className="text-xs font-bold text-gray-800">
                           Decrypting conversation thread...
                         </p>
-                        <p className="text-[10px] text-[#737373] font-mono">
+                        <p className="text-[10px] text-gray-400 font-mono">
                           AES-256-GCM authenticated deciphering
                         </p>
                       </div>
                     ) : messages.length === 0 ? (
                       /* Empty State - Exact ChatGPT "What's on your mind today?" */
-                      <div className="flex-1 flex flex-col items-center justify-center max-w-xl mx-auto text-center px-4 my-auto space-y-6 select-none">
+                      <div className="flex-1 flex flex-col items-center justify-center max-w-2xl lg:max-w-4xl mx-auto text-center px-4 my-auto space-y-6 select-none w-full">
                         <div className="space-y-2">
-                          <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold text-[#ececec] tracking-tight">
+                          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 tracking-tight">
                             What&apos;s on your mind today?
                           </h1>
-                          <p className="text-xs text-[#8e8e8e] max-w-md mx-auto leading-relaxed">
+                          <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">
                             {isHi
                               ? "मधुमक्खी पालन, छत्ता टेलीमेट्री, रोग निवारण या FSSAI मानकों के बारे में कुछ भी पूछें।"
                               : "Ask in Hindi or English about honey flow, varroa mite disease checks, temperature regulation, or ICAR/KVIC standards."}
@@ -1333,48 +1475,73 @@ export default function BeekeeperAIPage() {
 
                         {/* Quick Starter Grid */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left pt-2">
-                          {[
-                            {
-                              title: "UrBAN Acoustic Check",
-                              desc: "520 Hz frequency par Queen presence aur distress analyze karein.",
-                              query:
-                                "UrBAN acoustic frequency reading 520 Hz ka kya matlab hai aur Queen theek hai?",
-                              icon: "🔊",
-                            },
-                            {
-                              title: "VOC Air Quality (MQ-135)",
-                              desc: "Air quality check karein aur foulbrood odor pehchanein.",
-                              query:
-                                "VOC sensor 240 ppm reading dikha raha hai, kya foulbrood ka khatra hai?",
-                              icon: "🌱",
-                            },
-                            {
-                              title: "Harvest Timing (100kg Scale)",
-                              desc: "Shahad kab nikalna chahiye? Weight surplus plateau check karein.",
-                              query:
-                                "Shahad kab nikalna chahiye? 100kg load cell weight aur moisture check karein",
-                              icon: "⚖️",
-                            },
-                            {
-                              title: "Varroa Mite Biosecurity",
-                              desc: "Formic aur Oxalic acid organic IPM treatment protocol.",
-                              query: "Varroa mite aur rog ke lakshan aur approved organic ilaj batayein",
-                              icon: "🛡️",
-                            },
-                          ].map((card, i) => (
+                          {(isHi
+                            ? [
+                                {
+                                  title: "UrBAN बायो-ध्वनि जांच",
+                                  desc: "224 Hz फ्रीक्वेंसी पर रानी मधुमक्खी की स्थिति और स्वास्थ्य जांचें।",
+                                  query: "UrBAN बायो-ध्वनि 224 Hz पर रानी मधुमक्खी की क्या स्थिति है?",
+                                  icon: "🔊",
+                                },
+                                {
+                                  title: "VOC हवा की गुणवत्ता (MQ-135)",
+                                  desc: "हवा की गुणवत्ता जांचें और फाउलब्रूड रोग की गंध पहचानें।",
+                                  query: "VOC सेंसर 52 ppm रीडिंग दिखा रहा है, क्या छत्ते में कोई बीमारी या गंध का संकेत है?",
+                                  icon: "🌱",
+                                },
+                                {
+                                  title: "शहद निकालने का समय (Harvest)",
+                                  desc: "शहद कब निकालना चाहिए? वजन का सरप्लस स्तर जांचें।",
+                                  query: "छत्ते का वजन 38.65 kg है, क्या शहद निकालने की तैयारी करनी चाहिए?",
+                                  icon: "⚖️",
+                                },
+                                {
+                                  title: "वरोआ माइट जैविक रोकथाम",
+                                  desc: "ऑक्सैलिक व फॉर्मिक एसिड जैविक उपचार प्रोटोकॉल।",
+                                  query: "वरोआ माइट कीट के लक्षण और अनुमोदित जैविक उपचार क्या हैं?",
+                                  icon: "🛡️",
+                                },
+                              ]
+                            : [
+                                {
+                                  title: "UrBAN Bioacoustics Check",
+                                  desc: "Analyze 224 Hz colony audio frequency for queen presence and swarming.",
+                                  query: "What does the 224 Hz UrBAN acoustic frequency reading indicate about queen health?",
+                                  icon: "🔊",
+                                },
+                                {
+                                  title: "VOC Air Quality (MQ-135)",
+                                  desc: "Inspect ventilation and detect early foulbrood decay odor.",
+                                  query: "VOC sensor reads 52 ppm. Is there any foulbrood or fermentation risk?",
+                                  icon: "🌱",
+                                },
+                                {
+                                  title: "Harvest Timing & Weight",
+                                  desc: "Assess 16.5 kg surplus plateau and optimal honey harvesting window.",
+                                  query: "Colony weight is 38.65 kg. When should I plan the next honey harvest?",
+                                  icon: "⚖️",
+                                },
+                                {
+                                  title: "Varroa Mite Biosecurity",
+                                  desc: "Organic IPM oxalic acid and formic acid treatment protocol.",
+                                  query: "What are the primary symptoms of Varroa mite and approved organic treatments?",
+                                  icon: "🛡️",
+                                },
+                              ]
+                          ).map((card, i) => (
                             <button
                               key={i}
                               type="button"
                               onClick={() => handleAskAI(card.query)}
-                              className="p-3.5 rounded-2xl bg-[#1e1e1e] hover:bg-[#282828] border border-[#2f2f2f] hover:border-[#404040] text-left transition-all shadow-xs cursor-pointer group active:scale-[0.99]"
+                              className="p-3.5 rounded-2xl bg-[#fbfbfb] hover:bg-amber-50/50 border border-gray-200/90 hover:border-amber-300 text-left transition-all shadow-xs cursor-pointer group active:scale-[0.99]"
                             >
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-base">{card.icon}</span>
-                                <span className="text-xs font-semibold text-[#ececec] group-hover:text-white">
+                                <span className="text-xs font-semibold text-gray-900 group-hover:text-amber-950">
                                   {card.title}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-[#8e8e8e] line-clamp-2 leading-relaxed">
+                              <p className="text-[11px] text-gray-500 line-clamp-2 leading-relaxed">
                                 {card.desc}
                               </p>
                             </button>
@@ -1383,22 +1550,22 @@ export default function BeekeeperAIPage() {
                       </div>
                     ) : (
                       /* Active Message Stream */
-                      <div className="max-w-3xl mx-auto space-y-6 w-full">
+                      <div className="max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto space-y-6 w-full px-2 sm:px-4">
                         {messages.map((m) => {
                           const isUser = m.role === "user";
 
                           return (
                             <div
                               key={m.id}
-                              className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}
+                              className={`flex gap-3.5 ${isUser ? "justify-end" : "justify-start w-full"}`}
                             >
                               {!isUser && (
-                                <div className="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 overflow-hidden">
+                                <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-600 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 overflow-hidden shadow-xs">
                                   <Image
                                     src="/bee-bot.png"
                                     alt="Bee Bot"
-                                    width={20}
-                                    height={20}
+                                    width={22}
+                                    height={22}
                                     className="object-contain"
                                   />
                                 </div>
@@ -1410,18 +1577,18 @@ export default function BeekeeperAIPage() {
                                   lineHeight: FONT_STYLES[chatFontSize].lineHeight,
                                   padding: FONT_STYLES[chatFontSize].padding,
                                 }}
-                                className={`rounded-2xl max-w-[85%] md:max-w-[80%] leading-relaxed ${
+                                className={`rounded-2xl leading-relaxed ${
                                   isUser
-                                    ? "bg-[#2f2f2f] text-white rounded-tr-xs font-normal shadow-sm"
-                                    : "bg-[#1a1a1a] text-[#d1d5db] border border-[#2d2d2d] rounded-tl-xs shadow-sm"
+                                    ? "bg-[#f4f4f4] text-gray-900 rounded-tr-xs font-normal border border-gray-200/70 shadow-xs max-w-[85%] sm:max-w-[75%]"
+                                    : "bg-white text-gray-800 border border-gray-200/90 rounded-tl-xs shadow-xs flex-1 w-full"
                                 }`}
                               >
                                 {!isUser && (
-                                  <div className="flex items-center justify-between gap-3 text-[10px] font-semibold text-[#8e8e8e] mb-2 pb-1.5 border-b border-[#2a2a2a]">
+                                  <div className="flex items-center justify-between gap-3 text-[10px] font-semibold text-gray-500 mb-2 pb-1.5 border-b border-gray-100">
                                     <div className="flex items-center gap-1.5">
-                                      <span className="text-amber-400 font-bold">Bee Bot</span>
+                                      <span className="text-amber-600 font-bold">Bee Bot</span>
                                       <span>•</span>
-                                      <span className="text-[9px] text-[#737373]">
+                                      <span className="text-[9px] text-gray-400">
                                         AES-256-GCM
                                       </span>
                                     </div>
@@ -1430,7 +1597,7 @@ export default function BeekeeperAIPage() {
                                       <button
                                         type="button"
                                         onClick={() => handleSpeak(m.text)}
-                                        className="hover:text-white flex items-center gap-1 cursor-pointer bg-[#252525] px-2 py-0.5 rounded transition-colors text-[10px]"
+                                        className="hover:text-gray-900 flex items-center gap-1 cursor-pointer bg-gray-100 hover:bg-gray-200/80 px-2 py-0.5 rounded transition-colors text-[10px] text-gray-600"
                                         title="Listen"
                                       >
                                         <span>{isSpeaking ? "⏹️" : "🔊"}</span>
@@ -1439,11 +1606,35 @@ export default function BeekeeperAIPage() {
                                       <button
                                         type="button"
                                         onClick={() => handleCopyMessage(m.id, m.text)}
-                                        className="hover:text-white flex items-center gap-1 cursor-pointer bg-[#252525] px-2 py-0.5 rounded transition-colors text-[10px]"
+                                        className="hover:text-gray-900 flex items-center gap-1 cursor-pointer bg-gray-100 hover:bg-gray-200/80 px-2 py-0.5 rounded transition-colors text-[10px] text-gray-600"
                                         title="Copy"
                                       >
                                         <span>{copiedMessageId === m.id ? "✓" : "📋"}</span>
                                         <span>{copiedMessageId === m.id ? "Copied" : "Copy"}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRateMessage(m.id, "up")}
+                                        className={`flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded transition-colors text-[10px] ${
+                                          messageFeedback[m.id] === "up"
+                                            ? "bg-emerald-100 text-emerald-800 font-bold"
+                                            : "bg-gray-100 hover:bg-gray-200/80 text-gray-600"
+                                        }`}
+                                        title="Helpful response"
+                                      >
+                                        <span>👍</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRateMessage(m.id, "down")}
+                                        className={`flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded transition-colors text-[10px] ${
+                                          messageFeedback[m.id] === "down"
+                                            ? "bg-rose-100 text-rose-800 font-bold"
+                                            : "bg-gray-100 hover:bg-gray-200/80 text-gray-600"
+                                        }`}
+                                        title="Needs improvement"
+                                      >
+                                        <span>👎</span>
                                       </button>
                                     </div>
                                   </div>
@@ -1458,13 +1649,13 @@ export default function BeekeeperAIPage() {
                                   }}
                                 />
 
-                                <div className="flex justify-end mt-1 text-[9.5px] text-[#737373]">
+                                <div className="flex justify-end mt-1 text-[9.5px] text-gray-400">
                                   <span>{m.time}</span>
                                 </div>
                               </div>
 
                               {isUser && (
-                                <div className="w-7 h-7 rounded-full bg-[#10a37f] text-white flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+                                <div className="w-7 h-7 rounded-full bg-[#10a37f] text-white flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 shadow-xs">
                                   {userInitials}
                                 </div>
                               )}
@@ -1473,8 +1664,8 @@ export default function BeekeeperAIPage() {
                         })}
 
                         {askingAI && (
-                          <div className="flex gap-3 justify-start max-w-3xl mr-auto items-center">
-                            <div className="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden">
+                          <div className="flex gap-3 justify-start w-full items-center">
+                            <div className="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-600 flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden shadow-xs">
                               <Image
                                 src="/bee-bot.png"
                                 alt="Bee Bot"
@@ -1483,7 +1674,7 @@ export default function BeekeeperAIPage() {
                                 className="object-contain"
                               />
                             </div>
-                            <div className="bg-[#1a1a1a] border border-[#2d2d2d] text-[#8e8e8e] px-4 py-2 rounded-2xl text-xs flex items-center gap-2 animate-pulse">
+                            <div className="bg-gray-50 border border-gray-200 text-gray-600 px-4 py-2 rounded-2xl text-xs flex items-center gap-2 animate-pulse shadow-xs">
                               <Loader2 size={13} className="animate-spin text-amber-500" />
                               <span>Bee Bot is analyzing telemetry & formulating advisory...</span>
                             </div>
@@ -1494,20 +1685,21 @@ export default function BeekeeperAIPage() {
                   </div>
 
                   {/* ── ChatGPT Iconic Input Pill Bar ── */}
-                  <div className="w-full max-w-3xl mx-auto px-4 pb-4 pt-1 shrink-0">
+                  <div className="w-full max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 pb-4 pt-1 shrink-0 bg-white">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         handleAskAI();
                       }}
-                      className="relative flex items-center gap-2 bg-[#2f2f2f] rounded-full border border-[#3f3f3f] shadow-2xl p-1.5 pl-3 focus-within:border-[#666] focus-within:ring-1 focus-within:ring-[#555] transition-all"
+                      className="relative flex items-center gap-2 bg-[#f4f4f4] rounded-full border border-gray-200/90 shadow-md p-1.5 pl-3 focus-within:border-gray-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/20 transition-all"
                     >
-                      {/* Plus / Attach Button */}
+                      {/* Sources & context: currently exposes the roadmap instead of pretending uploads are live. */}
                       <button
                         type="button"
-                        onClick={() => handleAskAI("Live telemetry snapshot summary batayein")}
-                        className="w-8 h-8 rounded-full hover:bg-[#3a3a3a] text-[#b4b4b4] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 text-base font-semibold"
-                        title="Attach Live Telemetry Context"
+                        onClick={() => setShowVoiceScopeModal(true)}
+                        className="w-8 h-8 rounded-full hover:bg-gray-200/70 text-gray-500 hover:text-gray-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 text-base font-semibold"
+                        title="Sources & context — Future plan"
+                        aria-label="Open sources and context future plan"
                       >
                         <Plus size={16} />
                       </button>
@@ -1516,12 +1708,19 @@ export default function BeekeeperAIPage() {
                       <input
                         type="text"
                         placeholder={
-                          isHi
-                            ? "छत्ते के बारे में कुछ भी पूछें (उदा. 'shahad kab nikale', 'varroa ilaj')..."
-                            : "Ask anything in Hindi or English..."
+                          isListening
+                            ? isHi
+                              ? "🎙️ सुन रहा हूँ... हिंदी में बोलिए (Voice to Text)..."
+                              : "🎙️ Listening... Speak now in English / Hinglish..."
+                            : isHi
+                            ? "छत्ते के बारे में हिंदी में पूछें (माइक से पूछने पर बोलकर सुनाएगा)..."
+                            : "Ask in English or Hinglish (e.g. 'what can you do', 'varroa mite')..."
                         }
                         value={aiChatQuery}
-                        onChange={(e) => setAiChatQuery(e.target.value)}
+                        onChange={(e) => {
+                          setAiChatQuery(e.target.value);
+                          isVoiceInputRef.current = false;
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey) {
                             e.preventDefault();
@@ -1529,55 +1728,59 @@ export default function BeekeeperAIPage() {
                           }
                         }}
                         style={{ fontSize: FONT_STYLES[chatFontSize].inputSize, lineHeight: FONT_STYLES[chatFontSize].inputLineHeight }}
-                        className="flex-1 bg-transparent text-[#ececec] placeholder-[#8e8e8e] focus:outline-none font-medium"
+                        className={`flex-1 bg-transparent text-gray-900 placeholder-gray-400 focus:outline-none font-medium ${
+                          isListening ? "placeholder-rose-500 font-semibold" : ""
+                        }`}
                       />
 
-                      {/* Think Toggle */}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleAskAI(
-                            `${aiChatQuery} (Provide in-depth scientific and biological rationale)`
-                          )
-                        }
-                        className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#b4b4b4] hover:text-white hover:bg-[#3a3a3a] transition-colors cursor-pointer shrink-0"
-                        title="Deep Agronomy Reasoning"
-                      >
-                        <Sparkles size={12} className="text-amber-400" />
-                        <span>Think</span>
-                      </button>
-
-                      {/* Voice Microphone Button */}
+                      {/* Voice Microphone Button (Working Speech-to-Text) */}
                       <button
                         type="button"
                         onClick={handleStartVoice}
-                        title="Hands-Free Voice Input (Hindi/English)"
+                        title={
+                          isListening
+                            ? isHi
+                              ? "सुनना बंद करें (क्लिक करें)"
+                              : "Listening... Click to stop"
+                            : isHi
+                            ? "माइक से बोलकर पूछें (हिंदी में उत्तर और बोलकर सुनाना)"
+                            : "Voice Dictation (Speech-to-Text)"
+                        }
                         className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all cursor-pointer shrink-0 ${
                           isListening
-                            ? "bg-rose-600 text-white animate-pulse"
-                            : "text-[#b4b4b4] hover:text-white hover:bg-[#3a3a3a]"
+                            ? "bg-rose-600 text-white animate-pulse ring-2 ring-rose-300 shadow-md"
+                            : "text-gray-500 hover:text-gray-800 hover:bg-gray-200/60"
                         }`}
                       >
-                        <Mic size={15} />
+                        <Mic size={15} className={isListening ? "animate-bounce" : ""} />
                       </button>
 
                       {/* Send / Waveform Button */}
                       <button
-                        type="submit"
+                        type={aiChatQuery.trim() ? "submit" : "button"}
+                        onClick={aiChatQuery.trim() ? undefined : () => setShowVoiceScopeModal(true)}
                         disabled={askingAI}
                         className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                           aiChatQuery.trim()
-                            ? "bg-[#3b82f6] hover:bg-[#2563eb] text-white active:scale-95 shadow-xs"
-                            : "bg-[#3b82f6] hover:bg-[#2563eb] text-white"
+                            ? "bg-gray-900 hover:bg-black text-white active:scale-95 shadow-xs"
+                            : "bg-gray-900 hover:bg-black text-white hover:scale-105"
                         }`}
-                        title={aiChatQuery.trim() ? "Send message" : "Voice Mode"}
+                        title={
+                          aiChatQuery.trim()
+                            ? isHi
+                              ? "भेजें"
+                              : "Send message"
+                            : isHi
+                            ? "Talk to your hive (Future Scope) - जानकारी देखें"
+                            : "Talk to your hive (Live Voice Agent - Future Scope)"
+                        }
                       >
                         {askingAI ? (
                           <Loader2 size={14} className="animate-spin text-white" />
                         ) : aiChatQuery.trim() ? (
                           <ArrowUp size={16} />
                         ) : (
-                          /* Waveform sound lines (Matching ChatGPT screenshot) */
+                          /* Waveform sound lines (Matching ChatGPT voice mode) */
                           <div className="flex items-center gap-[2px] h-3.5">
                             <span className="w-[2px] h-2 bg-white rounded-full animate-pulse" />
                             <span className="w-[2px] h-3.5 bg-white rounded-full" />
@@ -1587,10 +1790,152 @@ export default function BeekeeperAIPage() {
                       </button>
                     </form>
 
-                    <p className="text-[10px] text-center text-[#737373] mt-2 font-medium">
-                      HoneyChain AI provides apiculture guidance. Conversations are encrypted with AES-256-GCM in PostgreSQL.
+                    <p className="text-[10px] text-center text-gray-400 mt-2 font-medium">
+                      {isHi
+                        ? "HoneyChain AI • हिंदी मोड सक्रिय (माइक से पूछने पर हिंदी उत्तर एवं वॉइस रीड-अलाउड) • AES-256-GCM"
+                        : "HoneyChain AI • English & Hinglish mode active (Latin script responses) • AES-256-GCM"}
                     </p>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. Sources & context Future Plan modal */}
+            {showVoiceScopeModal && (
+              <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+                <div className="bg-white text-gray-800 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 relative animate-in zoom-in-95">
+                  <button
+                    type="button"
+                    onClick={() => setShowVoiceScopeModal(false)}
+                    className="absolute top-4 right-4 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-900 flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X size={16} />
+                  </button>
+
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 shrink-0">
+                      <Radio size={24} />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                        Future Scope (Phase 2)
+                      </span>
+                      <h3 className="text-lg font-black text-gray-900 mt-1 tracking-tight">
+                        Sources &amp; context
+                      </h3>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-gray-600 leading-relaxed mb-4">
+                    Abhi Bee Bot selected hive ki live telemetry aur encrypted chat history ke saath personalized advice deta hai. Is <b>Sources &amp; context</b> menu mein Phase 2 ke verified knowledge sources add honge—taaki AI sirf relevant, auditable context use kare.
+                  </p>
+
+                  <div className="space-y-2 bg-gray-50 p-3.5 rounded-2xl border border-gray-200 text-xs mb-5">
+                    <div className="flex items-center gap-2 text-gray-700 font-medium">
+                      <span className="text-emerald-600 font-bold">✓</span>
+                      <span>Lab certificate PDFs, FSSAI reports &amp; inspection notes (RAG search)</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-gray-700 font-medium">
+                      <span className="text-emerald-600 font-bold">✓</span>
+                      <span>Per-hive sensor history, seasonal flora calendar &amp; treatment log context</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-gray-700 font-medium">
+                      <span className="text-emerald-600 font-bold">✓</span>
+                      <span>Source citations, confidence level &amp; beekeeper feedback loop for every advisory</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowVoiceScopeModal(false)}
+                      className="flex-1 py-2.5 px-3 rounded-xl border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer text-center"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowVoiceScopeModal(false);
+                        handleStartVoice();
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all cursor-pointer text-center flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <Mic size={14} />
+                      <span>Use Mic (Voice-to-Text)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4. Microphone Permission / Error Modal */}
+            {micErrorModal && (
+              <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+                <div className="bg-white text-gray-800 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 relative animate-in zoom-in-95">
+                  <button
+                    type="button"
+                    onClick={() => setMicErrorModal(null)}
+                    className="absolute top-4 right-4 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-900 flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <X size={16} />
+                  </button>
+
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-600 shrink-0">
+                      <Mic size={24} />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
+                        {isHi ? "माइक्रोफ़ोन अनुमति" : "Microphone Access"}
+                      </span>
+                      <h3 className="text-lg font-black text-gray-900 mt-1 tracking-tight">
+                        {isHi ? "माइक एक्सेस की आवश्यकता है" : "Microphone Permission Required"}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-gray-600 leading-relaxed mb-4">
+                    {micErrorModal}
+                  </p>
+
+                  <div className="space-y-2 bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200/80 text-xs mb-5 text-gray-700">
+                    <div className="font-bold text-amber-900 mb-1">
+                      {isHi ? "माइक कैसे चालू करें (3 सरल कदम):" : "How to enable microphone:"}
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-amber-700">1.</span>
+                      <span>
+                        {isHi
+                          ? "ब्राउज़र के ऊपर एड्रेस बार (URL) में बाईं तरफ 'ताला (🔒)' या 'सेटिंग्स' आइकन पर क्लिक करें।"
+                          : "Click the lock (🔒) or site settings icon on the left side of your browser address bar."}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-amber-700">2.</span>
+                      <span>
+                        {isHi
+                          ? "'Microphone' विकल्प को खोजें और उसे 'Allow (अनुमति दें)' पर सेट करें।"
+                          : "Find 'Microphone' in the permissions list and toggle it to 'Allow'."}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-bold text-amber-700">3.</span>
+                      <span>
+                        {isHi
+                          ? "पेज को रीफ़्रेश (Refresh) करें और दोबारा माइक बटन दबाएं।"
+                          : "Refresh this page and tap the mic button to start voice dictation."}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMicErrorModal(null)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition-all cursor-pointer text-center shadow-xs"
+                  >
+                    {isHi ? "समझ गया (Close)" : "Understood, Close"}
+                  </button>
                 </div>
               </div>
             )}

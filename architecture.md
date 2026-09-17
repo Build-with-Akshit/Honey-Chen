@@ -7,7 +7,7 @@ Honey Chain is a blockchain-based honey traceability and smart beekeeping manage
 ## Core Principles
 
 1. **Blockchain stores hashes, not data** — Only batch IDs, metadata hashes, ownership, and event hashes go on-chain. All large/detailed data lives in PostgreSQL.
-2. **Tamper detection via hash comparison** — SHA-256 of off-chain metadata is stored on-chain at creation. Any later modification to the database record produces a different hash → tamper detected.
+2. **Tamper detection via canonical hash comparison** — Keccak-256 of a versioned canonical metadata payload is stored on-chain at creation. Any later modification to protected fields produces a different hash → tamper detected.
 3. **IoT architecture-agnostic** — The simulator and real ESP32 hardware POST to the same API endpoint. The frontend doesn't know or care which is the data source.
 4. **AI predictions are labeled honestly** — All AI outputs are described as "AI-assisted predictions/indicators", not certified diagnoses.
 5. **Consumer verification requires no wallet** — The public `/verify/[batchId]` page works without MetaMask.
@@ -23,7 +23,7 @@ Beekeeper (MetaMask)
     │
     └── Creates Honey Batch
          ├── Metadata → Database
-         ├── SHA-256(metadata) → Blockchain (via MetaMask tx)
+         ├── Keccak-256(canonical metadata) → Blockchain (via MetaMask tx)
          │
          └── Supply Chain Flow:
               Beekeeper → Processor → Lab → Distributor → Retailer
@@ -32,7 +32,7 @@ Beekeeper (MetaMask)
               └── QR Code → Consumer scans
                    └── /verify/[batchId]
                         ├── Reads batch from Database
-                        ├── Computes SHA-256 of current data
+                        ├── Computes Keccak-256 of current canonical data
                         ├── Compares with on-chain hash
                         └── Shows VERIFIED ✓ or TAMPER WARNING ⚠️
 ```
@@ -52,7 +52,7 @@ Beekeeper (MetaMask)
 - Beekeeper address
 - Quantity
 - Harvest timestamp
-- Metadata hash (SHA-256)
+- Metadata hash (Keccak-256 of canonical metadata)
 - Current owner address
 - Status enum
 - Quality report hash

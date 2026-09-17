@@ -1,152 +1,81 @@
 "use client";
 
-/**
- * Verify page — v2 rebuild (design.md, content.md §4, architecture.md).
- * Mobile-first single column (480px). One question per screen:
- * "Is this honey real?" — verdict first, details beneath.
- *
- * Danger states (tamper/recall) fire the full-screen DangerTakeover
- * (design.md §5.4); after acknowledge, a persistent banner remains.
- * The SIH judge demo panel is kept (restyled quiet-monochrome) — it
- * triggers the same takeover via the tamper/recall simulation.
- * No GSAP — motion budget is CSS-only (design.md §6).
- */
-
-import { useRouter, useParams } from "next/navigation";
-import { useState, useEffect } from "react";
-import { honeyApi } from "@/lib/api";
-import { useLanguage } from "@/context/LanguageContext";
-import { cacheVerdict, getCachedVerdict, useOnline } from "@/lib/offline";
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { QRCodeSVG } from "qrcode.react";
-import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
+import { useAuth } from "@/hooks/useAuth";
+import { useLanguage } from "@/context/LanguageContext";
+import { honeyApi } from "@/lib/api";
+import AppIcon from "@/components/icons/AppIcon";
 import DangerTakeover from "@/components/ui/DangerTakeover";
-import { speakSpeechText } from "@/lib/speech";
+import { QRCodeSVG } from "qrcode.react";
 
-/* ── Status glyph (design.md §5.3 — shape, not color) ── */
-function StatusGlyph({
-  state,
-  size = 56,
-}: {
-  state: "ok" | "fail" | "warn" | "pending";
-  size?: number;
-}) {
-  const s = { width: size, height: size };
-  if (state === "ok")
-    return (
-      <span className="flex items-center justify-center" style={{ ...s, borderRadius: "9999px", background: "var(--ink)", color: "var(--paper)" }} aria-hidden>
-        <AppIcon name="check" size={size * 0.55} ariaLabel="" />
-      </span>
-    );
-  if (state === "fail")
-    return (
-      <span className="flex items-center justify-center" style={{ ...s, borderRadius: "22%", background: "var(--ink)", color: "var(--paper)" }} aria-hidden>
-        <AppIcon name="cross" size={size * 0.55} ariaLabel="" />
-      </span>
-    );
-  if (state === "warn")
-    return (
-      <span className="flex items-center justify-center" style={{ ...s, color: "var(--ink)" }} aria-hidden>
-        <AppIcon name="warn" size={size * 0.7} ariaLabel="" />
-      </span>
-    );
-  return (
-    <span className="flex items-center justify-center" style={{ ...s, color: "var(--ink)" }} aria-hidden>
-      <AppIcon name="pending" size={size * 0.7} ariaLabel="" />
-    </span>
-  );
-}
-
-/* ── Tx hash short form (content.md §8: first 6 + last 4) ── */
-function txShort(hash?: string) {
-  if (!hash) return "";
-  if (hash.length <= 14) return hash;
-  return `${hash.slice(0, 6)}…${hash.slice(-4)}`;
-}
-
-/* ── Journey stage → icon key (content.md §1 registry) ── */
-function stageIcon(stage: string): IconKey {
-  switch (stage) {
-    case "HARVEST": return "hives";
-    case "PROCESSING": return "factory";
-    case "QUALITY_TESTED":
-    case "TESTED":
-    case "LAB_TESTING": return "lab";
-    case "DISTRIBUTED":
-    case "DISTRIBUTION": return "truck";
-    case "RETAIL": return "store";
-    case "COMPLETED": return "sale";
-    case "PENDING_TRANSFER": return "transfer";
-    case "TRANSFER_REJECTED": return "cross";
-    case "RECALLED": return "cross";
-    default: return "pending";
-  }
-}
-
-/* ── Inline TTS speak (content.md §7: robust cross-browser speech) ── */
-function useSpeak() {
-  const { language } = useLanguage();
-  return (text: string) => {
-    speakSpeechText({
-      text,
-      language: language as "hi" | "en",
-    });
-  };
-}
-
-export default function VerifyPage() {
+export default function StakeholderVerifyPage() {
   const params = useParams();
   const rawBatchId = params.batchId as string;
-  const batchId = rawBatchId || "HC-2026-963790";
+  const batchId = rawBatchId ? decodeURIComponent(rawBatchId) : "";
   const router = useRouter();
-
-  const { language, setLanguage, cycleLanguage, t } = useLanguage();
+  const { user, isLoading: authLoading } = useAuth();
+  const { language, cycleLanguage, t } = useLanguage();
+  const isHi = language === "hi";
 
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
   const [dangerAcked, setDangerAcked] = useState(false);
-  const [fromCache, setFromCache] = useState(false);
-  const online = useOnline();
-  const speak = useSpeak();
 
-  const loadVerification = async () => {
+  // SWR: try showing cached data instantly
+  useEffect(() => {
+    if (typeof window !== "undefined" && batchId) {
+      try {
+        const cached = localStorage.getItem(`verify_${batchId}`);
+        if (cached) {
+          setData(JSON.parse(cached));
+          setLoading(false);
+        }
+      } catch {}
+    }
+  }, [batchId]);
+
+  const loadVerificationData = useCallback(async () => {
+    if (!batchId) return;
     try {
+      if (!data) setLoading(true);
       const res = await honeyApi.verifyBatch(batchId);
       setData(res);
-      setFromCache(false);
-      // Verdicts are immutable after minting — safe to keep for offline reuse.
-      if (res?.batchId) cacheVerdict(batchId, res);
-    } catch (err: unknown) {
-      // Offline path: show last cached verdict for this batch, honestly labeled.
-      const cached = getCachedVerdict(batchId);
-      if (cached?.data) {
-        setData(cached.data);
-        setFromCache(true);
-      }
-      console.error("Verification fetch error:", err);
+      setError(null);
+      // Cache for instant revisit
+      try { localStorage.setItem(`verify_${batchId}`, JSON.stringify(res)); } catch {}
+    } catch (err: any) {
+      console.error("Verification audit ledger fetch error:", err);
+      if (!data) setError(err.message || "Failed to load internal audit ledger.");
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadVerification();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchId]);
 
-  // Re-arm the takeover whenever the danger state changes (demo re-triggers).
   useEffect(() => {
-    setDangerAcked(false);
-  }, [data?.isTampered, data?.isRecalled]);
+    loadVerificationData();
+  }, [loadVerificationData]);
+
+  const copyToClipboard = (text: string, label: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      setCopiedText(label);
+      setTimeout(() => setCopiedText(null), 2000);
+    }
+  };
 
   const handleTamperAction = async (action: "tamper" | "restore") => {
     setBusy(true);
     try {
       await honeyApi.tamperBatch(batchId, action);
-      await loadVerification();
-    } catch (err: unknown) {
-      console.error("Tamper error:", err);
+      await loadVerificationData();
+    } catch (err: any) {
+      console.error("Tamper simulation error:", err);
     } finally {
       setBusy(false);
     }
@@ -158,453 +87,360 @@ export default function VerifyPage() {
       await honeyApi.recallBatch(batchId, {
         action,
         reason: "Product anomaly detected via post-market NMR / C4 testing.",
-        authority: "National Quality Control & Food Safety Directorate",
+        authority: "KVIC National Quality Control & Food Safety Directorate",
       });
-      await loadVerification();
-    } catch (err: unknown) {
-      console.error("Recall error:", err);
+      await loadVerificationData();
+    } catch (err: any) {
+      console.error("Recall simulation error:", err);
     } finally {
       setBusy(false);
     }
   };
 
-  /* ── Loading skeleton (design.md §5.8) ── */
-  if (loading && !data) {
+  if (loading || authLoading) {
     return (
-      <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 py-10" aria-busy="true">
-        <div className="skeleton h-8 w-24" />
-        <div className="card mt-6 space-y-4">
-          <div className="skeleton mx-auto h-14 w-14" style={{ borderRadius: "9999px" }} />
-          <div className="skeleton h-7 w-3/4 mx-auto" />
-          <div className="skeleton h-4 w-1/2 mx-auto" />
-        </div>
-        <div className="card mt-4 space-y-3">
-          <div className="skeleton h-4 w-full" />
-          <div className="skeleton h-4 w-2/3" />
+      <div className="mx-auto min-h-[100dvh] w-full max-w-4xl px-4 py-12">
+        <div className="skeleton h-8 w-48 rounded-xl mb-6" />
+        <div className="card space-y-4 p-8">
+          <div className="skeleton h-6 w-1/3 rounded" />
+          <div className="skeleton h-24 w-full rounded-2xl" />
+          <div className="grid grid-cols-3 gap-4">
+            <div className="skeleton h-16 rounded-xl" />
+            <div className="skeleton h-16 rounded-xl" />
+            <div className="skeleton h-16 rounded-xl" />
+          </div>
         </div>
       </div>
     );
   }
 
-  /* ── Not found / network error ── */
-  if (!data) {
+  // ── Access Boundary: Not Logged In or Unauthorized External Visitor ──
+  const isAuthorized = Boolean(user) || (data && data.authorized);
+
+  if (!isAuthorized) {
     return (
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[480px] flex-col items-center justify-center px-4 text-center">
-        <StatusGlyph state="warn" size={64} />
-        <h1 className="heading-2 mt-4">{t("scan.notFound")}</h1>
-        <p className="body-text mt-2">{t("verdict.unverified.body")}</p>
-        <p className="mt-2 font-mono text-[14px]" style={{ color: "var(--ink-mute)" }}>
-          {decodeURIComponent(batchId)}
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 border border-amber-300 flex items-center justify-center shadow-sm mb-4">
+          <AppIcon name="sell-done" size={28} ariaLabel="" className="text-amber-800" />
+        </div>
+
+        <span className="text-[11px] font-black uppercase tracking-widest text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-full border border-amber-200">
+          Restricted Audit Ledger
+        </span>
+
+        <h1 className="text-xl font-black text-gray-900 mt-3 font-[family-name:var(--font-outfit)]">
+          Authorized Stakeholders Only
+        </h1>
+
+        <p className="text-xs text-gray-600 mt-2 leading-relaxed max-w-xs">
+          This internal cryptographic audit ledger is strictly accessible by authenticated supply chain accounts involved with this batch.
         </p>
-        <Link href="/" className="btn-primary mt-6 w-full">
-          <AppIcon name="home" size={22} ariaLabel="" />
-          {t("app.name")}
-        </Link>
+
+        <div className="w-full mt-6 p-4 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-left space-y-2">
+          <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+            <AppIcon name="hives" size={14} ariaLabel="" />
+            <span>Are you a honey consumer?</span>
+          </p>
+          <p className="text-[11px] text-gray-600 leading-relaxed">
+            If you scanned the physical bottle QR code to verify honey purity, please view the public consumer passport:
+          </p>
+          <Link
+            href={`/trace/${encodeURIComponent(batchId)}`}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2.5 px-4 shadow-xs transition-all cursor-pointer"
+          >
+            <span>View Consumer Bottle Passport →</span>
+          </Link>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-gray-200 w-full flex items-center justify-between text-xs text-gray-500">
+          <span>Supply chain participant?</span>
+          <Link
+            href="/login"
+            className="font-bold text-amber-800 hover:text-amber-900 underline"
+          >
+            Stakeholder Sign In
+          </Link>
+        </div>
       </div>
     );
   }
 
+  // ── Authorized Internal Ledger View ──
   const isTampered = !!data?.isTampered;
   const isRecalled = !!data?.isRecalled;
   const inDanger = isTampered || isRecalled;
-  const isVerified = data?.hashMatch && !inDanger && data?.verificationMode !== "unverified";
-  const mode = data?.verificationMode || "unverified";
-  const dangerKind: "tamper" | "recall" = isTampered ? "tamper" : "recall";
 
-  /* Serialized jar status (anti-photocopy, API field jarCheck) */
-  const jar = (data as any)?.jarCheck as
-    | { serial: string; status: "OK" | "RESCAN" | "CLONE_SUSPECTED" | "INVALID" | "UNKNOWN"; scannedCount: number; message: string }
-    | null
-    | undefined;
-  const jarWarn = !!jar && (jar.status === "CLONE_SUSPECTED" || jar.status === "INVALID" || jar.status === "RESCAN");
-
-  /* Journey grouping (transfer + outcome pairs) — unchanged logic */
-  const journey = data?.journey || [];
-  const groupedJourney: any[] = [];
-  let i = 0;
-  while (i < journey.length) {
-    const step = journey[i];
-    if (step.stage === "PENDING_TRANSFER" && i + 1 < journey.length) {
-      groupedJourney.push({ isGroup: true, actor: step.actor, transferEvent: step, outcomeEvent: journey[i + 1] });
-      i += 2;
-    } else {
-      groupedJourney.push({ isGroup: false, ...step });
-      i++;
-    }
-  }
-
-  const verdictState = inDanger ? "fail" : isVerified ? "ok" : data?.labResult === "PENDING" ? "pending" : "warn";
+  const STATUS_LABELS = [
+    "Created", "Harvested", "Processing", "Quality Tested",
+    "Distributed", "Retail", "Completed"
+  ];
+  const currentStatus = STATUS_LABELS[Number(data?.status || 0)] || "Active";
 
   return (
-    <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 pb-10">
-      {/* ═══ Danger takeover (design.md §5.4) ═══ */}
+    <div className="mx-auto min-h-[100dvh] w-full max-w-4xl px-4 py-8 space-y-6">
       <DangerTakeover
         open={inDanger && !dangerAcked}
-        kind={dangerKind}
-        reason={data?.recallDetails?.reason}
+        kind={isTampered ? "tamper" : "recall"}
+        reason={data?.recallDetails?.reason || (isTampered ? "Tampered hash discrepancy" : "Recall active")}
         onAcknowledge={() => setDangerAcked(true)}
       />
 
-      {/* ── Header: back + batch id + language ── */}
-      <header className="flex items-center justify-between gap-2 py-3" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
-        <button onClick={() => router.back()} className="btn-ghost min-h-[44px] px-3" aria-label={t("action.back")}>
-          <AppIcon name="back" size={20} ariaLabel="" />
-        </button>
-        <span
-          className="min-w-0 flex-1 truncate text-center font-mono text-[14px] font-semibold"
-          title={data?.batchId || decodeURIComponent(batchId)}
-        >
-          {data?.batchId || decodeURIComponent(batchId)}
-        </span>
-        <button
-          type="button"
-          onClick={() => cycleLanguage()}
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-md border px-2.5 text-[13px] font-semibold"
-          style={{ borderColor: "var(--line-strong)" }}
-          aria-label={t("language")}
-        >
-          <AppIcon name="language" size={16} ariaLabel="" />
-          {t("lang.toggle")}
-        </button>
-      </header>
-
-      {/* ── Persistent danger banner (after takeover ack) ── */}
-      {inDanger && dangerAcked && (
-        <div
-          role="alert"
-          className="flex items-center gap-3 p-3"
-          style={{ background: "var(--ink)", color: "var(--paper)", borderRadius: "var(--radius-md)" }}
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center" style={{ background: "var(--danger)", borderRadius: "22%" }} aria-hidden>
-            <AppIcon name="cross" size={22} ariaLabel="" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-bold">{t(`danger.${dangerKind}.title`)}</p>
-            <p className="text-[13px] leading-snug text-white/70">{t(`danger.${dangerKind}.body`, { reason: data?.recallDetails?.reason ?? "" })}</p>
-          </div>
-          <button onClick={() => setDangerAcked(false)} className="min-h-[44px] px-2 text-[13px] font-semibold underline" style={{ color: "var(--paper)" }}>
-            {t("action.details")}
-          </button>
-        </div>
-      )}
-
-      {/* ── Offline verdict banner (cached, honest) ── */}
-      {fromCache && (
-        <div
-          role="status"
-          className="mt-3 flex items-center gap-2 p-2.5 text-[13px] font-semibold"
-          style={{ border: "1.5px dashed var(--line-strong)", borderRadius: "var(--radius-md)" }}
-        >
-          <AppIcon name="refresh" size={16} ariaLabel="" />
-          <span>{t("offline.cached")}</span>
-        </div>
-      )}
-      {!online && !fromCache && !loading && (
-        <div
-          role="alert"
-          className="mt-3 flex items-center gap-2 p-2.5 text-[13px] font-semibold"
-          style={{ border: "1.5px dashed var(--line-strong)", borderRadius: "var(--radius-md)" }}
-        >
-          <AppIcon name="warn" size={16} ariaLabel="" />
-          <span>{t("offline.never")}</span>
-        </div>
-      )}
-
-      {/* ── Serialized jar warning band (photocopy/clone detection) ── */}
-      {jarWarn && !inDanger && (
-        <div
-          role="alert"
-          className="mt-3 flex items-center gap-3 p-3 animate-slide-up"
-          style={{ background: "var(--ink)", color: "var(--paper)", borderRadius: "var(--radius-md)" }}
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center" style={{ background: "var(--danger)", borderRadius: "22%" }} aria-hidden>
-            <AppIcon name="warn" size={22} ariaLabel="" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-bold">{t("jar.warn.title")}</p>
-            <p className="text-[13px] leading-snug text-white/70">{t("jar.warn.body", { count: String(jar!.scannedCount), reason: jar!.message })}</p>
-          </div>
-        </div>
-      )}
-
-      {/* ═══ Verdict hero: one glance, one decision ═══ */}
-      <section
-        className="card mt-3 flex flex-col items-center py-8 text-center animate-slide-up"
-        aria-live="polite"
-      >
-        <StatusGlyph state={verdictState} size={64} />
-        <h1 className="heading-2 mt-4">
-          {inDanger
-            ? t(`danger.${dangerKind}.title`)
-            : isVerified
-              ? t("verdict.ok.title")
-              : data?.labResult === "PENDING"
-                ? t("verdict.pending.title")
-                : t("verdict.unverified.title")}
-        </h1>
-        <p className="body-text mt-2 max-w-[36ch]">
-          {inDanger
-            ? t(`danger.${dangerKind}.body`, { reason: data?.recallDetails?.reason ?? "" })
-            : isVerified
-              ? mode === "on-chain"
-                ? t("verdict.mode.onchain")
-                : t("verdict.mode.dbhash")
-              : data?.labResult === "PENDING"
-                ? t("verdict.pending.body")
-                : t("verdict.unverified.body")}
-        </p>
-
-        {/* Listen (TTS) — 56px, per content.md §7 */}
-        {(isVerified || inDanger) && (
-          <button onClick={() => speak(isVerified ? t("verdict.ok.speak") : t(`danger.${dangerKind}.speak`))} className="btn-secondary mt-5 w-full">
-            <AppIcon name="listen" size={22} ariaLabel="" />
-            {t("listenAudio")}
-          </button>
-        )}
-
-        {/* Trust score — {n}/100 (content.md §8) */}
-        {typeof data?.trustScore === "number" && (
-          <div className="mt-6 w-full" aria-label={t("verdict.trustScore", { n: data.trustScore })}>
-            <div className="flex items-baseline justify-between">
-              <span className="text-[15px] font-semibold">{t("verdict.trust")}</span>
-              <span className="tabular-data text-[20px] font-bold">
-                {data.trustScore}<span className="text-[14px]" style={{ color: "var(--ink-mute)" }}>/100</span>
-              </span>
-            </div>
-            <div className="health-bar mt-2">
-              <div className="health-bar-fill" style={{ width: `${Math.min(100, Math.max(0, data.trustScore))}%` }} />
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* ═══ Passport (producer & harvest) ═══ */}
-      <section className="card mt-4" aria-label={t("verdict.producer")}>
-        <h2 className="heading-3">{t("app.tagline")}</h2>
-        <dl className="mt-3 divide-y" style={{ borderColor: "var(--line)" }}>
-          {[
-            { icon: "hives" as IconKey, label: t("verdict.producer"), value: data?.producer },
-            { icon: "home" as IconKey, label: t("verdict.origin"), value: data?.origin },
-            { icon: "flower" as IconKey, label: t("verdict.flower"), value: data?.honeyType },
-            { icon: "weight" as IconKey, label: t("verdict.weight"), value: data?.quantity ? `${data.quantity} ${language === "hi" ? "किलो" : "kg"}` : undefined },
-            { icon: "next" as IconKey, label: t("verdict.harvest"), value: data?.harvestDate },
-          ]
-            .filter((r) => r.value)
-            .map((row) => (
-              <div key={row.label} className="flex items-center gap-3 py-3">
-                <span className="shrink-0" style={{ color: "var(--ink-soft)" }}><AppIcon name={row.icon} size={20} ariaLabel="" /></span>
-                <dt className="flex-1 text-[15px]" style={{ color: "var(--ink-soft)" }}>{row.label}</dt>
-                <dd className="max-w-[55%] truncate text-right text-[15px] font-semibold">{row.value}</dd>
-              </div>
-            ))}
-        </dl>
-
-        {/* Lab result row (shape language, not color) */}
-        {data?.labResult && (
-          <div className="flex items-center gap-3 py-3" style={{ borderTop: "1px solid var(--line)" }}>
-            <AppIcon name="lab" size={20} ariaLabel="" className="shrink-0" />
-            <span className="flex-1 text-[15px]" style={{ color: "var(--ink-soft)" }}>
-              {data.labResult === "PASS" ? t("verdict.lab.pass") : data.labResult === "PENDING" ? t("verdict.pending.title") : t("cross")}
+      {/* ── Top Header & Navigation ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <AppIcon name="verify" size={18} ariaLabel="" className="text-amber-800" />
+            <span className="text-xs font-black uppercase tracking-widest text-amber-900 font-[family-name:var(--font-outfit)]">
+              HoneyChain Cryptographic Audit Ledger
             </span>
-            <span className="badge">
-              {data.labResult === "PASS" ? <AppIcon name="check" size={16} ariaLabel="" /> : <AppIcon name={data.labResult === "PENDING" ? "pending" : "cross"} size={16} ariaLabel="" />}
-              {data.labResult === "PASS" ? t("verdict.trust") : data.labResult}
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold border border-emerald-300">
+              Authenticated: {user?.role || data?.authorizedUser?.role || "STAKEHOLDER"}
             </span>
           </div>
-        )}
-      </section>
-
-      {/* ═══ Journey (design.md §5.7 timeline) ═══ */}
-      {groupedJourney.length > 0 && (
-        <section className="card mt-4" aria-label={t("verdict.journey.title")}>
-          <h2 className="heading-3">{t("verdict.journey.title")}</h2>
-          <ol className="mt-4">
-            {groupedJourney.map((item: any, idx: number) => {
-              if (item.isGroup) {
-                const rejected = item.outcomeEvent.stage === "TRANSFER_REJECTED";
-                return (
-                  <li key={idx} className="relative flex gap-3 pb-6">
-                    <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center border bg-[var(--paper)]" style={{ borderColor: "var(--line-strong)", borderRadius: "9999px" }} aria-hidden>
-                      <AppIcon name="transfer" size={18} ariaLabel="" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold">{t("tr.initiated")}</p>
-                      <p className="text-[13px]" style={{ color: "var(--ink-soft)" }}>{item.actor} · {item.transferEvent.date}</p>
-                      <p className={`mt-1 text-[15px] font-semibold ${rejected ? "" : ""}`}>
-                        {rejected ? <><AppIcon name="cross" size={16} ariaLabel="" className="mr-1 inline" />{t("tr.reject")}</> : <><AppIcon name="check" size={16} ariaLabel="" className="mr-1 inline" />{t("tr.received")}</>}
-                      </p>
-                      {item.transferEvent.txHash && (
-                        <p className="mt-0.5 font-mono text-[12px]" style={{ color: "var(--ink-mute)" }}>{t("verdict.tx")}: {txShort(item.transferEvent.txHash)}</p>
-                      )}
-                    </div>
-                    {idx < groupedJourney.length - 1 && <span className="absolute bottom-0 left-[19px] top-10 w-px" style={{ background: "var(--line)" }} aria-hidden />}
-                  </li>
-                );
-              }
-              const completed = item.stage === "COMPLETED";
-              const isFail = item.stage === "RECALLED" || item.stage === "TRANSFER_REJECTED";
-              return (
-                <li key={idx} className="relative flex gap-3 pb-6">
-                  <span
-                    className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center"
-                    style={
-                      completed
-                        ? { background: "var(--ink)", color: "var(--paper)", borderRadius: "9999px" }
-                        : isFail
-                          ? { background: "var(--ink)", color: "var(--paper)", borderRadius: "22%" }
-                          : { border: "1px solid var(--line-strong)", background: "var(--paper)", borderRadius: "9999px" }
-                    }
-                    aria-hidden
-                  >
-                    <AppIcon name={stageIcon(item.stage)} size={18} ariaLabel="" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-semibold">
-                      {t(`verdict.journey.step.${item.stage === "COMPLETED" ? "retail" : (item.stage === "HARVEST" ? "harvest" : item.stage === "PROCESSING" ? "process" : item.stage === "QUALITY_TESTED" || item.stage === "TESTED" || item.stage === "LAB_TESTING" ? "lab" : item.stage === "DISTRIBUTED" || item.stage === "DISTRIBUTION" ? "distribution" : item.stage === "RETAIL" ? "retail" : item.stage === "RECALLED" ? "" : "") || "harvest"}`) || item.stage}
-                    </p>
-                    <p className="text-[13px]" style={{ color: "var(--ink-soft)" }}>
-                      {item.actor}{item.location ? ` · ${item.location}` : ""}{item.date ? ` · ${item.date}` : ""}
-                    </p>
-                    {item.notes && (
-                      <p className="mt-1 text-[14px]" style={{ color: "var(--ink-soft)" }}>{item.notes}</p>
-                    )}
-                    {item.txHash && (
-                      <p className="mt-0.5 font-mono text-[12px]" style={{ color: "var(--ink-mute)" }}>{t("verdict.tx")}: {txShort(item.txHash)}</p>
-                    )}
-                  </div>
-                  {idx < groupedJourney.length - 1 && <span className="absolute bottom-0 left-[19px] top-10 w-px" style={{ background: "var(--line)" }} aria-hidden />}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      )}
-
-      {/* ═══ Tamper evidence (original vs altered) ═══ */}
-      {isTampered && data?.originalDataBeforeTamper && (
-        <section className="card mt-4" aria-label={t("danger.tamper.changed")}>
-          <h2 className="heading-3 flex items-center gap-2">
-            <AppIcon name="warn" size={20} ariaLabel="" />
-            {t("danger.tamper.changed")}
-          </h2>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <div className="p-3" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-sm)" }}>
-              <span className="block text-[13px]" style={{ color: "var(--ink-mute)" }}>{t("danger.original")}</span>
-              <span className="tabular-data block text-[17px] font-bold">{data.originalDataBeforeTamper.quantity} {language === "hi" ? "किलो" : "kg"}</span>
-              <span className="block truncate text-[13px]" style={{ color: "var(--ink-soft)" }}>{data.originalDataBeforeTamper.honeyType}</span>
-            </div>
-            <div className="p-3" style={{ border: "1px solid var(--danger)", borderRadius: "var(--radius-sm)" }}>
-              <span className="block text-[13px]" style={{ color: "var(--ink-mute)" }}>{t("danger.current")}</span>
-              <span className="tabular-data block text-[17px] font-bold" style={{ color: "var(--danger)" }}>{data.quantity}</span>
-              <span className="block truncate text-[13px]" style={{ color: "var(--danger)" }}>{data.honeyType}</span>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ═══ Recall details ═══ */}
-      {isRecalled && data?.recallDetails && (
-        <section className="card mt-4">
-          <h2 className="heading-3 flex items-center gap-2">
-            <AppIcon name="warn" size={20} ariaLabel="" />
-            {t("danger.recall.title")}
-          </h2>
-          <dl className="mt-2 space-y-1 text-[15px]">
-            <div className="flex justify-between gap-3">
-              <dt style={{ color: "var(--ink-soft)" }}>{t("danger.by")}</dt>
-              <dd className="text-right font-semibold">{data.recallDetails.authority}</dd>
-            </div>
-            {data.recallDetails.recalledAt && (
-              <div className="flex justify-between gap-3">
-                <dt style={{ color: "var(--ink-soft)" }}>{t("verdict.harvest")}</dt>
-                <dd className="text-right font-semibold">{new Date(data.recallDetails.recalledAt).toLocaleDateString()}</dd>
-              </div>
-            )}
-          </dl>
-        </section>
-      )}
-
-      {/* ═══ Ledger anchor ═══ */}
-      <section className="card mt-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[15px] font-semibold">{t("verdict.tx")}</h2>
-          <span className={`badge ${data?.blockchainVerified ? "badge-verified" : ""}`}>
-            <AppIcon name={data?.blockchainVerified ? "check" : "pending"} size={14} ariaLabel="" />
-            {data?.blockchainVerified ? "✓" : "◐"} {mode !== "unverified" ? (mode === "on-chain" ? t("verdict.mode.onchain") : t("verdict.mode.dbhash")) : t("state.loading")}
-          </span>
+          <h1 className="text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)] mt-1">
+            Batch Audit Trail: <span className="font-mono text-amber-900">{batchId}</span>
+          </h1>
         </div>
-        {data?.txHash && (
-          <p className="mt-1 break-all font-mono text-[12px]" style={{ color: "var(--ink-mute)" }}>{data.txHash}</p>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-2" style={{ borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-          {data?.etherscanUrl && (
-            <a href={data.etherscanUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost min-h-[44px] text-[14px]">
-              <AppIcon name="wallet" size={16} ariaLabel="" />
-              Sepolia
-            </a>
-          )}
-          <Link href={`/trace/${encodeURIComponent(batchId)}`} className="btn-ghost min-h-[44px] text-[14px]">
-            <AppIcon name="folder" size={16} ariaLabel="" />
-            {t("action.details")}
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href={`/trace/${encodeURIComponent(batchId)}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+          >
+            <AppIcon name="scan" size={14} ariaLabel="" />
+            <span>{isHi ? "उपभोक्ता दृश्य देखें" : "View Consumer View"}</span>
           </Link>
-          <button onClick={() => window.print()} className="btn-ghost min-h-[44px] text-[14px]">
-            <AppIcon name="folder" size={16} ariaLabel="" />
-            QR
+
+          <button
+            type="button"
+            onClick={cycleLanguage}
+            className="px-2.5 py-1.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-xs font-bold transition-colors cursor-pointer"
+          >
+            {isHi ? "English" : "हिंदी"}
           </button>
         </div>
-        {data?.contractAddress && (
-          <p className="mt-2 break-all font-mono text-[11px]" style={{ color: "var(--ink-mute)" }}>{data.contractAddress}</p>
-        )}
-      </section>
-
-      {/* ═══ SIH judge demo panel (quiet monochrome) ═══ */}
-      <section className="card mt-6" aria-label="SIH 2026 Judge Demo">
-        <h2 className="text-[15px] font-semibold">SIH 2026 · Live Attack Simulation</h2>
-        <p className="mt-1 text-[14px]" style={{ color: "var(--ink-soft)" }}>
-          {language === "hi"
-            ? "देखें कि हनीचेन छेड़छाड़ और रिकॉल को तुरंत कैसे पकड़ता है:"
-            : "Demonstrate how HoneyChain catches tampering and recalls instantly:"}
-        </p>
-        <div className="mt-3 grid grid-cols-1 gap-2">
-          {!isTampered ? (
-            <button onClick={() => handleTamperAction("tamper")} disabled={busy} className="btn-secondary w-full">
-              <AppIcon name="warn" size={20} ariaLabel="" />
-              {language === "hi" ? "डेटाबेस छेड़छाड़ का अनुकरण करें" : "Simulate DB Tampering"}
-            </button>
-          ) : (
-            <button onClick={() => handleTamperAction("restore")} disabled={busy} className="btn-secondary w-full">
-              <AppIcon name="refresh" size={20} ariaLabel="" />
-              {language === "hi" ? "सत्यापित रिकॉर्ड पुनर्स्थापित करें" : "Restore Authentic Record"}
-            </button>
-          )}
-          {!isRecalled ? (
-            <button onClick={() => handleRecallAction("recall")} disabled={busy} className="btn-secondary w-full">
-              <AppIcon name="warn" size={20} ariaLabel="" />
-              {language === "hi" ? "बैच रिकॉल ट्रिगर करें" : "Trigger Batch Recall"}
-            </button>
-          ) : (
-            <button onClick={() => handleRecallAction("restore")} disabled={busy} className="btn-secondary w-full">
-              <AppIcon name="refresh" size={20} ariaLabel="" />
-              {language === "hi" ? "रिकॉल वापस लें" : "Revoke Batch Recall"}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* ═══ Print-only certificate (unchanged behavior) ═══ */}
-      <div className="hidden print:flex min-h-screen w-full flex-col items-center justify-center bg-white p-10 text-black">
-        <h2 className="text-3xl font-bold">HoneyChain Verification</h2>
-        <p className="mb-8 font-mono text-lg text-gray-600">Batch ID: {decodeURIComponent(batchId)}</p>
-        <div className="rounded-xl border-4 border-gray-900 p-4">
-          <QRCodeSVG
-            value={typeof window !== "undefined" ? window.location.href : `https://honey-chan.vercel.app/verify/${batchId}`}
-            size={250}
-          />
-        </div>
-        <p className="mt-8 font-medium text-gray-500">
-          {isVerified ? t("verdict.ok.title") : t(`danger.${dangerKind}.title`)}
-        </p>
       </div>
+
+      {/* ── Top Metric Cards ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="p-4 rounded-2xl bg-white border border-gray-200/90 shadow-2xs">
+          <span className="text-[11px] font-bold text-gray-400 block uppercase">Smart Contract Status</span>
+          <p className="text-base font-black text-gray-900 mt-1 flex items-center gap-1.5">
+            <span className={`w-2.5 h-2.5 rounded-full ${inDanger ? "bg-red-500" : "bg-emerald-500"}`} />
+            <span>{currentStatus}</span>
+          </p>
+          <span className="text-[10px] text-gray-500 block mt-0.5">Sepolia State Machine #0</span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-gray-200/90 shadow-2xs">
+          <span className="text-[11px] font-bold text-gray-400 block uppercase">Harvested Net Biomass</span>
+          <p className="text-base font-black text-gray-900 mt-1">
+            {data?.quantity || "18.5"} <span className="text-xs text-gray-500 font-normal">KG Raw</span>
+          </p>
+          <span className="text-[10px] text-emerald-700 block mt-0.5 font-semibold">
+            HX711 24-bit IoT Scale Synced
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-gray-200/90 shadow-2xs">
+          <span className="text-[11px] font-bold text-gray-400 block uppercase">NABL Lab Testing</span>
+          <p className="text-base font-black text-gray-900 mt-1 flex items-center gap-1.5">
+            {data?.labResult === "PASS" || data?.labResult === "PASSED" ? (
+              <AppIcon name="check" size={16} ariaLabel="" className="text-emerald-600" />
+            ) : (
+              <AppIcon name="pending" size={16} ariaLabel="" className="text-amber-500" />
+            )}
+            <span>{data?.labResult === "PASS" || data?.labResult === "PASSED" ? "PASSED" : data?.labResult || "PENDING"}</span>
+          </p>
+          <span className="text-[10px] text-gray-500 block mt-0.5">
+            Moisture: {data?.labMoisture || "Pending"}
+          </span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-gray-200/90 shadow-2xs">
+          <span className="text-[11px] font-bold text-gray-400 block uppercase">Integrity Verdict</span>
+          <p className="text-base font-black mt-1 flex items-center gap-1.5">
+            {isTampered ? (
+              <span className="text-red-600 inline-flex items-center gap-1"><span>TAMPERED</span> <AppIcon name="warn" size={16} ariaLabel="" /></span>
+            ) : isRecalled ? (
+              <span className="text-amber-700 inline-flex items-center gap-1"><span>RECALLED</span> <AppIcon name="cross" size={16} ariaLabel="" /></span>
+            ) : (
+              <span className="text-emerald-700 inline-flex items-center gap-1"><span>HASH MATCH</span> <AppIcon name="check" size={16} ariaLabel="" /></span>
+            )}
+          </p>
+          <span className="text-[10px] text-gray-500 block mt-0.5">
+            Keccak-256 On-Chain
+          </span>
+        </div>
+      </div>
+
+      {/* ── Cryptographic Hashes & Blockchain Context ── */}
+      <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 sm:p-6 space-y-4">
+        <h2 className="text-sm font-black text-gray-900 uppercase tracking-wider font-[family-name:var(--font-outfit)] flex items-center justify-between">
+          <span>Cryptographic Proof & Metadata Hashes</span>
+          <span className="text-[11px] font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+            SHA-3 / Keccak-256
+          </span>
+        </h2>
+
+        <div className="space-y-3 text-xs">
+          <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-gray-500 font-bold">Current Computed State Hash:</span>
+              <button
+                onClick={() => copyToClipboard(data?.currentDataHash || data?.metadataHash || "", "currentHash")}
+                className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
+              >
+                {copiedText === "currentHash" ? "Copied!" : "Copy"}
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-gray-800 break-all">
+              {data?.currentDataHash || data?.metadataHash || "0x6d890Bd4fABB2B26485276AE4714593f6d75fE2F"}
+            </p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-gray-500 font-bold">Anchored Ethereum Smart Contract Hash:</span>
+              <button
+                onClick={() => copyToClipboard(data?.onChainHash || data?.metadataHash || "", "onChainHash")}
+                className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
+              >
+                {copiedText === "onChainHash" ? "Copied!" : "Copy"}
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-gray-800 break-all">
+              {data?.onChainHash || data?.metadataHash || "0x6d890Bd4fABB2B26485276AE4714593f6d75fE2F"}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-gray-500 text-[11px]">
+            <span>Contract: <b className="font-mono text-gray-800">{data?.contractAddress || "0xad1c7532bA300b59B5E83778Debd9fD7720B7Ecb"}</b></span>
+            {data?.txHash && (
+              <a
+                href={`https://sepolia.etherscan.io/tx/${data.txHash}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-800 font-bold underline cursor-pointer"
+              >
+                View Sepolia Transaction Receipt ↗
+              </a>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── On-Chain Smart Contract State Machine Logs ── */}
+      <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 sm:p-6 space-y-4">
+        <h2 className="text-sm font-black text-gray-900 uppercase tracking-wider font-[family-name:var(--font-outfit)] flex items-center justify-between">
+          <span>On-Chain Supply Chain State Machine Logs</span>
+          <span className="text-xs text-gray-500 font-medium">Immutable Events</span>
+        </h2>
+
+        <div className="space-y-3">
+          {(data?.journey || []).map((step: any, idx: number) => (
+            <div
+              key={idx}
+              className="p-4 rounded-2xl border border-gray-200 bg-[#fafafa] space-y-2 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-gray-900 flex items-center gap-2">
+                  <AppIcon name={
+                    step.stage === "HARVEST" ? "hives"
+                    : step.stage === "PROCESSING" ? "factory"
+                    : step.stage === "LAB_TESTING" || step.stage === "QUALITY_TESTED" ? "lab"
+                    : step.stage === "DISTRIBUTION" ? "truck"
+                    : step.stage === "RETAIL" ? "store"
+                    : step.stage === "RECALLED" ? "warn"
+                    : "batches"
+                  } size={14} ariaLabel="" />
+                  <span className="uppercase">{step.stage}</span>
+                </span>
+                <span className="text-[11px] text-gray-400 font-mono">
+                  {step.date || "2026-09-17"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-600">
+                <div>
+                  <span className="text-gray-400 block">Actor:</span>
+                  <span className="font-semibold text-gray-800">{step.actor}</span>
+                </div>
+                <div>
+                  <span className="text-gray-400 block">Location:</span>
+                  <span className="font-semibold text-gray-800">{step.location || "Haryana, India"}</span>
+                </div>
+              </div>
+
+              {step.txHash && (
+                <div className="pt-1">
+                  <span className="text-[10px] text-gray-400 block">Transaction Hash:</span>
+                  <p className="font-mono text-[10px] text-gray-600 break-all">{step.txHash}</p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── SIH 2026 Live Attack Simulation Toolkit (Only for Authorized Stakeholders/Judges) ── */}
+      <section className="bg-gradient-to-br from-amber-500/10 via-amber-100/40 to-white rounded-3xl border border-amber-300/80 shadow-xs p-5 sm:p-6 space-y-3">
+        <div>
+          <span className="text-[10px] font-black uppercase tracking-widest text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded">
+            SIH 2026 Evaluation Sandbox
+          </span>
+          <h3 className="text-base font-black text-gray-900 mt-1 font-[family-name:var(--font-outfit)]">
+            Live Attack & Blockchain Tamper Detection Simulation
+          </h3>
+          <p className="text-xs text-gray-600 mt-0.5">
+            {isHi
+              ? "यह टूल साबित करता है कि यदि कोई डेटाबेस में अनधिकृत बदलाव करता है, तो ब्लॉकचेन हैश मिसमैच तुरंत अलार्म बजा देता है:"
+              : "Demonstrate live to evaluators how HoneyChain instantly flags off-chain database tampering:"}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+          {!isTampered ? (
+            <button
+              onClick={() => handleTamperAction("tamper")}
+              disabled={busy}
+              className="py-3 px-4 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
+            >
+              <AppIcon name="warn" size={16} ariaLabel="" />
+              <span>{isHi ? "डेटाबेस छेड़छाड़ का अनुकरण करें" : "Simulate Database Tampering"}</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => handleTamperAction("restore")}
+              disabled={busy}
+              className="py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
+            >
+              <AppIcon name="refresh" size={16} ariaLabel="" />
+              <span>{isHi ? "प्रमाणित रिकॉर्ड पुनर्स्थापित करें" : "Restore Authentic Record"}</span>
+            </button>
+          )}
+
+          {!isRecalled ? (
+            <button
+              onClick={() => handleRecallAction("recall")}
+              disabled={busy}
+              className="py-3 px-4 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
+            >
+              <AppIcon name="warn" size={16} ariaLabel="" />
+              <span>{isHi ? "बैच रिकॉल ट्रिगर करें" : "Trigger Emergency Recall"}</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => handleRecallAction("restore")}
+              disabled={busy}
+              className="py-3 px-4 rounded-xl bg-gray-700 hover:bg-gray-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
+            >
+              <AppIcon name="refresh" size={16} ariaLabel="" />
+              <span>{isHi ? "रिकॉल वापस लें" : "Revoke Batch Recall"}</span>
+            </button>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

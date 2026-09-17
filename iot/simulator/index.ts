@@ -7,6 +7,7 @@
  */
 
 const API_ENDPOINT = process.env.API_ENDPOINT || "https://honey-chan.vercel.app/api/iot/readings";
+const IOT_DEVICE_KEY = process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
 
 const HIVES = [
   { hiveCode: "HIVE-007", baseTemp: 34.2, baseHum: 65.0, baseWeight: 38.4, battery: 94 },
@@ -37,7 +38,7 @@ async function sendReading(hive: (typeof HIVES)[0]) {
   try {
     const res = await fetch(API_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-device-key": IOT_DEVICE_KEY },
       body: JSON.stringify(payload),
     });
 

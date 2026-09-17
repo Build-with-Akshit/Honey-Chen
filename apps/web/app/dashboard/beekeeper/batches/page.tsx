@@ -255,13 +255,13 @@ export default function BeekeeperBatchesPage() {
               <div key={batch.id} className="p-5 hover:bg-amber-50/30 transition-colors">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-bold text-amber-800">
+                    <span className="font-mono text-sm font-bold text-amber-900">
                       {batch.batchId || batch.id}
                     </span>
                     <span className="badge badge-verified text-[10px]">{getDisplayStatus(batch, user)}</span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {!batch.metadataHash && (
                       <button
                         onClick={() => handleSyncToBlockchain(batch)}
@@ -300,10 +300,20 @@ export default function BeekeeperBatchesPage() {
                       )
                     ) : null}
                     <Link
-                      href={`/verify/${batch.batchId || batch.id}`}
-                      className="px-3 py-1 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded-lg hover:bg-green-100 transition-colors"
+                      href={`/trace/${batch.batchId || batch.id}`}
+                      target="_blank"
+                      className="px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
+                      title="Open Public Consumer Trace Passport"
                     >
-                      Verify QR 📱
+                      Consumer QR 📱
+                    </Link>
+                    <Link
+                      href={`/verify/${batch.batchId || batch.id}`}
+                      target="_blank"
+                      className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
+                      title="Open Stakeholder Audit Ledger"
+                    >
+                      Audit Ledger 🔐
                     </Link>
                   </div>
                 </div>

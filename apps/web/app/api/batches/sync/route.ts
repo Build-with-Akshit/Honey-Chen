@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth-guard";
+import { verifyBatchCreationTransaction } from "@/lib/blockchain";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(req: Request) {
@@ -22,11 +23,25 @@ export async function POST(req: Request) {
       where: {
         batchId,
         ...(user!.role === "BEEKEEPER" ? { beekeeperId: user!.id } : {})
-      }
+      },
+      include: { beekeeper: { select: { walletAddress: true } } },
     });
 
     if (!batch) {
       return NextResponse.json({ error: "Batch not found or unauthorized" }, { status: 404 });
+    }
+
+    const verification = await verifyBatchCreationTransaction({
+      txHash,
+      batchId,
+      metadataHash,
+      expectedBeekeeper: batch.beekeeper?.walletAddress,
+    });
+    if (!verification.verified) {
+      return NextResponse.json(
+        { error: "On-chain batch creation could not be verified.", detail: verification.reason },
+        { status: 422 }
+      );
     }
 
     // Update the batch with the blockchain tx hash and metadata hash

@@ -56,8 +56,17 @@ export const honeyApi = {
     fetchApi<any>(`/ai/hive/${id}`, { method: "POST", body: JSON.stringify(data) }),
   analyzeReport: (data: any) =>
     fetchApi<any>("/ai/analyze-report", { method: "POST", body: JSON.stringify(data) }),
-  chatAI: (data: { query: string; hiveCode?: string; sessionId?: string; telemetry?: any; history?: any[] }) =>
-    fetchApi<any>("/ai/chat", { method: "POST", body: JSON.stringify(data) }),
+  chatAI: (data: {
+    query: string;
+    hiveCode?: string;
+    sessionId?: string;
+    telemetry?: any;
+    history?: any[];
+    userName?: string;
+    userRole?: string;
+    preferredLanguage?: "en" | "hi";
+    isVoiceInput?: boolean;
+  }) => fetchApi<any>("/ai/chat", { method: "POST", body: JSON.stringify(data) }),
   getChatSessions: () => fetchApi<{ sessions: any[] }>("/ai/chat/sessions"),
   createChatSession: (data?: { title?: string; hiveCode?: string }) =>
     fetchApi<{ session: any }>("/ai/chat/sessions", { method: "POST", body: JSON.stringify(data || {}) }),

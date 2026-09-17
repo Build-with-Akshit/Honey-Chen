@@ -55,6 +55,7 @@ export async function GET(req: Request, { params }: RouteParams) {
         hiveCode: session.hiveCode,
         createdAt: session.createdAt,
         updatedAt: session.updatedAt,
+        messages: decryptedMessages,
       },
       messages: decryptedMessages,
     });

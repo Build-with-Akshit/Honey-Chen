@@ -1,1 +1,29 @@
-const { ethers } = require('ethers'); const fs = require('fs'); async function main() { const provider = new ethers.JsonRpcProvider('https://eth-sepolia.g.alchemy.com/v2/alch_NjOgwXx5A-WCqKXRTXSfP'); const wallet = new ethers.Wallet('64b11ed451d6826acd4f23a2811324b01effcbb24df115c02d7226b29686feb1', provider); const contractAddress = '0x6d89DBdAfABB2B26485276AE4714593f6d75fE2F'; const artifact = JSON.parse(fs.readFileSync('artifacts/contracts/HoneyChain.sol/HoneyChain.json', 'utf8')); const contract = new ethers.Contract(contractAddress, artifact.abi, wallet); const LAB_ROLE = ethers.keccak256(ethers.toUtf8Bytes('LAB_ROLE')); const targetAddress = '0x110da2c8b5fe596d16e306b53e3683f0e110c6aa'; console.log('Granting LAB_ROLE to:', targetAddress); let tx = await contract.registerParticipant(targetAddress, LAB_ROLE, 'National Quality Testing Lab'); console.log('Transaction sent:', tx.hash); await tx.wait(); console.log('Role successfully granted on-chain'); } main().catch(console.error);
+require("dotenv").config();
+
+const { ethers } = require("ethers");
+const fs = require("fs");
+const path = require("path");
+
+async function main() {
+  const { RPC_URL, PRIVATE_KEY, CONTRACT_ADDRESS, LAB_WALLET_ADDRESS, LAB_NAME } = process.env;
+  if (!RPC_URL || !PRIVATE_KEY || !CONTRACT_ADDRESS || !LAB_WALLET_ADDRESS) {
+    throw new Error("Set RPC_URL, PRIVATE_KEY, CONTRACT_ADDRESS and LAB_WALLET_ADDRESS in blockchain/.env.");
+  }
+
+  const provider = new ethers.JsonRpcProvider(RPC_URL);
+  const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
+  const artifactPath = path.join(__dirname, "../artifacts/contracts/HoneyChain.sol/HoneyChain.json");
+  const artifact = JSON.parse(fs.readFileSync(artifactPath, "utf8"));
+  const contract = new ethers.Contract(CONTRACT_ADDRESS, artifact.abi, wallet);
+  const labRole = ethers.keccak256(ethers.toUtf8Bytes("LAB_ROLE"));
+
+  const tx = await contract.registerParticipant(LAB_WALLET_ADDRESS, labRole, LAB_NAME || "Quality Testing Lab");
+  console.log("Transaction sent:", tx.hash);
+  await tx.wait();
+  console.log("LAB_ROLE granted successfully.");
+}
+
+main().catch((error) => {
+  console.error(error.message || error);
+  process.exitCode = 1;
+});

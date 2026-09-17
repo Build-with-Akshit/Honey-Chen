@@ -47,6 +47,7 @@ export async function GET() {
           include: { actor: { select: { id: true, name: true, role: true } } }
         },
         qualityTests: true,
+        jarUnits: true,
       },
       orderBy: { createdAt: "desc" },
     });

@@ -1,5 +1,13 @@
--- Honey Chain Database Schema
--- For PostgreSQL / Supabase
+-- LEGACY REFERENCE ONLY — do not apply this file to create a production DB.
+--
+-- The authoritative schema is apps/web/prisma/schema.prisma, because it
+-- includes authentication, canonical hash versioning, jar units, AI chat
+-- sessions and alert feedback that this historical SQL snapshot predates.
+-- Create and evolve databases with Prisma migrations instead:
+--   cd apps/web && npx prisma migrate dev --name <change>
+--   cd apps/web && npx prisma migrate deploy
+--
+-- This file is retained only to document the original relational model.
 
 -- Users / Participants
 CREATE TABLE users (
@@ -46,7 +54,7 @@ CREATE TABLE sensor_readings (
     hive_id INT REFERENCES hives(id),
     temperature DECIMAL(5, 2),  -- °C
     humidity DECIMAL(5, 2),     -- %
-    weight DECIMAL(8, 2),       -- grams
+    weight DECIMAL(8, 2),       -- kilograms (kg)
     bee_activity DECIMAL(3, 2), -- 0.00 - 1.00
     battery DECIMAL(5, 2),      -- %
     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -59,7 +67,7 @@ CREATE TABLE honey_batches (
     hive_id INT REFERENCES hives(id),
     beekeeper_id INT REFERENCES users(id),
     honey_type VARCHAR(100),
-    quantity DECIMAL(10, 2),    -- grams
+    quantity DECIMAL(10, 2),    -- kilograms (kg); convert only at contract boundary
     harvest_date DATE,
     location VARCHAR(255),
     notes TEXT,

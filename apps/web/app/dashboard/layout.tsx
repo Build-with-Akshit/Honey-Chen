@@ -14,7 +14,7 @@
 import { useAuth } from "@/hooks/useAuth";
 import { useWallet } from "@/hooks/useWallet";
 import { useRouter, usePathname } from "next/navigation";
-import { useEffect, useState, useTransition, useCallback } from "react";
+import { useEffect, useState } from "react";
 import type { UserRole } from "@/lib/contracts";
 import Link from "next/link";
 import Image from "next/image";
@@ -29,7 +29,6 @@ import {
   Cpu,
   Brain,
   Stethoscope,
-  QrCode,
   LayoutDashboard,
   MapPin,
   Users,
@@ -46,7 +45,6 @@ import {
   ShoppingBasket,
   ArrowRightLeft,
   Store,
-  ChevronsLeft,
   ChevronsRight,
   LogOut,
   Menu,
@@ -75,31 +73,27 @@ const NAV_ITEMS: Record<
     { label: "Beekeepers", labelKey: "nav.beekeepers", path: "/dashboard/admin/beekeepers", icon: Users },
     { label: "All Batches", labelKey: "nav.allBatches", path: "/dashboard/admin/batches", icon: Package },
     { label: "Analytics", labelKey: "nav.analytics", path: "/dashboard/admin/analytics", icon: Activity },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   BEEKEEPER: [
     { label: "Home", labelKey: "nav.home", path: "/dashboard/beekeeper", icon: House },
     { label: "My Hives", labelKey: "nav.hives", path: "/dashboard/beekeeper/hives", icon: Hexagon },
     { label: "Harvest Honey", labelKey: "nav.harvest", path: "/dashboard/beekeeper/harvest", icon: Droplets },
+    { label: "Harvested Batches", labelKey: "nav.batches", path: "/dashboard/beekeeper/batches", icon: Package },
     { label: "Sensor Data", labelKey: "nav.iot", path: "/dashboard/beekeeper/iot", icon: Cpu },
     { label: "AI Advisor", labelKey: "nav.ai", path: "/dashboard/beekeeper/ai", icon: Brain },
     { label: "Bee Doctor", labelKey: "nav.doctor", path: "/dashboard/beekeeper/disease-guide", icon: Stethoscope },
-    { label: "Scan QR", labelKey: "nav.scan", path: "/dashboard/beekeeper/scan", icon: QrCode, hideOnDesktop: true },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   PROCESSOR: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Incoming Raw Honey", labelKey: "nav.incomingRaw", path: "/dashboard/supply-chain/incoming", icon: Package },
     { label: "Processing Queue", labelKey: "nav.processingQueue", path: "/dashboard/supply-chain/processing", icon: Factory },
     { label: "Processed Batches", labelKey: "nav.processedBatches", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   LAB: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Pending Tests", labelKey: "nav.pendingTests", path: "/dashboard/supply-chain/pending", icon: FlaskConical },
     { label: "Test Results", labelKey: "nav.testResults", path: "/dashboard/supply-chain/results", icon: FileText },
     { label: "Certificates", labelKey: "nav.certificates", path: "/dashboard/supply-chain/certificates", icon: BadgeCheck },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   DISTRIBUTOR: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
@@ -107,21 +101,18 @@ const NAV_ITEMS: Record<
     { label: "Warehouse Stock", labelKey: "nav.warehouseStock", path: "/dashboard/supply-chain/warehouse", icon: Building2 },
     { label: "In Transit", labelKey: "nav.inTransit", path: "/dashboard/supply-chain/transit", icon: Truck },
     { label: "Dispatch History", labelKey: "nav.dispatchHistory", path: "/dashboard/supply-chain/dispatch", icon: Send },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   WHOLESALER: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Incoming Purchases", labelKey: "nav.purchases", path: "/dashboard/supply-chain/purchases", icon: ShoppingBasket },
     { label: "Warehouse Inventory", labelKey: "nav.warehouseInventory", path: "/dashboard/supply-chain/inventory", icon: Building2 },
     { label: "Retailer Transfers", labelKey: "nav.transfers", path: "/dashboard/supply-chain/transfers", icon: ArrowRightLeft },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   RETAILER: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Incoming Shipments", labelKey: "nav.receivedShipments", path: "/dashboard/supply-chain/received", icon: Package },
     { label: "Store Inventory", labelKey: "nav.storeInventory", path: "/dashboard/supply-chain/inventory", icon: Store },
     { label: "Sold Products", labelKey: "nav.soldProducts", path: "/dashboard/supply-chain/sold", icon: CheckCircle2 },
-    { label: "Settings", labelKey: "nav.settings", path: "/dashboard/profile", icon: Settings },
   ],
   NONE: [],
 };
@@ -144,7 +135,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isPending, startTransition] = useTransition();
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
 
   // Clear optimistic nav state once pathname matches
@@ -154,19 +144,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [pathname, navigatingTo]);
 
-  // Instant nav helper — sets optimistic highlight + uses startTransition so UI stays responsive
-  const navigateTo = useCallback(
-    (path: string) => {
-      if (path === pathname) return;
-      setNavigatingTo(path);
-      startTransition(() => {
-        router.push(path);
-      });
-    },
-    [pathname, router],
-  );
+  // Fallback timer to reset navigatingTo in case navigation is aborted
+  useEffect(() => {
+    if (!navigatingTo) return;
+    const t = setTimeout(() => setNavigatingTo(null), 3000);
+    return () => clearTimeout(t);
+  }, [navigatingTo]);
 
   const isBeekeeper = user?.role === "BEEKEEPER";
+
+  // Aggressively prefetch all dashboard routes into browser cache so clicks are instant (0ms)
+  useEffect(() => {
+    if (!user) return;
+    const items = NAV_ITEMS[user.role as UserRole] || [];
+    // Small delay so initial page render isn't contested
+    const timeout = setTimeout(() => {
+      items.forEach((item) => {
+        try {
+          router.prefetch(item.path);
+        } catch (e) {}
+      });
+      try {
+        router.prefetch("/dashboard/profile");
+      } catch (e) {}
+      if (isBeekeeper && typeof window !== "undefined" && window.innerWidth < 768) {
+        BK_TABS.forEach((tab) => {
+          try {
+            router.prefetch(tab.path);
+          } catch (e) {}
+        });
+      }
+    }, 150);
+    return () => clearTimeout(timeout);
+  }, [user, isBeekeeper, router]);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -186,7 +196,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Keyboard shortcuts
   useEffect(() => {
     if (!user) return;
-    const items = NAV_ITEMS[user.role as UserRole] || [];
+    const items = (NAV_ITEMS[user.role as UserRole] || []).filter(
+      (item) => !item.hideOnDesktop
+    );
     if (items.length === 0) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -262,7 +274,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 
   /* ═══════════ Desktop roles: sidebar (until Phase 3) ═══════════ */
-  const navItems = NAV_ITEMS[user.role] || [];
+  // Profile settings belongs beside the user identity, not in the primary
+  // operational navigation. This keeps the task-oriented sidebar focused.
+  const navItems = (NAV_ITEMS[user.role] || []).filter((item) => item.path !== "/dashboard/profile");
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--page)]">
@@ -278,30 +292,51 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
             } sidebar fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
         >
-        {/* Logo */}
-        <div className="flex items-center gap-3 border-b p-4" style={{ borderColor: "var(--line)" }}>
-          <button
-            type="button"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10 hover:border-amber-500 hover:bg-amber-500/20 active:scale-95 transition-all"
-            title={sidebarOpen ? "Collapse Sidebar (Ctrl + \\)" : "Expand Sidebar (Ctrl + \\)"}
-            onClick={() => setSidebarOpen((prev) => !prev)}
-            aria-label={sidebarOpen ? "Collapse Sidebar" : "Expand Sidebar"}
+        {/* Logo & Sidebar Toggle Header */}
+        <div
+          className="group flex items-center gap-3 border-b p-4 transition-colors hover:bg-amber-500/5 select-none"
+          style={{ borderColor: "var(--line)", cursor: "pointer" }}
+          onClick={() => setSidebarOpen((prev) => !prev)}
+          title={
+            sidebarOpen
+              ? language === "hi"
+                ? "साइडबार छुपाएं (Ctrl + \\)"
+                : "Collapse Sidebar (Ctrl + \\)"
+              : language === "hi"
+              ? "साइडबार खोलें (Ctrl + \\)"
+              : "Expand Sidebar (Ctrl + \\)"
+          }
+        >
+          {/* Logo / 3-Bar Toggle Icon */}
+          <div
+            className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10 group-hover:border-amber-500 group-hover:bg-amber-100/90 transition-all duration-200"
+            style={{ cursor: "pointer" }}
           >
-            <Image
-              src="/favicon.png"
-              alt="HoneyChain Logo"
-              width={36}
-              height={36}
-              className="h-full w-full object-cover"
-            />
-          </button>
+            {/* Normal State: Favicon Logo */}
+            <div className="relative h-full w-full flex items-center justify-center transition-all duration-200 group-hover:opacity-0 group-hover:scale-75 pointer-events-none select-none">
+              <Image
+                src="/favicon.png"
+                alt="HoneyChain Logo"
+                width={36}
+                height={36}
+                className="h-full w-full object-cover"
+                priority
+              />
+            </div>
+
+            {/* Hover State: 3-Bar Toggle Icon (exact replica of user's image) */}
+            <div className="absolute inset-0 flex items-center justify-center opacity-0 scale-75 transition-all duration-200 group-hover:opacity-100 group-hover:scale-100 pointer-events-none text-[#6c3e1e]">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="2.5" y="4" width="15" height="2.5" rx="1.25" fill="currentColor" />
+                <rect x="2.5" y="8.75" width="15" height="2.5" rx="1.25" fill="currentColor" />
+                <rect x="2.5" y="13.5" width="15" height="2.5" rx="1.25" fill="currentColor" />
+              </svg>
+            </div>
+          </div>
+
           {sidebarOpen && (
-            <div
-              className="cursor-pointer min-w-0"
-              onClick={() => router.push(user.role === "BEEKEEPER" ? "/dashboard/beekeeper" : "/dashboard")}
-              title="Dashboard Home"
-            >
-              <h1 className="text-lg font-bold leading-tight">{t("app.name")}</h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-bold leading-tight text-[var(--ink)]">{t("app.name")}</h1>
               <p className="-mt-0.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--ink-mute)" }}>
                 {user.role === "BEEKEEPER" ? t("dashboardTitle") : ROLE_NAMES[user.role]}
               </p>
@@ -309,35 +344,74 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           )}
         </div>
 
-        {/* User Badge */}
-        <div className="border-b p-4" style={{ borderColor: "var(--line)" }}>
+        {/* User Badge & Quick Settings */}
+        <div className="border-b p-3" style={{ borderColor: "var(--line)" }}>
           <Link
             href="/dashboard/profile"
-            title={!sidebarOpen ? `Profile - ${user.name} (Alt + 0)` : undefined}
-            className="-m-2 flex cursor-pointer items-center gap-3 rounded-xl border border-transparent p-2 transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-muted)]"
+            prefetch={true}
+            onClick={() => {
+              if (pathname !== "/dashboard/profile") {
+                setNavigatingTo("/dashboard/profile");
+              }
+            }}
+            title={
+              sidebarOpen
+                ? language === "hi"
+                  ? "सेटिंग्स व प्रोफ़ाइल (Alt + 0)"
+                  : "Settings & Profile (Alt + 0)"
+                : `${user.name} - ${language === "hi" ? "सेटिंग्स व प्रोफ़ाइल (Alt + 0)" : "Settings & Profile (Alt + 0)"}`
+            }
+            className={`group flex items-center gap-2.5 rounded-xl p-1.5 transition-all duration-200 cursor-pointer ${
+              sidebarOpen ? "w-full hover:bg-[var(--bg-muted)]" : "justify-center w-full hover:bg-[var(--bg-muted)]"
+            } ${
+              (navigatingTo ? navigatingTo === "/dashboard/profile" : pathname === "/dashboard/profile")
+                ? "bg-amber-100/80 border border-amber-300/80 shadow-2xs"
+                : ""
+            }`}
           >
+            {/* Avatar / Settings Morph Container */}
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center text-lg font-bold"
-              style={{ background: "var(--ink)", color: "var(--paper)", borderRadius: "var(--radius-md)" }}
+              className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden text-sm font-bold shadow-2xs transition-all duration-200 group-hover:scale-105 group-hover:shadow-md group-hover:ring-2 group-hover:ring-amber-500/50"
+              style={{
+                background: "var(--ink)",
+                color: "var(--paper)",
+                borderRadius: "var(--radius-md)",
+              }}
             >
-              {user.name.charAt(0)}
+              {/* Normal State: User Initial (e.g. 'R') */}
+              <span className="relative flex items-center justify-center transition-all duration-200 group-hover:opacity-0 group-hover:scale-75 select-none">
+                {user.name.charAt(0).toUpperCase()}
+              </span>
+
+              {/* Hover State: Settings Icon */}
+              <div className="absolute inset-0 flex items-center justify-center opacity-0 scale-75 transition-all duration-200 group-hover:opacity-100 group-hover:scale-100 text-amber-400">
+                <Settings size={18} className="transition-transform duration-300 group-hover:rotate-90" />
+              </div>
             </div>
+
             {sidebarOpen && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold">{user.name}</p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="truncate text-xs font-bold text-[var(--ink)] leading-tight group-hover:text-amber-900 transition-colors">
+                    {user.name}
+                  </p>
+                  <span className="opacity-0 group-hover:opacity-100 text-[10px] text-amber-700 font-semibold transition-opacity duration-200 shrink-0">
+                    {language === "hi" ? "सेटिंग्स" : "Settings"}
+                  </span>
+                </div>
                 {user.walletAddress ? (
                   <div
-                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold"
                     style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
                   >
-                    <AppIcon name="check" size={12} ariaLabel="" /> On-Chain Linked
+                    <AppIcon name="check" size={11} ariaLabel="" /> On-Chain Linked
                   </div>
                 ) : (
                   <div
-                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold"
                     style={{ borderColor: "var(--line)", color: "var(--ink-mute)" }}
                   >
-                    <AppIcon name="pending" size={12} ariaLabel="" /> No Wallet Linked
+                    <AppIcon name="pending" size={11} ariaLabel="" /> No Wallet Linked
                   </div>
                 )}
               </div>
@@ -355,11 +429,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link
                 key={item.path}
                 href={item.path}
-                title={!sidebarOpen ? label : undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo(item.path);
+                prefetch={true}
+                onMouseEnter={() => {
+                  try { router.prefetch(item.path); } catch (e) {}
                 }}
+                onTouchStart={() => {
+                  try { router.prefetch(item.path); } catch (e) {}
+                }}
+                onClick={() => {
+                  if (item.path !== pathname) {
+                    setNavigatingTo(item.path);
+                  }
+                }}
+                title={!sidebarOpen ? label : undefined}
                 className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-100 ${
                   item.hideOnDesktop ? "md:hidden" : ""
                 } ${
@@ -387,30 +469,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Footer controls */}
         <div className="border-t p-3" style={{ borderColor: "var(--line)" }}>
           {sidebarOpen ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(false)}
-                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-semibold whitespace-nowrap transition-all hover:bg-[var(--bg-muted)]"
-                style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
-                title={language === "hi" ? "साइडबार छुपाएं (Ctrl + \\)" : "Collapse Sidebar (Ctrl + \\)"}
-              >
-                <ChevronsLeft size={15} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
-                <span>{language === "hi" ? "छुपाएं" : "Collapse"}</span>
-              </button>
+            <div className="flex items-center gap-2">
               <Link
                 href="/"
-                className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all hover:bg-amber-50 hover:border-amber-300 text-[var(--ink-mute)] hover:text-amber-600"
-                style={{ borderColor: "var(--line)" }}
+                className="group flex flex-1 items-center justify-center gap-2 rounded-xl border py-2 px-2.5 text-xs font-semibold whitespace-nowrap transition-all hover:bg-amber-50 hover:border-amber-300 hover:text-amber-900"
+                style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
                 title={language === "hi" ? "मुख्य पृष्ठ (/)" : "Home (/)"}
-                aria-label="Home"
               >
-                <House size={16} className="transition-colors" />
+                <House size={15} className="shrink-0 text-[var(--ink-mute)] group-hover:text-amber-600 transition-colors" />
+                <span>{language === "hi" ? "होम" : "Home"}</span>
               </Link>
               <button
                 type="button"
                 onClick={logout}
-                className="group flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 px-2 text-xs font-semibold whitespace-nowrap transition-all hover:bg-rose-50 hover:border-rose-200"
+                className="group flex flex-1 items-center justify-center gap-2 rounded-xl border py-2 px-2.5 text-xs font-semibold whitespace-nowrap transition-all hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
                 style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
                 title={t("logout")}
               >
@@ -457,7 +529,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           style={{ borderColor: "var(--line)" }}
         >
           {/* Slim route-transition progress bar */}
-          {(isPending || navigatingTo) && (
+          {navigatingTo && (
             <div className="h-[2.5px] w-full bg-gray-100 overflow-hidden">
               <div className="h-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-300 animate-[navprogress_1.2s_ease-in-out_infinite] rounded-full" style={{ width: '40%' }} />
             </div>
@@ -587,9 +659,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Link
                 key={tab.path}
                 href={tab.path}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateTo(tab.path);
+                prefetch={true}
+                onMouseEnter={() => {
+                  try { router.prefetch(tab.path); } catch (e) {}
+                }}
+                onTouchStart={() => {
+                  try { router.prefetch(tab.path); } catch (e) {}
+                }}
+                onClick={() => {
+                  if (tab.path !== pathname) {
+                    setNavigatingTo(tab.path);
+                  }
                 }}
                 className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 text-[11px] font-medium transition-colors duration-100 ${isActive ? "text-gray-900 font-bold" : "text-gray-500 hover:text-gray-800"
                   }`}

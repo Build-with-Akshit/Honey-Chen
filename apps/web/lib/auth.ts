@@ -2,37 +2,35 @@ import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 
 /**
- * JWT secret from env. Production MUST provide JWT_SECRET (throws at first
- * use otherwise); dev falls back to a stable local value with a warning so
- * the demo runs without extra setup.
+ * JWT secret from the runtime environment. A predictable production fallback
+ * would allow forged sessions, so production refuses to authenticate until a
+ * real secret is configured. Local development retains an explicit demo-only
+ * fallback to keep the prototype easy to run.
  */
 function getSecretKey(): Uint8Array {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    console.warn(
-      "[auth] JWT_SECRET not set — using fallback secret. Set JWT_SECRET in environment variables before production launch."
-    );
-    return new TextEncoder().encode(
-      process.env.NODE_ENV === "production"
-        ? "honeychain-production-fallback-secret-key-replace-in-env"
-        : "dev-only-honeychain-secret-do-not-ship"
-    );
-  }
-  return new TextEncoder().encode(secret);
-}
+  if (secret) return new TextEncoder().encode(secret);
 
-const key = getSecretKey();
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET must be configured in production.");
+  }
+
+  console.warn(
+    "[auth] JWT_SECRET not set — using a development-only fallback. Set JWT_SECRET before production launch."
+  );
+  return new TextEncoder().encode("dev-only-honeychain-secret-do-not-ship");
+}
 
 export async function encrypt(payload: any) {
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("24h")
-    .sign(key);
+    .sign(getSecretKey());
 }
 
 export async function decrypt(input: string): Promise<any> {
-  const { payload } = await jwtVerify(input, key, {
+  const { payload } = await jwtVerify(input, getSecretKey(), {
     algorithms: ["HS256"],
   });
   return payload;
@@ -46,7 +44,8 @@ export async function login(user: any) {
     expires,
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "strict",
+    priority: "high",
     path: "/",
   });
 }

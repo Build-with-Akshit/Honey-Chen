@@ -9,10 +9,11 @@ const char* password = "YOUR_WIFI_PASSWORD";
 // ─── API Configuration (Next.js Vercel URL) ──────────────────────────────
 // E.g. "https://honey-chan.vercel.app/api/iot/readings" or local dev URL
 const char* api_url = "https://honey-chan.vercel.app/api/iot/readings";
-const char* api_key = "secret_device_key_123"; // Optional security token
+// Provision this value per device; never commit an actual production key.
+const char* api_key = "REPLACE_WITH_IOT_DEVICE_KEY";
 
 // ─── Hive Configuration ──────────────────────────────────────────────────
-const char* hive_id = "H001"; // Must match a Hive ID in database
+const char* hive_id = "H001"; // Must match a hive_code in database
 
 unsigned long lastMsg = 0;
 const long interval = 60000; // Post every 60 seconds (1 minute)
@@ -76,6 +77,7 @@ void sendTelemetryData(float t, float h, float w, float a) {
     doc["humidity"] = h;
     doc["weight"] = w;
     doc["beeActivity"] = a;
+    doc["battery"] = 100.0;
 
     String jsonPayload;
     serializeJson(doc, jsonPayload);

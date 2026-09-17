@@ -6,7 +6,7 @@
  * fetch on-chain data for the consumer QR verification page.
  */
 
-import { JsonRpcProvider, Contract, keccak256, toUtf8Bytes } from "ethers";
+import { JsonRpcProvider, Contract, getAddress, keccak256, toUtf8Bytes } from "ethers";
 import { HONEY_CHAIN_ABI, CONTRACT_ADDRESS, NETWORK_CONFIG } from "./contracts";
 
 // Server-side read-only provider (no wallet needed)
@@ -132,6 +132,53 @@ export async function verifyBatchHash(
   } catch (error) {
     console.error("[Blockchain] verifyBatch error:", error);
     return { verified: false, onChainHash: "0x" + "0".repeat(64) };
+  }
+}
+
+/**
+ * Proves that a submitted transaction actually created this exact batch on
+ * the configured HoneyChain contract. Database APIs must never treat a hash
+ * supplied by the browser as evidence by itself.
+ */
+export async function verifyBatchCreationTransaction(input: {
+  txHash: string;
+  batchId: string;
+  metadataHash: string;
+  expectedBeekeeper?: string | null;
+}): Promise<{ verified: boolean; reason?: string }> {
+  try {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(input.txHash) || !/^0x[0-9a-fA-F]{64}$/.test(input.metadataHash)) {
+      return { verified: false, reason: "Transaction or metadata hash has an invalid format." };
+    }
+    const provider = getProvider();
+    const receipt = await provider.getTransactionReceipt(input.txHash);
+    if (!receipt) return { verified: false, reason: "Transaction is not mined yet." };
+    if (receipt.status !== 1) return { verified: false, reason: "Transaction reverted." };
+    if (!receipt.to || getAddress(receipt.to) !== getAddress(CONTRACT_ADDRESS)) {
+      return { verified: false, reason: "Transaction was not sent to HoneyChain." };
+    }
+
+    const contract = getContract();
+    for (const log of receipt.logs) {
+      if (getAddress(log.address) !== getAddress(CONTRACT_ADDRESS)) continue;
+      try {
+        const parsed = contract.interface.parseLog(log);
+        if (
+          parsed?.name === "BatchCreated" &&
+          parsed.args.batchId === input.batchId &&
+          String(parsed.args.metadataHash).toLowerCase() === input.metadataHash.toLowerCase() &&
+          (!input.expectedBeekeeper || getAddress(parsed.args.beekeeper) === getAddress(input.expectedBeekeeper))
+        ) {
+          return { verified: true };
+        }
+      } catch {
+        // A different event emitted by the same contract; keep checking.
+      }
+    }
+    return { verified: false, reason: "BatchCreated event does not match the submitted batch." };
+  } catch (error) {
+    console.error("[Blockchain] batch transaction verification failed", error);
+    return { verified: false, reason: "Unable to verify transaction against the configured RPC." };
   }
 }
 
