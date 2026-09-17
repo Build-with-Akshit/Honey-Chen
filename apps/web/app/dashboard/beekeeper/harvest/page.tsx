@@ -571,13 +571,13 @@ export default function BeekeeperHarvestPage() {
                     min="0.5"
                     required
                     placeholder={hivesLoading ? (isHi ? "लोड सेल से वजन प्राप्त हो रहा है..." : "Syncing IoT scale...") : "e.g. 22.4"}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-extrabold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
+                    className="w-full pl-3.5 pr-12 py-2.5 rounded-xl border border-gray-200 text-sm font-extrabold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     value={formData.quantityKg}
                     onChange={(e) =>
                       setFormData({ ...formData, quantityKg: e.target.value })
                     }
                   />
-                  <span className="absolute right-3.5 top-2.5 text-xs font-bold text-gray-400">
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none select-none">
                     KG
                   </span>
                 </div>
