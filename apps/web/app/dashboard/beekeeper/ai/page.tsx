@@ -34,7 +34,6 @@ import {
   X,
   Edit3,
   Trash2,
-  ShoppingBag,
   Loader2,
   ShieldCheck,
 } from "lucide-react";
@@ -155,7 +154,9 @@ export default function BeekeeperAIPage() {
     "sm" | "base" | "lg" | "xl",
     {
       fontSize: string;
+      lineHeight: string;
       inputSize: string;
+      inputLineHeight: string;
       padding: string;
       label: string;
       name: string;
@@ -163,28 +164,36 @@ export default function BeekeeperAIPage() {
   > = {
     sm: {
       fontSize: "12.5px",
+      lineHeight: "1.5",
       inputSize: "12px",
+      inputLineHeight: "1.4",
       padding: "10px 14px",
       label: "1x",
       name: "Small",
     },
     base: {
-      fontSize: "14px",
-      inputSize: "13.5px",
+      fontSize: "14.5px",
+      lineHeight: "1.6",
+      inputSize: "14px",
+      inputLineHeight: "1.5",
       padding: "12px 16px",
       label: "1.2x",
       name: "Default",
     },
     lg: {
-      fontSize: "16px",
-      inputSize: "15px",
+      fontSize: "17px",
+      lineHeight: "1.65",
+      inputSize: "16px",
+      inputLineHeight: "1.55",
       padding: "14px 18px",
       label: "1.4x",
       name: "Large",
     },
     xl: {
-      fontSize: "18px",
-      inputSize: "17px",
+      fontSize: "20px",
+      lineHeight: "1.7",
+      inputSize: "18px",
+      inputLineHeight: "1.6",
       padding: "16px 20px",
       label: "1.6x",
       name: "Extra Large",
@@ -1041,13 +1050,10 @@ export default function BeekeeperAIPage() {
                     <button
                       type="button"
                       onClick={handleStartNewChat}
-                      className="w-full bg-[#212121] hover:bg-[#2a2a2a] text-[#ececec] hover:text-white border border-[#2f2f2f] font-medium text-xs py-2 px-3 rounded-xl flex items-center justify-between transition-all cursor-pointer group active:scale-[0.98] shadow-xs"
+                      className="w-full bg-[#212121] hover:bg-[#2a2a2a] text-[#ececec] hover:text-white border border-[#2f2f2f] font-medium text-xs py-2 px-3 rounded-xl flex items-center gap-2 transition-all cursor-pointer group active:scale-[0.98] shadow-xs"
                     >
-                      <div className="flex items-center gap-2">
-                        <SquarePen size={14} className="text-[#b4b4b4] group-hover:text-white" />
-                        <span>New chat</span>
-                      </div>
-                      <span className="text-[10px] text-[#737373] font-mono">⌘N</span>
+                      <SquarePen size={14} className="text-[#b4b4b4] group-hover:text-white" />
+                      <span>New chat</span>
                     </button>
                   </div>
 
@@ -1178,33 +1184,7 @@ export default function BeekeeperAIPage() {
                     </div>
                   </div>
 
-                  {/* User Profile Pill */}
-                  <div className="p-2 border-t border-[#262626]">
-                    <div className="flex items-center justify-between p-2 rounded-xl hover:bg-[#212121] cursor-pointer transition-colors group">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-[#10a37f] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                          {userInitials}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-white truncate block">
-                              {userName}
-                            </span>
-                            <span className="text-[9px] font-bold bg-[#262626] text-[#b4b4b4] px-1.5 py-0.2 rounded border border-[#333]">
-                              Go
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-[#737373] truncate block font-mono">
-                            {user?.role || "Beekeeper"} • {selectedHive}
-                          </span>
-                        </div>
-                      </div>
-                      <ShoppingBag
-                        size={14}
-                        className="text-[#737373] group-hover:text-[#b4b4b4] shrink-0"
-                      />
-                    </div>
-                  </div>
+
                 </div>
 
                 {/* ── Main Chat Area (ChatGPT Canvas) ── */}
@@ -1223,15 +1203,7 @@ export default function BeekeeperAIPage() {
                         </button>
                       )}
 
-                      {/* Mode Indicator */}
-                      <div className="flex items-center bg-[#171717] p-0.5 rounded-xl border border-[#2f2f2f]">
-                        <span className="px-3 py-1 rounded-lg text-xs font-semibold bg-[#2a2a2a] text-white shadow-xs">
-                          Chat
-                        </span>
-                        <span className="px-3 py-1 rounded-lg text-xs font-medium text-[#8e8e8e]">
-                          + Work
-                        </span>
-                      </div>
+
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -1435,6 +1407,7 @@ export default function BeekeeperAIPage() {
                               <div
                                 style={{
                                   fontSize: FONT_STYLES[chatFontSize].fontSize,
+                                  lineHeight: FONT_STYLES[chatFontSize].lineHeight,
                                   padding: FONT_STYLES[chatFontSize].padding,
                                 }}
                                 className={`rounded-2xl max-w-[85%] md:max-w-[80%] leading-relaxed ${
@@ -1555,8 +1528,8 @@ export default function BeekeeperAIPage() {
                             handleAskAI();
                           }
                         }}
-                        style={{ fontSize: FONT_STYLES[chatFontSize].inputSize }}
-                        className="flex-1 bg-transparent text-xs text-[#ececec] placeholder-[#8e8e8e] focus:outline-none font-medium"
+                        style={{ fontSize: FONT_STYLES[chatFontSize].inputSize, lineHeight: FONT_STYLES[chatFontSize].inputLineHeight }}
+                        className="flex-1 bg-transparent text-[#ececec] placeholder-[#8e8e8e] focus:outline-none font-medium"
                       />
 
                       {/* Think Toggle */}

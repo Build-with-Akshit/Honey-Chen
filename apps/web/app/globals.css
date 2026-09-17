@@ -635,6 +635,13 @@ textarea:focus {
 .animate-fade-in { animation: fadeIn 0.24s ease-out forwards; }
 .animate-slide-up { animation: slideUp 0.28s cubic-bezier(0.33, 1, 0.68, 1) forwards; }
 
+/* Navigation route-transition progress bar */
+@keyframes navprogress {
+  0%   { transform: translateX(-100%); }
+  50%  { transform: translateX(60%); }
+  100% { transform: translateX(200%); }
+}
+
 /* Danger takeover entrance */
 @keyframes takeover-in {
   from { opacity: 0; }

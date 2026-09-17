@@ -14,7 +14,7 @@
 import { useAuth } from "@/hooks/useAuth";
 import { useWallet } from "@/hooks/useWallet";
 import { useRouter, usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition, useCallback } from "react";
 import type { UserRole } from "@/lib/contracts";
 import Link from "next/link";
 import Image from "next/image";
@@ -144,6 +144,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [isPending, startTransition] = useTransition();
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+
+  // Clear optimistic nav state once pathname matches
+  useEffect(() => {
+    if (navigatingTo && pathname === navigatingTo) {
+      setNavigatingTo(null);
+    }
+  }, [pathname, navigatingTo]);
+
+  // Instant nav helper — sets optimistic highlight + uses startTransition so UI stays responsive
+  const navigateTo = useCallback(
+    (path: string) => {
+      if (path === pathname) return;
+      setNavigatingTo(path);
+      startTransition(() => {
+        router.push(path);
+      });
+    },
+    [pathname, router],
+  );
 
   const isBeekeeper = user?.role === "BEEKEEPER";
 
@@ -327,7 +348,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Navigation */}
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {navItems.map((item) => {
-            const isActive = pathname === item.path;
+            const isActive = (navigatingTo ? navigatingTo === item.path : pathname === item.path);
             const label = item.labelKey ? t(item.labelKey) : item.label;
             const Icon = item.icon;
             return (
@@ -335,7 +356,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 key={item.path}
                 href={item.path}
                 title={!sidebarOpen ? label : undefined}
-                className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-150 ${
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(item.path);
+                }}
+                className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-100 ${
                   item.hideOnDesktop ? "md:hidden" : ""
                 } ${
                   isActive ? "font-bold shadow-xs" : "font-medium hover:bg-amber-950/5"
@@ -428,9 +453,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <main className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header
-          className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b px-4 sm:px-6 lg:px-8 bg-white/95 backdrop-blur-md shadow-xs"
+          className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs"
           style={{ borderColor: "var(--line)" }}
         >
+          {/* Slim route-transition progress bar */}
+          {(isPending || navigatingTo) && (
+            <div className="h-[2.5px] w-full bg-gray-100 overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-300 animate-[navprogress_1.2s_ease-in-out_infinite] rounded-full" style={{ width: '40%' }} />
+            </div>
+          )}
+          <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 sm:gap-4">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -529,6 +561,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             )}
           </div>
+          </div>
         </header>
 
         {/* Page content */}
@@ -548,12 +581,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           aria-label={t("dashboardTitle")}
         >
           {BK_TABS.map((tab) => {
-            const isActive = tab.path === "/dashboard/beekeeper" ? pathname === tab.path : pathname.startsWith(tab.path);
+            const effectivePath = navigatingTo || pathname;
+            const isActive = tab.path === "/dashboard/beekeeper" ? effectivePath === tab.path : effectivePath.startsWith(tab.path);
             return (
               <Link
                 key={tab.path}
                 href={tab.path}
-                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 text-[11px] font-medium transition-colors ${isActive ? "text-gray-900 font-bold" : "text-gray-500 hover:text-gray-800"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(tab.path);
+                }}
+                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 text-[11px] font-medium transition-colors duration-100 ${isActive ? "text-gray-900 font-bold" : "text-gray-500 hover:text-gray-800"
                   }`}
               >
                 <AppIcon name={tab.icon} size={20} ariaLabel="" />
