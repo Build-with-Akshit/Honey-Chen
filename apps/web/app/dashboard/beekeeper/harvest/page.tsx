@@ -872,6 +872,7 @@ export default function BeekeeperHarvestPage() {
                     <span>{isHi ? "ऑडिट लेजर" : "Audit Ledger"}</span>
                   </Link>
 
+                  {/* Processing Van feature — hidden until backend is ready
                   <Link
                     href="/dashboard/beekeeper/processing-van"
                     className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
@@ -879,6 +880,7 @@ export default function BeekeeperHarvestPage() {
                     <span>🚚</span>
                     <span>{isHi ? "प्रोसेसिंग वैन को सौंपें" : "Dispatch to Van / CFC"}</span>
                   </Link>
+                  */}
 
                   <button
                     type="button"

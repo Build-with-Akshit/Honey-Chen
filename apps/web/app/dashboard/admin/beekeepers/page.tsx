@@ -5,12 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { MapPin, Box, Scale, Wallet } from "lucide-react";
 
-const DEMO_BEEKEEPERS = [
-  { id: "bk-1", name: "Ramesh Kumar", cluster: "Sonipat Honey Cluster", district: "Sonipat, Haryana", hives: 24, batches: 8, honey: "486 KG", wallet: "0x7099...79C8", status: "VERIFIED" },
-  { id: "bk-2", name: "Suresh Yadav", cluster: "Sonipat Honey Cluster", district: "Sonipat, Haryana", hives: 18, batches: 5, honey: "312 KG", wallet: "0x3C44...93BC", status: "VERIFIED" },
-  { id: "bk-3", name: "Harpreet Singh", cluster: "Moradabad Honey Cluster", district: "Moradabad, UP", hives: 32, batches: 11, honey: "640 KG", wallet: "0x90F7...B906", status: "VERIFIED" },
-  { id: "bk-4", name: "Vikas Meena", cluster: "Alwar Mustard Cluster", district: "Alwar, Rajasthan", hives: 28, batches: 9, honey: "520 KG", wallet: "0x15d3...A65", status: "VERIFIED" },
-];
+
 
 export default function AdminBeekeepersPage() {
   const [beekeepers, setBeekeepers] = useState<any[]>([]);
@@ -22,13 +17,13 @@ export default function AdminBeekeepersPage() {
         const res = await fetch("/api/admin/beekeepers", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          setBeekeepers(data.length > 0 ? data : DEMO_BEEKEEPERS);
+          setBeekeepers(data);
         } else {
-          setBeekeepers(DEMO_BEEKEEPERS);
+          setBeekeepers([]);
         }
       } catch (err) {
         console.error("Failed to fetch beekeepers", err);
-        setBeekeepers(DEMO_BEEKEEPERS);
+        setBeekeepers([]);
       } finally {
         setLoading(false);
       }
@@ -52,13 +47,18 @@ export default function AdminBeekeepersPage() {
           <div className="p-12 flex justify-center items-center">
             <div className="w-8 h-8 rounded-full border-[3px] border-[var(--honey-500)] border-t-transparent animate-spin" />
           </div>
+        ) : beekeepers.length === 0 ? (
+          <div className="p-12 text-center">
+            <p className="text-sm text-[var(--text-muted)] font-medium">No registered beekeepers found.</p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">Beekeepers will appear here once they register on the platform.</p>
+          </div>
         ) : (
           <div className="divide-y divide-[var(--border-default)]">
             {beekeepers.map((b) => (
               <div key={b.id} className="p-5 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--bg-muted)] transition-colors">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[var(--honey-400)] to-[var(--honey-600)] flex items-center justify-center text-white font-bold text-sm">
-                    {b.name?.charAt(0) || "🐝"}
+                    {b.name?.charAt(0) || "B"}
                   </div>
                   <div>
                     <h3 className="font-bold text-sm text-[var(--text-primary)]">{b.name}</h3>

@@ -99,73 +99,49 @@ export default function AdminDashboard() {
   const adminStatsDisplay = [
     {
       label: isHindi ? "पंजीकृत मधुमक्खी पालक" : "Registered Beekeepers",
-      value: stats.beekeepers ? stats.beekeepers.toLocaleString() : "12",
+      value: stats.beekeepers.toLocaleString(),
       icon: <Users size={18} />,
       color: "text-[var(--honey-600)]",
       bg: "bg-[var(--honey-50)]",
     },
     {
       label: isHindi ? "सक्रिय छत्ते" : "Active Hives",
-      value: stats.activeHives ? stats.activeHives.toLocaleString() : "8",
+      value: stats.activeHives.toLocaleString(),
       icon: <Box size={18} />,
       color: "text-[var(--color-success)]",
       bg: "bg-[var(--color-success-bg)]",
     },
     {
       label: isHindi ? "शहद के बैच" : "Honey Batches",
-      value: stats.batches ? stats.batches.toLocaleString() : "23",
+      value: stats.batches.toLocaleString(),
       icon: <FlaskConical size={18} />,
       color: "text-[var(--color-info)]",
       bg: "bg-[var(--color-info-bg)]",
     },
     {
       label: isHindi ? "सत्यापित बैच" : "Verified Batches",
-      value: stats.verifiedBatches ? stats.verifiedBatches.toLocaleString() : "1",
+      value: stats.verifiedBatches.toLocaleString(),
       icon: <CheckCircle2 size={18} />,
       color: "text-[var(--color-success)]",
       bg: "bg-[var(--color-success-bg)]",
     },
     {
       label: isHindi ? "संदिग्ध/फ़्लैग बैच" : "Flagged Batches",
-      value: stats.flaggedBatches ? stats.flaggedBatches.toLocaleString() : "0",
+      value: stats.flaggedBatches.toLocaleString(),
       icon: <AlertTriangle size={18} />,
       color: "text-[var(--color-danger)]",
       bg: "bg-[var(--color-danger-bg)]",
     },
     {
       label: isHindi ? "कुल ट्रैक किया शहद" : "Total Honey Tracked",
-      value: stats.totalHoneyTons && stats.totalHoneyTons !== "0.0" ? `${stats.totalHoneyTons} T` : "0.3 T",
+      value: `${stats.totalHoneyTons} T`,
       icon: <Scale size={18} />,
       color: "text-purple-600",
       bg: "bg-purple-50",
     },
   ];
 
-  const activitiesToDisplay = recentActivities.length > 0 ? recentActivities : [
-    {        action: isHindi ? "बैच HC-2026-963790 सत्यापित हुआ" : "Batch HC-2026-963790 verified",
-      actor: isHindi ? "गुणवत्ता लैब" : "Quality Lab",
-      time: isHindi ? "5 मिनट पहले" : "5 min ago",
-      icon: <CheckCircle2 size={14} className="text-[var(--color-success)]" />
-    },
-    {
-      action: isHindi ? "नया मधुमक्खी पालक पंजीकृत" : "New beekeeper registered",
-      actor: "Ramesh Kumar",
-      time: isHindi ? "1 घंटा पहले" : "1 hour ago",
-      icon: <Users size={14} className="text-[var(--honey-600)]" />
-    },
-    {
-      action: isHindi ? "फ़्लैग किया गया: बैच HC-2026-000089" : "Flagged: Batch HC-2026-000089",
-      actor: isHindi ? "सिस्टम" : "System",
-      time: isHindi ? "2 घंटे पहले" : "2 hours ago",
-      icon: <AlertTriangle size={14} className="text-[var(--color-danger)]" />
-    },
-    {
-      action: isHindi ? "क्लस्टर रिपोर्ट तैयार की गई" : "Cluster report generated",
-      actor: "Sonipat",
-      time: isHindi ? "4 घंटे पहले" : "4 hours ago",
-      icon: <MapPin size={14} className="text-[var(--color-info)]" />
-    },
-  ];
+  const activitiesToDisplay = recentActivities;
 
   return (
     <div className="space-y-6">

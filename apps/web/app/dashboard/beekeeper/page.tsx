@@ -195,7 +195,7 @@ export default function BeekeeperDashboard() {
             {isHi ? "नमस्ते" : "Namaste"}, {user?.name || "Ramesh Kumar"}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-600 font-medium flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1"><MapPin size={13} className="text-amber-700 shrink-0" /> KVIC Smart Apiary · Sonipat Cluster</span>
+            <span className="inline-flex items-center gap-1"><MapPin size={13} className="text-amber-700 shrink-0" /> {hives[0]?.cluster?.name || hives[0]?.location || "KVIC Apiary Node"}</span>
             <span>·</span>
             <span className="font-bold text-emerald-700 inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" /> {totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}</span>
           </p>
@@ -227,7 +227,7 @@ export default function BeekeeperDashboard() {
                   {isHi ? "शहद तैयार" : "Harvest Ready"}
                 </span>
                 <span className="text-xs text-amber-100 font-medium">
-                  {isHi ? "वजन: 38.4 kg" : "Weight: 38.4 kg"}
+                  {isHi ? `वजन: ${harvestReadyHives[0]?.latestReading?.weight || "—"} kg` : `Weight: ${harvestReadyHives[0]?.latestReading?.weight || "—"} kg`}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold mt-0.5">

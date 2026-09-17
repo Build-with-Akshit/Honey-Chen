@@ -318,24 +318,30 @@ export default function ConsumerTracePage() {
           </div>
         </div>
 
-        {/* Lab Parameters pill row */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
-            <span className="text-[10px] text-gray-400 block">Moisture</span>
-            <span className="text-xs font-bold text-gray-800">{data.quality?.moisture}%</span>
-            <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
+        {/* Lab Parameters pill row — only shown when lab test is completed */}
+        {data.quality?.tested && data.quality?.status === "PASS" && (
+          <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
+              <span className="text-[10px] text-gray-400 block">Moisture</span>
+              <span className="text-xs font-bold text-gray-800">{data.quality?.moisture}%</span>
+              <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
+            </div>
+            <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
+              <span className="text-[10px] text-gray-400 block">F/G Ratio</span>
+              <span className="text-xs font-bold text-gray-800">
+                {data.quality?.fructose && data.quality?.glucose
+                  ? (data.quality.fructose / data.quality.glucose).toFixed(2)
+                  : "—"}
+              </span>
+              <span className="text-[9px] text-emerald-600 block">Natural</span>
+            </div>
+            <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
+              <span className="text-[10px] text-gray-400 block">HMF Level</span>
+              <span className="text-xs font-bold text-gray-800">{data.quality?.hmf} mg/kg</span>
+              <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg</span>
+            </div>
           </div>
-          <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
-            <span className="text-[10px] text-gray-400 block">F/G Ratio</span>
-            <span className="text-xs font-bold text-gray-800">1.24</span>
-            <span className="text-[9px] text-emerald-600 block">Natural</span>
-          </div>
-          <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
-            <span className="text-[10px] text-gray-400 block">HMF Level</span>
-            <span className="text-xs font-bold text-gray-800">{data.quality?.hmf} mg/kg</span>
-            <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg</span>
-          </div>
-        </div>
+        )}
       </section>
 
 
