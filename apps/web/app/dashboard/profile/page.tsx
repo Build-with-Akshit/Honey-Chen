@@ -111,7 +111,7 @@ export default function ProfilePage() {
     setVoiceRate(rate);
     try {
       localStorage.setItem("honeychain_voice_rate", rate.toString());
-    } catch {}
+    } catch { }
   };
 
   const handleTestVoice = async () => {
@@ -179,14 +179,20 @@ export default function ProfilePage() {
         {/* Left Column: User Identity Card */}
         <div className="space-y-5">
           <Card className="p-6 text-center shadow-sm border border-[var(--line)]">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 mx-auto flex items-center justify-center text-white font-bold text-3xl shadow-md mb-4 border-2 border-amber-300">
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-            <h2 className="text-lg font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
-              {user.name}
-            </h2>
-            <div className="flex items-center justify-center gap-2 mt-2">
-              <StatusBadge state="pass" label={user.role} />
+            <div className="block md:flex gap-6 items-center">
+              <div>
+                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 mx-auto flex items-center justify-center text-white font-bold text-3xl shadow-md mb-4 border-2 border-amber-300 md:my-auto">
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
+                  {user.name}
+                </h2>
+                <div className="flex items-center justify-center gap-2 mt-2">
+                  <StatusBadge state="pass" label={user.role} />
+                </div>
+              </div>
             </div>
 
             {/* KVIC Honey Mission Cluster Info */}
@@ -236,11 +242,10 @@ export default function ProfilePage() {
               {/* Hindi Option */}
               <div
                 onClick={() => handleSelectLanguage("hi")}
-                className={`cursor-pointer rounded-xl p-4 border-2 transition-all relative flex flex-col justify-between ${
-                  language === "hi"
-                    ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
-                    : "border-gray-200 hover:border-amber-300 bg-white hover:bg-amber-50/20"
-                }`}
+                className={`cursor-pointer rounded-xl p-4 border-2 transition-all relative flex flex-col justify-between ${language === "hi"
+                  ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
+                  : "border-gray-200 hover:border-amber-300 bg-white hover:bg-amber-50/20"
+                  }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -273,11 +278,10 @@ export default function ProfilePage() {
               {/* English Option */}
               <div
                 onClick={() => handleSelectLanguage("en")}
-                className={`cursor-pointer rounded-xl p-4 border-2 transition-all relative flex flex-col justify-between ${
-                  language === "en"
-                    ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
-                    : "border-gray-200 hover:border-amber-300 bg-white hover:bg-amber-50/20"
-                }`}
+                className={`cursor-pointer rounded-xl p-4 border-2 transition-all relative flex flex-col justify-between ${language === "en"
+                  ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
+                  : "border-gray-200 hover:border-amber-300 bg-white hover:bg-amber-50/20"
+                  }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -335,22 +339,20 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => handleVoiceSpeedChange(0.85)}
-                    className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold transition-all ${
-                      voiceRate < 0.9
-                        ? "border-amber-500 bg-amber-500 text-white shadow-xs"
-                        : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
+                    className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold transition-all ${voiceRate < 0.9
+                      ? "border-amber-500 bg-amber-500 text-white shadow-xs"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
                   >
                     {t("profile.voice.slow")}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleVoiceSpeedChange(1.0)}
-                    className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold transition-all ${
-                      voiceRate >= 0.9
-                        ? "border-amber-500 bg-amber-500 text-white shadow-xs"
-                        : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-                    }`}
+                    className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold transition-all ${voiceRate >= 0.9
+                      ? "border-amber-500 bg-amber-500 text-white shadow-xs"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
                   >
                     {t("profile.voice.normal")}
                   </button>
