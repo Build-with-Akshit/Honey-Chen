@@ -29,6 +29,10 @@ jobs:
     defaults:
       run:
         working-directory: apps/web
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/honeychain?schema=public"
+      DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/honeychain?schema=public"
+      JWT_SECRET: "ci-test-jwt-secret-at-least-32-characters-long"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
