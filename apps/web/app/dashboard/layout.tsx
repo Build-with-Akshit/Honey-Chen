@@ -280,18 +280,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const navItems = (NAV_ITEMS[user.role] || []).filter((item) => item.path !== "/dashboard/profile");
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--page)]">
+    <div className="min-h-screen flex flex-col bg-[var(--page)] print:bg-white print:min-h-0 print:block">
       {/* Workspace Row: Sidebar + Main Content */}
-      <div className="flex flex-1 min-w-0">
+      <div className="flex flex-1 min-w-0 print:block">
         {/* Sidebar Overlay (Mobile) */}
         {sidebarOpen && (
-          <div className="fixed inset-0 z-30 bg-black/20 md:hidden" onClick={() => setSidebarOpen(false)} />
+          <div className="fixed inset-0 z-30 bg-black/20 md:hidden no-print print:hidden" onClick={() => setSidebarOpen(false)} />
         )}
 
         {/* Sidebar */}
         <aside
           className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
-            } sidebar fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
+            } sidebar no-print print:hidden fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
         >
         {/* Logo & Sidebar Toggle Header */}
         <div
@@ -523,10 +523,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Main content */}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col print:block print:w-full print:m-0 print:p-0">
         {/* Top bar */}
         <header
-          className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs"
+          className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs no-print print:hidden"
           style={{ borderColor: "var(--line)" }}
         >
           {/* Slim route-transition progress bar */}
@@ -656,22 +656,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <div className={`p-4 sm:p-6 lg:p-8 flex-1 ${isBeekeeper ? "pb-24 md:pb-12" : ""}`}>
-          <div className="mx-auto max-w-6xl min-w-0">{children}</div>
+        <div className={`p-4 sm:p-6 lg:p-8 flex-1 print:p-0 print:m-0 print:block ${isBeekeeper ? "pb-24 md:pb-12 print:pb-0" : ""}`}>
+          <div className="mx-auto max-w-6xl min-w-0 print:max-w-none print:w-full print:p-0">{children}</div>
         </div>
       </main>
     </div>
 
     {/* Full-Width Screen Bottom Footer */}
-    <Footer isBeekeeper={isBeekeeper} />
+    <div className="no-print print:hidden">
+      <Footer isBeekeeper={isBeekeeper} />
+    </div>
 
     {/* Web3 Wallet Assistant & Guidance Modal */}
-    <WalletGuideModal />
+    <div className="no-print print:hidden">
+      <WalletGuideModal />
+    </div>
 
       {/* Mobile Bottom Navigation Bar (Beekeeper quick-access on mobile) */}
       {isBeekeeper && (
         <nav
-          className="fixed bottom-0 inset-x-0 z-30 flex h-16 items-center justify-around border-t border-gray-200 bg-white/95 backdrop-blur-md px-2 md:hidden shadow-lg"
+          id="app-mobile-nav"
+          className="fixed bottom-0 inset-x-0 z-30 flex h-16 items-center justify-around border-t border-gray-200 bg-white/95 backdrop-blur-md px-2 md:hidden shadow-lg no-print print:hidden"
           aria-label={t("dashboardTitle")}
         >
           {BK_TABS.map((tab) => {

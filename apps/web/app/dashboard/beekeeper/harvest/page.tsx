@@ -7,6 +7,7 @@ import { queueHarvest, flushOutbox } from "@/lib/offline";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuth } from "@/hooks/useAuth";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -41,6 +42,7 @@ import {
 
 export default function BeekeeperHarvestPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { language } = useLanguage();
   const isHi = language === "hi";
 
@@ -459,8 +461,10 @@ export default function BeekeeperHarvestPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4">
-      {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
+    <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4 print:p-0 print:m-0 print:max-w-none">
+      {/* ── ON-SCREEN INTERACTIVE DASHBOARD VIEW (Suppressed during print when batch is created) ── */}
+      <div className={`${createdBatch ? "print:hidden" : ""} space-y-6`}>
+        {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
       <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/15 via-amber-100/60 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-300 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start gap-3.5">
@@ -1716,6 +1720,203 @@ export default function BeekeeperHarvestPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      </div>
+
+      {/* ═══════════════════════════════════════════════════════════════
+          OFFICIAL PRINTABLE HONEY BATCH PASSPORT & BULK TRANSIT GATE PASS
+          (High-res, 1-page laser/label-optimized, only rendered in print)
+          ═══════════════════════════════════════════════════════════════ */}
+      {createdBatch && (
+        <div
+          id="printable-batch-passport"
+          className="hidden print:block printable-card w-full max-w-[720px] mx-auto p-6 bg-white text-gray-900 border-2 border-amber-700 rounded-2xl print:border-amber-700 print:p-6 print:m-0 print:max-w-none space-y-4 font-sans"
+        >
+          {/* Header Row: Government & Mission Accreditation */}
+          <div className="flex items-center justify-between border-b-2 border-amber-600 pb-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center font-black text-xl shadow-xs">
+                🍯
+              </div>
+              <div>
+                <h1 className="text-lg font-black tracking-tight text-gray-950 leading-tight">
+                  HoneyChain™ Provenance Network
+                </h1>
+                <p className="text-[10px] font-bold tracking-widest text-amber-800 uppercase">
+                  Decentralized Apiculture Traceability Protocol • SIH PS 26021
+                </p>
+              </div>
+            </div>
+
+            <div className="text-right border-l-2 border-amber-200 pl-3">
+              <span className="text-[10px] font-extrabold text-amber-900 uppercase tracking-wider block">
+                KVIC HONEY MISSION
+              </span>
+              <span className="text-[9px] text-gray-600 font-medium block">
+                Khadi & Village Industries Commission
+              </span>
+              <span className="inline-block mt-0.5 px-2 py-0.5 text-[9px] font-mono font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 rounded">
+                AUTHENTICATED ORIGIN
+              </span>
+            </div>
+          </div>
+
+          {/* Title Banner */}
+          <div className="text-center py-2 px-3 bg-gradient-to-r from-amber-50 via-amber-100/70 to-amber-50 rounded-xl border border-amber-300">
+            <span className="text-[9.5px] font-black uppercase tracking-widest text-amber-900 block">
+              OFFICIAL BULK DRUM GATE PASS • TAMPER-EVIDENT IDENTITY
+            </span>
+            <h2 className="text-xl font-black text-gray-950 tracking-tight">
+              HONEY BATCH VERIFICATION PASSPORT
+            </h2>
+            <p className="text-[11px] font-semibold text-amber-950">
+              प्रमाणित कच्चा प्राकृतिक शहद • डिजिटल सत्यापन व बल्क ट्रांजिट गेट पास
+            </p>
+          </div>
+
+          {/* Serialized Identity & Extraction Date Bar */}
+          <div className="grid grid-cols-3 gap-2 text-center p-2.5 bg-gray-50 rounded-xl border border-gray-200 text-xs">
+            <div className="border-r border-gray-200">
+              <span className="text-[9.5px] font-bold text-gray-500 uppercase block">Batch Identification</span>
+              <span className="font-mono font-black text-gray-900 text-sm">{createdBatch.batchId}</span>
+            </div>
+            <div className="border-r border-gray-200">
+              <span className="text-[9.5px] font-bold text-gray-500 uppercase block">Drum Tamper Seal Code</span>
+              <span className="font-mono font-black text-amber-900 text-sm">
+                {drumSealId || `KVIC-DRUM-${(createdBatch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "877749"}`}
+              </span>
+            </div>
+            <div>
+              <span className="text-[9.5px] font-bold text-gray-500 uppercase block">Harvest Extraction Date</span>
+              <span className="font-bold text-gray-900 text-xs">
+                {createdBatch.harvestDate
+                  ? new Date(createdBatch.harvestDate).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  : formData.harvestDate}
+              </span>
+            </div>
+          </div>
+
+          {/* Core Body: Left QR Code, Right Specifications */}
+          <div className="grid grid-cols-12 gap-4 items-center">
+            {/* Left QR Box (5 Cols) */}
+            <div className="col-span-5 flex flex-col items-center justify-center p-3.5 bg-white rounded-xl border-2 border-amber-300 text-center space-y-2">
+              <div className="p-2 bg-white rounded-lg border border-gray-200 shadow-2xs">
+                <QRCodeSVG
+                  value={verificationUrl}
+                  size={165}
+                  level="H"
+                  includeMargin={true}
+                  imageSettings={{
+                    src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d97706'><path d='M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z'/><path d='M12 6a3 3 0 0 1 3 3c0 2-3 5-3 5s-3-3-3-5a3 3 0 0 1 3-3z' fill='%23ffffff'/></svg>",
+                    height: 28,
+                    width: 28,
+                    excavate: true,
+                  }}
+                />
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-mono text-[9px] text-gray-600 font-semibold break-all">
+                  {verificationUrl}
+                </p>
+                <p className="text-[9px] text-amber-950 font-bold leading-tight">
+                  Scan with camera to verify blockchain origin, purity & lab test results.
+                </p>
+              </div>
+            </div>
+
+            {/* Right Specs Table (7 Cols) */}
+            <div className="col-span-7 space-y-2 text-xs">
+              <div className="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-1.5">
+                <div className="flex justify-between border-b border-gray-200 pb-1">
+                  <span className="text-gray-500 font-medium">Botanical Floral Source:</span>
+                  <span className="font-black text-gray-900">{createdBatch.honeyType || formData.honeyType} (100% Raw)</span>
+                </div>
+                <div className="flex justify-between border-b border-gray-200 pb-1">
+                  <span className="text-gray-500 font-medium">Total Net Biomass:</span>
+                  <span className="font-black text-amber-900 text-sm">
+                    {createdBatch.quantity || formData.quantityKg} KG Net Surplus
+                  </span>
+                </div>
+                <div className="flex justify-between border-b border-gray-200 pb-1">
+                  <span className="text-gray-500 font-medium">Source Hive Node(s):</span>
+                  <span className="font-mono font-bold text-gray-800">
+                    {selectedHiveCodes.length > 0 ? selectedHiveCodes.join(", ") : formData.hiveCode || "HC-HIVE-08"}
+                  </span>
+                </div>
+                <div className="flex justify-between border-b border-gray-200 pb-1">
+                  <span className="text-gray-500 font-medium">Apiary Location:</span>
+                  <span className="font-bold text-gray-800 text-right max-w-[65%] truncate">
+                    {createdBatch.location || formData.originLocation}
+                  </span>
+                </div>
+                <div className="flex justify-between border-b border-gray-200 pb-1">
+                  <span className="text-gray-500 font-medium">Registered Beekeeper:</span>
+                  <span className="font-bold text-gray-900">{user?.name || "Ramesh Kumar"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500 font-medium">KVIC Node / Station:</span>
+                  <span className="font-bold text-emerald-800">KVIC Sonipat Node · Active</span>
+                </div>
+              </div>
+
+              {/* Cryptographic Hash Tile */}
+              <div className="p-2 bg-amber-50/70 border border-amber-200 rounded-xl text-[10px] space-y-1">
+                <div className="flex items-center justify-between text-amber-900 font-bold">
+                  <span>Cryptographic Metadata Hash (Keccak-256)</span>
+                  <span className="text-emerald-700 font-semibold">Sepolia Ethereum L2</span>
+                </div>
+                <div className="font-mono text-[9px] text-gray-700 break-all bg-white p-1.5 rounded border border-amber-200">
+                  {createdBatch.metadataHash || "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Chain of Custody Handover Sign-off Block */}
+          <div className="grid grid-cols-2 gap-3 border-2 border-dashed border-gray-300 rounded-xl p-3 bg-white text-xs">
+            <div className="space-y-1 border-r border-gray-200 pr-3">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 block">
+                1. BEEKEEPER EXTRACTION DISPATCH
+              </span>
+              <p className="text-[10px] text-gray-600 leading-tight">
+                I hereby verify that this raw surplus honey was extracted directly from the verified hive boxes.
+              </p>
+              <div className="pt-2 text-[10px] space-y-1 font-mono text-gray-800">
+                <div>Beekeeper: <span className="font-bold font-sans">{user?.name || "Ramesh Kumar"}</span></div>
+                <div>Signature / Thumb: ___________________________</div>
+                <div>Dispatch Date: ______________________________</div>
+              </div>
+            </div>
+
+            <div className="space-y-1 pl-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 block">
+                2. KVIC TRANSIT / CFC RECEIVING OFFICER
+              </span>
+              <p className="text-[10px] text-gray-600 leading-tight">
+                Inspected tamper seal, confirmed tare weight, and logged batch into custody transit log.
+              </p>
+              <div className="pt-2 text-[10px] space-y-1 font-mono text-gray-800">
+                <div>Officer Name: ______________________________</div>
+                <div>[ √ ] Seal Intact   [ √ ] Tare Verified</div>
+                <div>Receiving Stamp: ___________________________</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Anti-Tamper Legal Notice & Print Footer */}
+          <div className="flex items-center justify-between text-[9px] text-gray-500 pt-1 border-t border-gray-200">
+            <span>
+              Tamper-Evident Physical Batch Passport • Retain attached to container until testing & bottling.
+            </span>
+            <span className="font-mono">
+              Printed: {new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })} • Page 1 of 1
+            </span>
           </div>
         </div>
       )}
