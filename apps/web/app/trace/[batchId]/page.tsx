@@ -254,6 +254,41 @@ export default function ConsumerTracePage() {
     return result;
   }, [data?.journey]);
 
+  const isTampered = !!data?.tampered;
+  const isRecalled = !!data?.recalled;
+  const inDanger = isTampered || isRecalled;
+  const verdictState = inDanger ? "fail" : data?.verified ? "ok" : "warn";
+
+  const handleSpeakAlert = useCallback(async () => {
+    if (speaking) {
+      stopSpeech();
+      return;
+    }
+    const reasonText = data?.recallReason || (isTampered ? "Cryptographic hash mismatch" : "Product recall active");
+    const script = isTampered
+      ? (isHi
+          ? "चेतावनी! इस शहद के डेटा में अनधिकृत छेड़छाड़ पाई गई है। इसका Keccak-256 हैश ब्लॉकचेन से मेल नहीं खाता। कृपया इस शहद का सेवन न करें।"
+          : "Warning! Tampering detected in this honey batch. Cryptographic hash does not match the blockchain. Do not consume.")
+      : (isHi
+          ? `सावधानी! KVIC अधिकारियों ने यह बैच वापस ले लिया है। कारण: ${reasonText}। कृपया इसका सेवन न करें और बोतल को विक्रेता को वापस लौटाएं।`
+          : `Alert! Authorities have recalled this honey batch. Reason: ${reasonText}. Please do not consume and return the bottle to point of sale.`);
+
+    const cancelFn = await speakSpeechText({
+      text: script,
+      language: isHi ? "hi" : "en",
+      onStart: () => setSpeaking(true),
+      onEnd: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+      onError: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+    });
+    cancelSpeechRef.current = cancelFn;
+  }, [speaking, isTampered, isHi, data, stopSpeech]);
+
   if (loading && !data) {
     return (
       <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 py-10" aria-busy="true">
@@ -295,41 +330,6 @@ export default function ConsumerTracePage() {
       </div>
     );
   }
-
-  const isTampered = !!data.tampered;
-  const isRecalled = !!data.recalled;
-  const inDanger = isTampered || isRecalled;
-  const verdictState = inDanger ? "fail" : data.verified ? "ok" : "warn";
-
-  const handleSpeakAlert = useCallback(async () => {
-    if (speaking) {
-      stopSpeech();
-      return;
-    }
-    const reasonText = data.recallReason || (isTampered ? "Cryptographic hash mismatch" : "Product recall active");
-    const script = isTampered
-      ? (isHi
-          ? "चेतावनी! इस शहद के डेटा में अनधिकृत छेड़छाड़ पाई गई है। इसका Keccak-256 हैश ब्लॉकचेन से मेल नहीं खाता। कृपया इस शहद का सेवन न करें।"
-          : "Warning! Tampering detected in this honey batch. Cryptographic hash does not match the blockchain. Do not consume.")
-      : (isHi
-          ? `सावधानी! KVIC अधिकारियों ने यह बैच वापस ले लिया है। कारण: ${reasonText}। कृपया इसका सेवन न करें और बोतल को विक्रेता को वापस लौटाएं।`
-          : `Alert! Authorities have recalled this honey batch. Reason: ${reasonText}. Please do not consume and return the bottle to point of sale.`);
-
-    const cancelFn = await speakSpeechText({
-      text: script,
-      language: isHi ? "hi" : "en",
-      onStart: () => setSpeaking(true),
-      onEnd: () => {
-        setSpeaking(false);
-        cancelSpeechRef.current = null;
-      },
-      onError: () => {
-        setSpeaking(false);
-        cancelSpeechRef.current = null;
-      },
-    });
-    cancelSpeechRef.current = cancelFn;
-  }, [speaking, isTampered, isHi, data, stopSpeech]);
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 pb-12 pt-3 font-sans">
