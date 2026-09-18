@@ -330,6 +330,13 @@ export default function BeekeeperDashboard() {
               )}
             </div>
           </div>
+          <Link
+            href="/dashboard/beekeeper/hives"
+            className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 shrink-0 group"
+          >
+            <span>{isHi ? `सभी बक्से देखें (${totalHives})` : `Manage Hives (${totalHives})`}</span>
+            <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -492,25 +499,6 @@ export default function BeekeeperDashboard() {
             );
           })}
         </div>
-
-        {/* Banner linking to full hive inventory */}
-        {hives.length > 4 && (
-          <div className="mt-4 pt-3.5 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
-            <span>
-              {isHi
-                ? `+${totalHives - 4} अन्य सक्रिय बक्से`
-                : `+${totalHives - 4} more hives active`}
-            </span>
-            <Link
-              href="/dashboard/beekeeper/hives"
-              className="font-bold text-amber-800 hover:text-amber-900 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/80 transition-colors cursor-pointer"
-            >
-              <Hexagon size={13} className="text-amber-700" />
-              <span>{isHi ? `सभी ${totalHives} बक्से प्रबंधित करें` : `View & Manage All ${totalHives} Hives`}</span>
-              <ArrowRight size={12} />
-            </Link>
-          </div>
-        )}
       </section>
 
       {/* ── Recent Honey Harvests (Simple Vernacular Receipt List) ── */}
