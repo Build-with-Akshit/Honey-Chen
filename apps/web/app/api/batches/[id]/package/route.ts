@@ -3,6 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ethers } from "ethers";
 import { getAdminContract, getProvider } from "@/lib/blockchain";
+import {
+  createBranchNodes,
+  ensureHarvestNode,
+  appendLineageEvent,
+  computeNodeHash,
+} from "@/lib/lineage";
 
 export async function POST(
   req: Request,
@@ -110,7 +116,7 @@ export async function POST(
       await prisma.jarUnit.createMany({
         data: jars.map((j: { serial: string; secret: string }) => ({
           batchId: batch.id,
-          serial: j.serial,
+          serial: j.serial.padStart(4, "0"),
           secret: j.secret,
           status: "MINTED",
           scannedCount: 0,
@@ -144,12 +150,58 @@ export async function POST(
       },
     });
 
+    // ─── LINEAGE GRAPH: Build the branching tree ─────────────────────
+    let lineageResult = null;
+    try {
+      // Build Merkle proofs from the merkle tree for each jar
+      const { buildJarMerkleTree } = await import("@/lib/merkle");
+      const metadataHash = batch.metadataHash || ethers.keccak256(ethers.toUtf8Bytes(batch.batchId));
+      const jarItems = (jars || []).map((j: { serial: string }) => ({
+        serial: j.serial.padStart(4, "0"),
+        weightGrams: unitWeightGrams || 1000,
+      }));
+      const tree = buildJarMerkleTree(metadataHash, jarItems);
+
+      // Ensure HARVEST node exists in lineage
+      await ensureHarvestNode(
+        batch.id,
+        batch.batchId,
+        metadataHash,
+        {
+          batchId: batch.batchId,
+          quantity: batch.quantity?.toString(),
+          honeyType: batch.honeyType,
+          harvestDate: batch.harvestDate?.toISOString(),
+        }
+      );
+
+      // Create the branching lineage: PACKAGING → N BOTTLEs
+      lineageResult = await createBranchNodes({
+        batchDbId: batch.id,
+        batchId: batch.batchId,
+        parentMetadataHash: metadataHash,
+        unitWeightGrams: unitWeightGrams || 1000,
+        merkleRoot: tree.root,
+        jars: jars || [],
+        merkleProofs: tree.proofs,
+        packagingTxHash: finalTxHash,
+      });
+    } catch (lineageErr: any) {
+      console.warn("[Package API] Lineage graph creation fallback:", lineageErr?.message || lineageErr);
+    }
+
     return NextResponse.json({
       success: true,
       txHash: finalTxHash,
       merkleRoot,
       jarCount: jars?.length || 0,
       batch: updatedBatch,
+      lineage: lineageResult
+        ? {
+            packagingNodeId: lineageResult.packagingNode.id,
+            bottleCount: lineageResult.bottleCount,
+          }
+        : null,
     });
   } catch (error: any) {
     console.error("[Package API] Fatal Error:", error);

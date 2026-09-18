@@ -7,8 +7,12 @@ import {
   verifyBatchHash,
   computeMetadataHash,
   isBlockchainReachable,
+  getOnChainPackagingInfo,
+  verifyJarUnitOnChain,
 } from "@/lib/blockchain";
 import { BATCH_STATUS_MAP, SUPPLY_CHAIN_STAGE_MAP, CONTRACT_ADDRESS } from "@/lib/contracts";
+import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
+import { verifyJarMerkleProof } from "@/lib/merkle";
 
 export const dynamic = "force-dynamic";
 
@@ -153,6 +157,86 @@ export async function GET(
           };
         }
       }
+    }
+
+    // ── Bottle Lineage + Merkle On-Chain Verification ─────────────────
+    let bottleLineage: any = null;
+    let merkleVerification: any = null;
+
+    if (jarSerial && batch) {
+      try {
+        const cleanSerial = jarSerial.padStart(4, "0");
+        const lineage = await getBottleLineage(batch.id, cleanSerial);
+        if (lineage && lineage.length > 0) {
+          bottleLineage = lineage;
+        }
+
+        const jarUnitForProof = await prisma.jarUnit.findUnique({
+          where: { batchId_serial: { batchId: batch.id, serial: cleanSerial } },
+        });
+
+        if (jarUnitForProof?.leafHash && jarUnitForProof?.merkleProof) {
+          let offChainVerified = false;
+          let onChainMerkleVerified = false;
+          let onChainRoot = null;
+
+          try {
+            const pkgInfo = await getOnChainPackagingInfo(rawId);
+            if (pkgInfo?.isPackaged && pkgInfo?.merkleRoot) {
+              onChainRoot = pkgInfo.merkleRoot;
+              offChainVerified = verifyJarMerkleProof(
+                pkgInfo.merkleRoot,
+                jarUnitForProof.leafHash,
+                jarUnitForProof.merkleProof as string[]
+              );
+              try {
+                onChainMerkleVerified = await verifyJarUnitOnChain(
+                  rawId,
+                  cleanSerial,
+                  pkgInfo.unitWeightGrams,
+                  jarUnitForProof.merkleProof as string[]
+                );
+              } catch (e) {}
+            }
+          } catch (e) {}
+
+          merkleVerification = {
+            leafHash: jarUnitForProof.leafHash,
+            proof: jarUnitForProof.merkleProof,
+            onChainRoot,
+            offChainVerified,
+            onChainVerified: onChainMerkleVerified,
+          };
+        }
+      } catch (lineageErr) {
+        console.warn("[Verify] Bottle lineage error:", lineageErr);
+      }
+    }
+
+    // ── Batch-Level Lineage & Packaging Info ──────────────────────────
+    let batchLineage: any = null;
+    let packagingInfo: any = null;
+
+    try {
+      const pkg = await getOnChainPackagingInfo(rawId);
+      if (pkg?.isPackaged) {
+        packagingInfo = {
+          totalUnits: pkg.totalUnits,
+          unitWeightGrams: pkg.unitWeightGrams,
+          merkleRoot: pkg.merkleRoot,
+          packagingTimestamp: pkg.packagingTimestamp,
+          isPackaged: pkg.isPackaged,
+        };
+      }
+    } catch (e) {}
+
+    if (!jarSerial && batch) {
+      try {
+        const tree = await getBatchLineageTree(batch.id);
+        if (tree && tree.length > 0) {
+          batchLineage = tree;
+        }
+      } catch (e) {}
     }
 
     // ── Compute current metadata hash from DB ────────────────────────
@@ -370,6 +454,10 @@ export async function GET(
       // Serialized jar (null when QR has no ?j=&s= params — legacy static codes)
       jarCheck,
 
+      // Bottle-level lineage (null when no jar serial provided)
+      bottleLineage,
+      merkleVerification,
+
       // Blockchain context
       blockchainReachable,
       blockchainVerified: verificationMode === "on-chain" || !!onChainBatch,
@@ -392,6 +480,10 @@ export async function GET(
         ? `https://sepolia.etherscan.io/tx/${batch.blockchainTx}`
         : null,
       contractAddress: CONTRACT_ADDRESS || "0xad1c7532bA300b59B5E83778Debd9fD7720B7Ecb",
+
+      // Cryptographic Lineage & Merkle Tree Branching
+      batchLineage,
+      packagingInfo,
 
       // Journey
       journey: batch.events.map((e) => ({

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { appendLineageEvent, ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
 
 export async function POST(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
@@ -82,6 +83,18 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           actorId: recipientId, // Associate with recipient so they see it
         }
       });
+
+      // Auto-create lineage node for transfer initiation
+      try {
+        await ensureHarvestNode(batch.id, batch.batchId, batch.metadataHash || computeNodeHash({ batchId: batch.batchId }));
+        await appendLineageEvent(batch.id, "TRANSFER_INITIATED", {
+          batchId: batch.batchId,
+          event: "TRANSFER_INITIATED",
+          recipient: recipientWallet,
+          txHash: generatedTx,
+        });
+      } catch (e) {}
+
       return NextResponse.json({ success: true, message: "Transfer initiated" });
 
     } else if (action === 'REQUEST_TEST') {
@@ -105,6 +118,18 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           actorId: recipientId, // Associate with lab so they see it in pending tests
         }
       });
+
+      // Auto-create lineage node for lab test request
+      try {
+        await ensureHarvestNode(batch.id, batch.batchId, batch.metadataHash || computeNodeHash({ batchId: batch.batchId }));
+        await appendLineageEvent(batch.id, "LAB_SAMPLE", {
+          batchId: batch.batchId,
+          event: "LAB_SAMPLE",
+          labWallet: recipientWallet,
+          txHash: generatedTx,
+        });
+      } catch (e) {}
+
       return NextResponse.json({ success: true, message: "Lab test requested" });
 
     } else if (action === 'ACCEPT') {
@@ -127,6 +152,18 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           actorId: user!.id,
         }
       });
+
+      // Auto-create lineage node for transfer acceptance
+      try {
+        await appendLineageEvent(batch.id, "TRANSFER_ACCEPTED", {
+          batchId: batch.batchId,
+          event: "TRANSFER_ACCEPTED",
+          acceptedBy: user!.name,
+          stage,
+          txHash: generatedTx,
+        });
+      } catch (e) {}
+
       return NextResponse.json({ success: true, event: newEvent });
 
     } else if (action === 'REJECT') {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { appendLineageEvent, computeNodeHash } from "@/lib/lineage";
 
 export async function POST(
   req: Request,
@@ -58,6 +59,19 @@ export async function POST(
         actorId: user.id,
       }
     });
+
+    // 4. Auto-create lineage node for lab report
+    try {
+      await appendLineageEvent(batch.id, "LAB_REPORT", {
+        batchId: batch.batchId,
+        event: "LAB_REPORT",
+        result: passed ? "PASS" : "FAIL",
+        reportHash: ipfsHash,
+        labId: user.id,
+        moisture,
+        txHash,
+      });
+    } catch (e) {}
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

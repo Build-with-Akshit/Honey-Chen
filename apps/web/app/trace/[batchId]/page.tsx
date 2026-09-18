@@ -8,6 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
+import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
 
 function StatusGlyph({
   state,
@@ -817,6 +818,18 @@ export default function ConsumerTracePage() {
           )}
         </div>
       </section>
+
+      {/* ── Branching Lineage DAG & Merkle Proof Tree ── */}
+      <BranchingLineageTree
+        batchId={batchId}
+        lineageNodes={data.bottleLineage || data.batchLineage || null}
+        activeJarSerial={searchParams.get("j")}
+        merkleInfo={data.merkleVerification}
+        packagingInfo={data.packagingInfo}
+        isHi={isHi}
+        contractAddress={data.blockchain?.contractAddress}
+        txHash={data.blockchain?.txHash}
+      />
 
       {/* ── Blockchain Certificate Receipt Card ── */}
       <section className="bg-white rounded-3xl border border-amber-200/90 shadow-xs p-5 mt-4 space-y-3">

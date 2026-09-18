@@ -105,10 +105,11 @@ model HoneyBatch {
   hive         Hive?              @relation(fields: [hiveId], references: [id])
   hives        BatchHive[]
   beekeeper    User?              @relation(fields: [beekeeperId], references: [id])
-  qualityTests QualityTest[]
-  events       SupplyChainEvent[]
-  qrScans      QRScan[]
-  jarUnits     JarUnit[]
+  qualityTests  QualityTest[]
+  events        SupplyChainEvent[]
+  qrScans       QRScan[]
+  jarUnits      JarUnit[]
+  lineageNodes  LineageNode[]
 
   @@index([beekeeperId], map: "idx_honey_batches_beekeeper")
   @@index([batchId], map: "idx_honey_batches_batch_id")
@@ -243,6 +244,8 @@ model JarUnit {
   status        String    @default("MINTED") @db.VarChar(10) // MINTED | SOLD | FLAGGED
   scannedCount  Int       @default(0) @map("scanned_count")
   lastScannedAt DateTime? @map("last_scanned_at")
+  merkleProof   Json?     @map("merkle_proof")  // Stored Merkle audit path for on-chain verification
+  leafHash      String?   @map("leaf_hash") @db.VarChar(66) // keccak256 leaf for this jar
   createdAt     DateTime  @default(now()) @map("created_at")
 
   batch HoneyBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
@@ -250,6 +253,31 @@ model JarUnit {
   @@unique([batchId, serial], map: "uq_jar_batch_serial")
   @@index([secret], map: "idx_jar_units_secret")
   @@map("jar_units")
+}
+
+/// Directed Acyclic Graph (DAG) node representing a single supply-chain event.
+/// At packaging, the PACKAGING node becomes the parent of N BOTTLE child nodes,
+/// creating the branching architecture. Walking up parentId reconstructs full ancestry.
+model LineageNode {
+  id        Int       @id @default(autoincrement())
+  batchId   Int       @map("batch_id")
+  parentId  Int?      @map("parent_id")
+  nodeType  String    @map("node_type") @db.VarChar(30)
+  // HARVEST | TRANSFER_INITIATED | TRANSFER_ACCEPTED | FILTERED | LAB_SAMPLE | LAB_REPORT | PACKAGING | BOTTLE
+  dataHash  String    @map("data_hash") @db.VarChar(66)
+  metadata  Json?
+  jarSerial String?   @map("jar_serial") @db.VarChar(20)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  batch    HoneyBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  parent   LineageNode?  @relation("LineageTree", fields: [parentId], references: [id])
+  children LineageNode[] @relation("LineageTree")
+
+  @@index([batchId], map: "idx_lineage_batch")
+  @@index([parentId], map: "idx_lineage_parent")
+  @@index([nodeType], map: "idx_lineage_type")
+  @@index([jarSerial], map: "idx_lineage_jar")
+  @@map("lineage_nodes")
 }
 
 model AlertFeedback {

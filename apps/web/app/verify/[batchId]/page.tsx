@@ -1,19 +1,24 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { honeyApi } from "@/lib/api";
 import AppIcon from "@/components/icons/AppIcon";
 import { QRCodeSVG } from "qrcode.react";
+import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
 
 export default function StakeholderVerifyPage() {
   const params = useParams();
   const rawBatchId = params.batchId as string;
   const batchId = rawBatchId ? decodeURIComponent(rawBatchId) : "";
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const jParam = searchParams.get("j");
+  const sParam = searchParams.get("s");
+
   const { user, isLoading: authLoading } = useAuth();
   const { language, cycleLanguage, t } = useLanguage();
   const isHi = language === "hi";
@@ -29,24 +34,31 @@ export default function StakeholderVerifyPage() {
   useEffect(() => {
     if (typeof window !== "undefined" && batchId) {
       try {
-        const cached = localStorage.getItem(`verify_${batchId}`);
+        const cacheKey = jParam ? `verify_${batchId}_${jParam}` : `verify_${batchId}`;
+        const cached = localStorage.getItem(cacheKey);
         if (cached) {
           setData(JSON.parse(cached));
           setLoading(false);
         }
       } catch {}
     }
-  }, [batchId]);
+  }, [batchId, jParam]);
 
   const loadVerificationData = useCallback(async () => {
     if (!batchId) return;
     try {
       if (!data) setLoading(true);
-      const res = await honeyApi.verifyBatch(batchId);
+      const res = await honeyApi.verifyBatch(batchId, {
+        j: jParam || undefined,
+        s: sParam || undefined,
+      });
       setData(res);
       setError(null);
       // Cache for instant revisit
-      try { localStorage.setItem(`verify_${batchId}`, JSON.stringify(res)); } catch {}
+      try {
+        const cacheKey = jParam ? `verify_${batchId}_${jParam}` : `verify_${batchId}`;
+        localStorage.setItem(cacheKey, JSON.stringify(res));
+      } catch {}
     } catch (err: any) {
       console.error("Verification audit ledger fetch error:", err);
       if (!data) setError(err.message || "Failed to load internal audit ledger.");
@@ -54,7 +66,7 @@ export default function StakeholderVerifyPage() {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchId]);
+  }, [batchId, jParam, sParam]);
 
   useEffect(() => {
     loadVerificationData();
@@ -500,6 +512,18 @@ export default function StakeholderVerifyPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Cryptographic Branching Lineage DAG & Merkle Proof ── */}
+      <BranchingLineageTree
+        batchId={batchId}
+        lineageNodes={data.bottleLineage || data.batchLineage || null}
+        activeJarSerial={jParam}
+        merkleInfo={data.merkleVerification}
+        packagingInfo={data.packagingInfo}
+        isHi={isHi}
+        contractAddress={data.contractAddress}
+        txHash={data.txHash}
+      />
 
       {/* ── On-Chain Smart Contract State Machine Logs ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 sm:p-6 space-y-4">

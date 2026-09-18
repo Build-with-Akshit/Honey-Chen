@@ -73,11 +73,26 @@ export default function QRScannerWidget({
     setScanning(false);
 
     let batchId = decodedText.trim();
+    let queryParams = "";
     let isTraceUrl = false;
     if (decodedText.includes("/verify/")) {
-      batchId = decodedText.split("/verify/")[1].split("?")[0].split("#")[0];
+      const parts = decodedText.split("/verify/")[1].split("#")[0];
+      const qIdx = parts.indexOf("?");
+      if (qIdx !== -1) {
+        batchId = parts.substring(0, qIdx);
+        queryParams = parts.substring(qIdx);
+      } else {
+        batchId = parts;
+      }
     } else if (decodedText.includes("/trace/")) {
-      batchId = decodedText.split("/trace/")[1].split("?")[0].split("#")[0];
+      const parts = decodedText.split("/trace/")[1].split("#")[0];
+      const qIdx = parts.indexOf("?");
+      if (qIdx !== -1) {
+        batchId = parts.substring(0, qIdx);
+        queryParams = parts.substring(qIdx);
+      } else {
+        batchId = parts;
+      }
       isTraceUrl = true;
     }
 
@@ -85,9 +100,9 @@ export default function QRScannerWidget({
       onScanSuccess(batchId);
     } else {
       if (isTraceUrl) {
-        router.push(`/trace/${encodeURIComponent(batchId)}`);
+        router.push(`/trace/${encodeURIComponent(batchId)}${queryParams}`);
       } else {
-        router.push(`/verify/${encodeURIComponent(batchId)}`);
+        router.push(`/verify/${encodeURIComponent(batchId)}${queryParams}`);
       }
     }
   };

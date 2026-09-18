@@ -81,7 +81,20 @@ export const honeyApi = {
     fetchApi<{ success: boolean }>(`/ai/chat/sessions/${sessionId}`, { method: "DELETE" }),
   getChatHistory: () => fetchApi<{ messages: any[]; count: number; encrypted: boolean }>("/ai/chat/history"),
   clearChatHistory: () => fetchApi<any>("/ai/chat/history", { method: "DELETE" }),
-  verifyBatch: (batchId: string) => fetchApi<any>(`/verify/${batchId}`),
+  verifyBatch: (batchId: string, query?: Record<string, string | undefined>) => {
+    const q = new URLSearchParams();
+    if (query) {
+      Object.entries(query).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") q.set(k, v);
+      });
+    }
+    const qs = q.toString();
+    return fetchApi<any>(`/verify/${batchId}${qs ? `?${qs}` : ""}`);
+  },
+  getBatchLineage: (batchId: string, jar?: string) => {
+    const q = jar ? `?jar=${encodeURIComponent(jar)}` : "";
+    return fetchApi<any>(`/batches/${batchId}/lineage${q}`);
+  },
   getBlockchainStatus: () => fetchApi<any>("/blockchain/status"),
   getUsers: (params?: { role?: string; roles?: string }) => {
     if (!params) return fetchApi<any[]>("/users");

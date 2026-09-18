@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { getOnChainBatch, getOnChainHistory, verifyBatchHash } from "@/lib/blockchain";
+import { getOnChainBatch, getOnChainHistory, verifyBatchHash, getOnChainPackagingInfo, verifyJarUnitOnChain } from "@/lib/blockchain";
 import { prisma } from "@/lib/prisma";
 import { CONTRACT_ADDRESS } from "@/lib/contracts";
+import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
+import { verifyJarMerkleProof } from "@/lib/merkle";
 
 export const dynamic = "force-dynamic";
 
@@ -143,6 +145,84 @@ export async function GET(
       }
     }
 
+    // 4b. Lineage + Merkle Verification
+    let bottleLineage: any = null;
+    let batchLineage: any = null;
+    let merkleVerification: any = null;
+    let packagingInfo: any = null;
+
+    // Fetch on-chain packaging information if available
+    try {
+      const pkgInfo = await getOnChainPackagingInfo(decodedBatchId);
+      if (pkgInfo?.isPackaged) {
+        packagingInfo = {
+          totalUnits: pkgInfo.totalUnits,
+          unitWeightGrams: pkgInfo.unitWeightGrams,
+          merkleRoot: pkgInfo.merkleRoot,
+          packagingTimestamp: pkgInfo.packagingTimestamp,
+          isPackaged: pkgInfo.isPackaged,
+        };
+      }
+    } catch (e) {}
+
+    if (jarSerial && dbBatch) {
+      try {
+        const cleanSerial = jarSerial.trim().padStart(4, "0");
+        const lineage = await getBottleLineage(dbBatch.id, cleanSerial);
+        if (lineage && lineage.length > 0) {
+          bottleLineage = lineage;
+        }
+
+        // Fetch stored Merkle proof for this jar
+        const jarUnit = await prisma.jarUnit.findUnique({
+          where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
+        });
+
+        if (jarUnit?.leafHash && jarUnit?.merkleProof) {
+          let offChainVerified = false;
+          let onChainMerkleVerified = false;
+          let onChainRoot = null;
+
+          try {
+            if (packagingInfo?.isPackaged && packagingInfo?.merkleRoot) {
+              onChainRoot = packagingInfo.merkleRoot;
+              offChainVerified = verifyJarMerkleProof(
+                packagingInfo.merkleRoot,
+                jarUnit.leafHash,
+                jarUnit.merkleProof as string[]
+              );
+              try {
+                onChainMerkleVerified = await verifyJarUnitOnChain(
+                  decodedBatchId,
+                  cleanSerial,
+                  packagingInfo.unitWeightGrams,
+                  jarUnit.merkleProof as string[]
+                );
+              } catch (e) {}
+            }
+          } catch (e) {}
+
+          merkleVerification = {
+            leafHash: jarUnit.leafHash,
+            proof: jarUnit.merkleProof,
+            onChainRoot,
+            offChainVerified,
+            onChainVerified: onChainMerkleVerified,
+          };
+        }
+      } catch (lineageErr) {
+        console.warn("Bottle lineage fetch error:", lineageErr);
+      }
+    } else if (dbBatch) {
+      // General batch scan: fetch full DAG tree
+      try {
+        const tree = await getBatchLineageTree(dbBatch.id);
+        if (tree && tree.length > 0) {
+          batchLineage = tree;
+        }
+      } catch (e) {}
+    }
+
     // 5. Verification Verdict & Trust Score Calculation
     const isTampered = Boolean(dbBatch?.notes && dbBatch.notes.includes("[TAMPER_BACKUP:"));
     const isRecalled = Boolean(
@@ -212,6 +292,11 @@ export async function GET(
         txHash: e.txHash || null,
       })),
       onChainHistory,
+      // Lineage & Merkle Branching (bottle-level when ?j=, batch-level DAG otherwise)
+      bottleLineage,
+      batchLineage,
+      packagingInfo,
+      merkleVerification,
     };
 
     return NextResponse.json(responsePayload);

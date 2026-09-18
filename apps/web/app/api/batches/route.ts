@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
 
 /** Serialized jar codes: 8-char alphanumeric secret, unambiguous when printed. */
 function jarSecret(): string {
@@ -197,6 +198,23 @@ export async function POST(req: Request) {
       secret: jarSecret(),
     }));
     await prisma.jarUnit.createMany({ data: jarData });
+
+    // ── Auto-create HARVEST lineage node (root of DAG) ──────────────
+    try {
+      await ensureHarvestNode(
+        newBatch.id,
+        newBatch.batchId,
+        metadataHash || computeNodeHash({ batchId: newBatch.batchId, quantity: quantityKg, honeyType }),
+        {
+          batchId: newBatch.batchId,
+          quantity: quantityKg,
+          honeyType: honeyType || primaryHive.flowerSource,
+          harvestDate: newBatch.harvestDate?.toISOString(),
+          location: newBatch.location,
+          hives: resolvedHives.map((h) => h.hiveCode),
+        }
+      );
+    } catch (e) {}
 
     return NextResponse.json(
       {
