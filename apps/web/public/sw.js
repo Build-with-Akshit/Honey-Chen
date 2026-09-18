@@ -9,9 +9,9 @@
  *  - POSTs are never intercepted: the harvest outbox lives in the page
  *    (lib/offline.ts) and flushes when connectivity returns.
  */
-const VERIFY_API_CACHE = "hc-verify-api-v1";
-const PAGES_CACHE = "hc-pages-v1";
-const STATIC_CACHE = "hc-static-v1";
+const VERIFY_API_CACHE = "hc-verify-api-v2";
+const PAGES_CACHE = "hc-pages-v2";
+const STATIC_CACHE = "hc-static-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
