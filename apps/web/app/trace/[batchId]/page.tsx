@@ -132,12 +132,6 @@ export default function ConsumerTracePage() {
     }
   };
 
-  const formatTx = (hash?: string) => {
-    if (!hash) return "";
-    if (hash.length <= 48) return hash;
-    return `${hash.slice(0, 48)}...`;
-  };
-
   const groupedJourney = useMemo(() => {
     const events = data?.journey || [];
     if (!events.length) return [];
@@ -540,11 +534,6 @@ export default function ConsumerTracePage() {
                         <p className="text-[11px] text-gray-500 mt-0.5">
                           Transfer initiated to {recipientName} ({recipientRole})
                         </p>
-                        {init.txHash && (
-                          <p className="font-mono text-[10px] text-blue-600/90 break-all mt-1">
-                            Tx: {formatTx(init.txHash)}
-                          </p>
-                        )}
                       </div>
 
                       {/* Vertical connector line */}
@@ -589,12 +578,6 @@ export default function ConsumerTracePage() {
                             Consignment is currently in transit to {recipientName} ({recipientRole})
                           </p>
                         )}
-
-                        {comp?.txHash && (
-                          <p className="font-mono text-[10px] text-emerald-700/90 break-all mt-1">
-                            Tx: {formatTx(comp.txHash)}
-                          </p>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -632,11 +615,6 @@ export default function ConsumerTracePage() {
                         <p className="text-[11px] text-gray-500 mt-0.5">
                           Sample submitted to {labName} ({init.location || "Lab Request"})
                         </p>
-                        {init.txHash && (
-                          <p className="font-mono text-[10px] text-emerald-800/80 break-all mt-1">
-                            Tx: {formatTx(init.txHash)}
-                          </p>
-                        )}
                       </div>
 
                       {/* Vertical connector line */}
@@ -673,12 +651,6 @@ export default function ConsumerTracePage() {
                         ) : (
                           <p className="text-[11px] text-gray-500 mt-0.5">
                             Sample currently undergoing chemical NMR and moisture analysis
-                          </p>
-                        )}
-
-                        {comp?.txHash && (
-                          <p className="font-mono text-[10px] text-emerald-700/90 break-all mt-1">
-                            Tx: {formatTx(comp.txHash)}
                           </p>
                         )}
                       </div>
@@ -760,9 +732,15 @@ export default function ConsumerTracePage() {
           )}
         </div>
 
-        <p className="text-[11px] font-mono break-all text-gray-600 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
-          {data.blockchain?.txHash}
-        </p>
+        <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-xs font-semibold text-emerald-900">
+          <span className="flex items-center gap-1.5">
+            <AppIcon name="check" size={14} ariaLabel="" className="text-emerald-700" />
+            <span>Authenticity Proof Confirmed On-Chain</span>
+          </span>
+          <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
+            Ledger Verified
+          </span>
+        </div>
 
         <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1">
           <span>Network: Sepolia Testnet</span>
