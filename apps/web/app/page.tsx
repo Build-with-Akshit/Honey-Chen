@@ -16,7 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
-import { ExternalLink, ArrowRight } from "lucide-react";
+import { ExternalLink, ArrowRight, Store, Search } from "lucide-react";
 
 /** Journey strip (design.md §5.3 shape language; content.md §4.2 labels). */
 const JOURNEY: { icon: IconKey; key: string }[] = [
@@ -162,21 +162,24 @@ export default function Home() {
 
       {/* Action Buttons */}
       <div className="mt-6 space-y-3">
+        {/* Primary CTA: Marketplace */}
         <Link
-          href="/trace"
-          className="w-full bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-3.5 px-5 rounded-2xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2 text-center cursor-pointer"
+          href="/marketplace"
+          className="group w-full bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 active:scale-[0.98] text-white py-3.5 px-5 rounded-2xl text-sm font-bold transition-all shadow-md hover:shadow-lg shadow-amber-600/25 flex items-center justify-center gap-2.5 text-center cursor-pointer"
         >
-          <span className="text-lg">🔍</span>
-          <span>{language === "hi" ? "उपभोक्ता ट्रेस बोर्ड खोलें" : "Open Consumer Trace Board"}</span>
-          <ArrowRight size={16} />
+          <Store size={18} className="text-amber-100 shrink-0" />
+          <span>{language === "hi" ? "प्रमाणित शहद बाज़ार (मार्केटप्लेस)" : "Explore Honey Marketplace"}</span>
+          <ArrowRight size={16} className="text-amber-200 transition-transform duration-200 group-hover:translate-x-1 shrink-0" />
         </Link>
 
+        {/* Secondary CTA: Consumer Trace Board */}
         <Link
-          href="/trace?scan=true"
-          className="w-full bg-white hover:bg-amber-50 active:scale-[0.98] text-amber-950 border-2 border-amber-300/80 py-3 px-5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
+          href="/trace"
+          className="group w-full bg-white hover:bg-amber-50/80 active:scale-[0.98] text-amber-950 border-2 border-amber-300/80 hover:border-amber-400 py-3 px-5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <AppIcon name="scan" size={16} />
-          <span>{language === "hi" ? "कैमरे से QR कोड स्कैन करें" : "Scan Jar with Camera"}</span>
+          <Search size={16} className="text-amber-700 shrink-0" />
+          <span>{language === "hi" ? "उपभोक्ता ट्रेस बोर्ड खोलें" : "Open Consumer Trace Board"}</span>
+          <ArrowRight size={15} className="text-amber-700/80 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
         </Link>
       </div>
 
