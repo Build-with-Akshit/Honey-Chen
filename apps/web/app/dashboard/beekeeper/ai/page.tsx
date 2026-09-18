@@ -45,6 +45,20 @@ interface ChatMessage {
   provider?: string;
 }
 
+const JUNK_HIVE_CODES = [
+  "testing mor",
+  "TESTER-HONEY",
+  "Test-HIVE",
+  "My Hive",
+  "My hive",
+  "My Hivee",
+  "New hive",
+  "new hive",
+  "test mor",
+  "test 1",
+  "test 2",
+];
+
 export default function BeekeeperAIPage() {
   const { language, setLanguage } = useLanguage();
   const isHi = language === "hi";
@@ -59,21 +73,78 @@ export default function BeekeeperAIPage() {
       .slice(0, 2)
       .toUpperCase() || "AG";
 
+  const [hives, setHives] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("honeychain_cache_hives");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const sanitized = parsed.filter(
+              (h: any) =>
+                !JUNK_HIVE_CODES.some((junk) =>
+                  (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
+                )
+            );
+            if (sanitized.length > 0) {
+              return sanitized.map((h: any) => ({
+                ...h,
+                displayLabel: `${h.hiveCode} • ${h.location || "Apiary Node"}`,
+              }));
+            }
+          }
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+
   const [selectedHive, setSelectedHive] = useState<string>(() => {
     if (typeof window !== "undefined") {
-      return localStorage.getItem("honeychain_active_hive") || "H001";
+      const active = localStorage.getItem("honeychain_active_hive");
+      // Purge junk test hive codes immediately
+      if (
+        active &&
+        JUNK_HIVE_CODES.some((junk) => active.toLowerCase().includes(junk.toLowerCase()))
+      ) {
+        try {
+          localStorage.removeItem("honeychain_active_hive");
+        } catch (e) {}
+      } else if (active) {
+        return active;
+      }
+
+      // Check cached hives for default
+      try {
+        const cached = localStorage.getItem("honeychain_cache_hives");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const valid = parsed?.find(
+            (h: any) =>
+              !JUNK_HIVE_CODES.some((junk) =>
+                (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
+              )
+          );
+          if (valid?.hiveCode) return valid.hiveCode;
+        }
+      } catch (e) {}
     }
-    return "H001";
+    return "HC-HIVE-01";
   });
 
   const [aiData, setAiData] = useState<any>(() => {
     if (typeof window !== "undefined") {
-      const active = localStorage.getItem("honeychain_active_hive") || "H001";
-      const cached = localStorage.getItem(`honeychain_ai_cache_${active}`);
-      if (cached) {
-        try {
-          return JSON.parse(cached);
-        } catch (e) {}
+      const active = localStorage.getItem("honeychain_active_hive");
+      const isValidActive =
+        active &&
+        !JUNK_HIVE_CODES.some((junk) => active.toLowerCase().includes(junk.toLowerCase()));
+      if (isValidActive) {
+        const cached = localStorage.getItem(`honeychain_ai_cache_${active}`);
+        if (cached) {
+          try {
+            return JSON.parse(cached);
+          } catch (e) {}
+        }
       }
     }
     return {
@@ -95,7 +166,6 @@ export default function BeekeeperAIPage() {
     };
   });
 
-  const [hives, setHives] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   // ─── Floating Draggable Chat Bubble & Modal State ─────────────────────
@@ -453,15 +523,24 @@ export default function BeekeeperAIPage() {
         const list = await honeyApi.getHives();
         let allHives: any[] = [];
         if (list && list.length > 0) {
-          allHives = list.map((h: any) => ({
+          const sanitized = list.filter(
+            (h: any) =>
+              !JUNK_HIVE_CODES.some((junk) =>
+                (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
+              )
+          );
+          allHives = (sanitized.length > 0 ? sanitized : list).map((h: any) => ({
             ...h,
             displayLabel: `${h.hiveCode} • ${h.location || "Apiary Node"}`,
           }));
+          try {
+            localStorage.setItem("honeychain_cache_hives", JSON.stringify(sanitized));
+          } catch (e) {}
         } else {
           allHives = [
-            { id: "h1", hiveCode: "H001", location: "Sonipat Mustard Apiary", displayLabel: "H001 • Sonipat Mustard Belt" },
-            { id: "h2", hiveCode: "H002", location: "Acacia Forest Belt", displayLabel: "H002 • Acacia Forest Sector 2" },
-            { id: "h3", hiveCode: "H003", location: "Sector 1 Box #14", displayLabel: "H003 • Sector 1 Box #14" },
+            { id: "h1", hiveCode: "HC-HIVE-01", location: "Sonipat Mustard Apiary", displayLabel: "HC-HIVE-01 • Sonipat Mustard Belt" },
+            { id: "h2", hiveCode: "HC-HIVE-02", location: "Acacia Forest Belt", displayLabel: "HC-HIVE-02 • Acacia Forest Sector 2" },
+            { id: "h3", hiveCode: "HC-HIVE-03", location: "Sector 1 Box #14", displayLabel: "HC-HIVE-03 • Sector 1 Box #14" },
           ];
         }
 
@@ -469,12 +548,17 @@ export default function BeekeeperAIPage() {
 
         const savedHive =
           typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
-        const validHive =
-          savedHive && allHives.some((h: any) => h.hiveCode === savedHive)
-            ? savedHive
-            : allHives[0].hiveCode;
+        const isSavedValid =
+          savedHive &&
+          !JUNK_HIVE_CODES.some((junk) => savedHive.toLowerCase().includes(junk.toLowerCase())) &&
+          allHives.some((h: any) => h.hiveCode === savedHive);
+
+        const validHive = isSavedValid ? savedHive! : allHives[0].hiveCode;
 
         setSelectedHive(validHive);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("honeychain_active_hive", validHive);
+        }
         await fetchAI(validHive);
         await fetchSessions(validHive);
       } catch (err) {
@@ -795,7 +879,16 @@ export default function BeekeeperAIPage() {
                   </option>
                 ))
               ) : (
-                <option value={selectedHive}>{selectedHive}</option>
+                <option value={selectedHive}>
+                  {selectedHive &&
+                  !JUNK_HIVE_CODES.some((junk) =>
+                    selectedHive.toLowerCase().includes(junk.toLowerCase())
+                  )
+                    ? selectedHive
+                    : isHi
+                    ? "छत्ता लोड हो रहा है..."
+                    : "Loading hive..."}
+                </option>
               )}
             </select>
           </div>
