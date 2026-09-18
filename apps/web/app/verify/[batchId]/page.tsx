@@ -177,6 +177,41 @@ export default function StakeholderVerifyPage() {
         }
       }
 
+      const isLabTestRequested =
+        current.stage === "TEST_REQUESTED" ||
+        (current.location && current.location.toLowerCase().includes("lab request")) ||
+        (current.notes && current.notes.toLowerCase().startsWith("lab test requested"));
+
+      if (isLabTestRequested) {
+        // Look ahead for corresponding quality test completion
+        const next = events[i + 1];
+        const isLabTestCompletion =
+          next && (next.stage === "QUALITY_TESTED" || next.stage === "LAB_TESTING");
+
+        if (isLabTestCompletion) {
+          result.push({
+            type: "LAB_TEST_GROUP",
+            initiated: current,
+            completed: next,
+            status:
+              next.notes?.toLowerCase().includes("failed") || next.location?.toLowerCase().includes("failed")
+                ? "FAILED"
+                : "PASSED",
+          });
+          i += 2;
+          continue;
+        } else {
+          result.push({
+            type: "LAB_TEST_GROUP",
+            initiated: current,
+            completed: null,
+            status: "PENDING",
+          });
+          i++;
+          continue;
+        }
+      }
+
       result.push({
         type: "SINGLE",
         event: current,
@@ -552,6 +587,115 @@ export default function StakeholderVerifyPage() {
                         >
                           Sepolia ↗
                         </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            if (item.type === "LAB_TEST_GROUP") {
+              const init = item.initiated;
+              const comp = item.completed;
+              const initDate = formatEventDate(init.timestamp || init.date);
+              const compDate = comp ? formatEventDate(comp.timestamp || comp.date) : null;
+              const compLocation = comp?.location || "Haryana, India";
+
+              return (
+                <div
+                  key={`lab-test-${idx}`}
+                  className="rounded-2xl border-2 border-emerald-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
+                >
+                  {/* Top: TEST_REQUESTED */}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-gray-900 flex items-center gap-2">
+                        <AppIcon name="batches" size={14} ariaLabel="" />
+                        <span className="uppercase">TEST_REQUESTED</span>
+                      </span>
+                      {initDate && (
+                        <span className="text-[11px] text-gray-400 font-mono shrink-0">
+                          {initDate}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-600 mt-1">
+                      <div>
+                        <span className="text-gray-400 block">Actor:</span>
+                        <span className="font-semibold text-gray-800">{init.actor}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Location:</span>
+                        <span className="font-semibold text-gray-800">{init.location || "Lab Request"}</span>
+                      </div>
+                    </div>
+
+                    {init.txHash && (
+                      <div className="pt-1">
+                        <span className="text-[10px] text-gray-400 block">Transaction Hash:</span>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <p className="font-mono text-[10px] text-gray-600 break-all">{init.txHash}</p>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(init.txHash, `tx_lab_init_${idx}`)}
+                            className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
+                          >
+                            {copiedText === `tx_lab_init_${idx}` ? "Copied!" : "Copy"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Vertical connector line */}
+                  <div className="border-l-2 border-emerald-200 h-4 ml-2" />
+
+                  {/* Bottom: QUALITY_TESTED */}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-emerald-700 flex items-center gap-2">
+                        <AppIcon name="lab" size={14} ariaLabel="" className="text-emerald-700" />
+                        <span className="uppercase">QUALITY_TESTED</span>
+                      </span>
+                      {compDate && (
+                        <span className="text-[11px] text-gray-400 font-mono shrink-0">
+                          {compDate}
+                        </span>
+                      )}
+                    </div>
+
+                    {comp ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-600 mt-1">
+                        <div>
+                          <span className="text-gray-400 block">Actor:</span>
+                          <span className="font-semibold text-gray-800">{comp.actor}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block">Location:</span>
+                          <span className="font-semibold text-gray-800">{compLocation}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-amber-600 font-medium mt-1 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                        <span>Laboratory Analysis in Progress • Result Awaiting</span>
+                      </p>
+                    )}
+
+                    {comp?.txHash && (
+                      <div className="pt-1">
+                        <span className="text-[10px] text-gray-400 block">Transaction Hash:</span>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <p className="font-mono text-[10px] text-gray-600 break-all">{comp.txHash}</p>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(comp.txHash, `tx_lab_comp_${idx}`)}
+                            className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
+                          >
+                            {copiedText === `tx_lab_comp_${idx}` ? "Copied!" : "Copy"}
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>

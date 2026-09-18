@@ -197,6 +197,41 @@ export default function ConsumerTracePage() {
         }
       }
 
+      const isLabTestRequested =
+        current.stage === "TEST_REQUESTED" ||
+        (current.location && current.location.toLowerCase().includes("lab request")) ||
+        (current.notes && current.notes.toLowerCase().startsWith("lab test requested"));
+
+      if (isLabTestRequested) {
+        // Look ahead for corresponding quality test completion
+        const next = events[i + 1];
+        const isLabTestCompletion =
+          next && (next.stage === "QUALITY_TESTED" || next.stage === "LAB_TESTING");
+
+        if (isLabTestCompletion) {
+          result.push({
+            type: "LAB_TEST_GROUP",
+            initiated: current,
+            completed: next,
+            status:
+              next.notes?.toLowerCase().includes("failed") || next.location?.toLowerCase().includes("failed")
+                ? "FAILED"
+                : "PASSED",
+          });
+          i += 2;
+          continue;
+        } else {
+          result.push({
+            type: "LAB_TEST_GROUP",
+            initiated: current,
+            completed: null,
+            status: "PENDING",
+          });
+          i++;
+          continue;
+        }
+      }
+
       result.push({
         type: "SINGLE",
         event: current,
@@ -552,6 +587,92 @@ export default function ConsumerTracePage() {
                         {item.status === "PENDING" && (
                           <p className="text-[11px] text-gray-500 mt-0.5">
                             Consignment is currently in transit to {recipientName} ({recipientRole})
+                          </p>
+                        )}
+
+                        {comp?.txHash && (
+                          <p className="font-mono text-[10px] text-emerald-700/90 break-all mt-1">
+                            Tx: {formatTx(comp.txHash)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (item.type === "LAB_TEST_GROUP") {
+                const init = item.initiated;
+                const comp = item.completed;
+                const initDate = formatEventDate(init.timestamp);
+                const compDate = comp ? formatEventDate(comp.timestamp) : null;
+                const labName = comp?.actorName || comp?.actor || init?.actorName || init?.actor || "National Quality Testing Lab";
+
+                return (
+                  <div key={`lab-group-${idx}`} className="relative flex items-start gap-3">
+                    {/* Timeline node icon */}
+                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-2">
+                      <AppIcon name="lab" size={14} ariaLabel="" />
+                    </div>
+
+                    {/* Quality Testing Outline Box */}
+                    <div className="min-w-0 flex-1 rounded-2xl border-2 border-emerald-200/90 bg-[#f7fdfa] p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+                      {/* Top: Test Requested */}
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="text-xs sm:text-sm font-bold text-emerald-950 leading-snug">
+                            {isHi ? "प्रयोगशाला गुणवत्ता निरीक्षण अनुरोधित" : "Lab Quality Inspection Requested"}
+                          </h4>
+                          {initDate && (
+                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
+                              {initDate}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Sample submitted to {labName} ({init.location || "Lab Request"})
+                        </p>
+                        {init.txHash && (
+                          <p className="font-mono text-[10px] text-emerald-800/80 break-all mt-1">
+                            Tx: {formatTx(init.txHash)}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Vertical connector line */}
+                      <div className="border-l-2 border-emerald-200 h-3.5 ml-2" />
+
+                      {/* Bottom: Quality Tested / In Progress */}
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          {item.status === "PASSED" ? (
+                            <h4 className="text-xs sm:text-sm font-bold text-emerald-700 leading-snug">
+                              {isHi ? "गुणवत्ता परीक्षित एवं प्रमाणित • NABL सत्यापित" : "Quality Tested & Certified • NABL Verified"}
+                            </h4>
+                          ) : item.status === "FAILED" ? (
+                            <h4 className="text-xs sm:text-sm font-bold text-rose-700 leading-snug">
+                              {isHi ? "गुणवत्ता परीक्षण विफल • अस्वीकृत" : "Quality Test Failed • Rejected"}
+                            </h4>
+                          ) : (
+                            <h4 className="text-xs sm:text-sm font-bold text-amber-700 flex items-center gap-1.5 leading-snug">
+                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                              {isHi ? "प्रयोगशाला परीक्षण प्रक्रिया में • परिणाम प्रतीक्षित" : "Lab Testing in Progress • Result Awaiting"}
+                            </h4>
+                          )}
+                          {compDate && (
+                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
+                              {compDate}
+                            </span>
+                          )}
+                        </div>
+
+                        {comp ? (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Purity verified and certified by {labName} ({comp.location || "Haryana, India"})
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Sample currently undergoing chemical NMR and moisture analysis
                           </p>
                         )}
 
