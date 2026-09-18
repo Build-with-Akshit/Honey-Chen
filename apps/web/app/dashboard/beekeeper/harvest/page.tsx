@@ -28,6 +28,15 @@ import {
   Award,
   FileCheck2,
   Share2,
+  Droplets,
+  Flower2,
+  AlertTriangle,
+  RadioTower,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  X,
+  Star,
 } from "lucide-react";
 
 export default function BeekeeperHarvestPage() {
@@ -380,8 +389,8 @@ export default function BeekeeperHarvestPage() {
     return (
       <div className="flex items-center justify-center p-8">
         <div className="max-w-md w-full text-center space-y-4 rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/70 p-8 shadow-sm">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-100 flex items-center justify-center text-3xl">
-            📶
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-800">
+            <RadioTower size={32} />
           </div>
           <h2 className="text-xl font-bold text-gray-900 font-[family-name:var(--font-outfit)]">
             {isHi ? "फ़सल फ़ोन में सहेज ली गई है" : "Harvest Saved on Device"}
@@ -405,24 +414,28 @@ export default function BeekeeperHarvestPage() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4">
-      {/* ── 1. Hero / Header Card (Inspired by My Smart Beehives) ── */}
+      {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
       <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/15 via-amber-100/60 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-300 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-2xl">🍯</span>
-              <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
-                {isHi ? "शहद निकासी दर्ज करें" : "Record Honey Harvest"}
-              </h1>
-              <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
-                KVIC Harvest Station
-              </span>
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shadow-2xs shrink-0 mt-0.5">
+              <Droplets size={22} className="text-amber-800" />
             </div>
-            <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
-              {isHi
-                ? "अपनी निकासी का विवरण जोड़ें और बैच को सुरक्षित रूप से दर्ज करें।"
-                : "Add your harvest details and securely record the batch."}
-            </p>
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
+                  {isHi ? "शहद निकासी दर्ज करें" : "Record Honey Harvest"}
+                </h1>
+                <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
+                  KVIC Harvest Station
+                </span>
+              </div>
+              <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
+                {isHi
+                  ? "अपनी निकासी का विवरण जोड़ें और बैच को सुरक्षित रूप से दर्ज करें।"
+                  : "Add your harvest details and securely record the batch."}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -431,7 +444,7 @@ export default function BeekeeperHarvestPage() {
               onClick={() => setShowHowItWorks((prev) => !prev)}
               className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <span>🔒</span>
+              <ShieldCheck size={14} className="text-amber-800" />
               <span>{isHi ? "सुरक्षित रिकॉर्डिंग कैसे काम करती है" : "How secure recording works"}</span>
             </button>
           </div>
@@ -442,15 +455,16 @@ export default function BeekeeperHarvestPage() {
           <div className="mt-4 p-4 rounded-2xl bg-white/95 border border-amber-200/90 shadow-xs text-xs text-amber-950 space-y-2 animate-in fade-in duration-150">
             <div className="flex items-center justify-between">
               <span className="font-bold flex items-center gap-1.5 text-amber-900">
-                <span>🛡️</span>
+                <ShieldCheck size={15} className="text-amber-800" />
                 <span>{isHi ? "छल-कपट मुक्त डिजिटल रिकॉर्ड" : "Tamper-Evident Digital Recording"}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setShowHowItWorks(false)}
-                className="text-gray-400 hover:text-gray-600 font-bold px-1 cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-lg transition-colors cursor-pointer"
+                title="Dismiss"
               >
-                ✕
+                <X size={14} />
               </button>
             </div>
             <p className="text-xs text-gray-600 leading-relaxed">
@@ -470,9 +484,9 @@ export default function BeekeeperHarvestPage() {
             <div className="flex items-center gap-2 sm:gap-4 w-full">
               {/* Step 1: Active */}
               <div className="flex items-center gap-2 text-amber-950 font-extrabold text-xs sm:text-sm">
-                <div className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-black shadow-2xs">
+                <span className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-black shadow-2xs">
                   1
-                </div>
+                </span>
                 <span>{isHi ? "निकासी विवरण" : "Harvest Details"}</span>
               </div>
 
@@ -480,9 +494,9 @@ export default function BeekeeperHarvestPage() {
 
               {/* Step 2 */}
               <div className="flex items-center gap-2 text-gray-500 font-semibold text-xs sm:text-sm">
-                <div className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
+                <span className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
                   2
-                </div>
+                </span>
                 <span>{isHi ? "समीक्षा" : "Review"}</span>
               </div>
 
@@ -490,20 +504,20 @@ export default function BeekeeperHarvestPage() {
 
               {/* Step 3 */}
               <div className="flex items-center gap-2 text-gray-400 font-semibold text-xs sm:text-sm">
-                <div className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-400 flex items-center justify-center text-xs font-bold">
+                <span className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-400 flex items-center justify-center text-xs font-bold">
                   3
-                </div>
+                </span>
                 <span>{isHi ? "सुरक्षित रिकॉर्ड" : "Secure Record"}</span>
               </div>
             </div>
           </div>
 
-          {/* ── 3. Harvest Summary Metrics (Live Dynamic Summary Row) ── */}
+          {/* ── 3. Harvest Summary Metrics (Live Dynamic Summary Row with SVG Line Icons) ── */}
           <div className="grid grid-cols-3 divide-x divide-amber-100 bg-[#fffdfa] rounded-3xl border border-amber-200/80 p-4 sm:p-5 text-center shadow-2xs">
             {/* 1. Honey Quantity */}
             <div className="px-2">
               <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
-                <span className="text-base sm:text-lg">🍯</span>
+                <Scale size={16} className="text-amber-800" />
                 <span className="text-xs font-bold text-gray-600">
                   {isHi ? "शहद का वजन" : "Honey Collected"}
                 </span>
@@ -516,7 +530,7 @@ export default function BeekeeperHarvestPage() {
             {/* 2. Flower / Crop */}
             <div className="px-2">
               <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
-                <span className="text-base sm:text-lg">🌸</span>
+                <Flower2 size={16} className="text-amber-800" />
                 <span className="text-xs font-bold text-gray-600">
                   {isHi ? "फूल / फसल" : "Flower / Crop"}
                 </span>
@@ -529,7 +543,7 @@ export default function BeekeeperHarvestPage() {
             {/* 3. Contributing Hives */}
             <div className="px-2">
               <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
-                <span className="text-base sm:text-lg">🐝</span>
+                <Hexagon size={16} className="text-amber-800" />
                 <span className="text-xs font-bold text-gray-600">
                   {isHi ? "शामिल छत्ते" : "Hives Used"}
                 </span>
@@ -556,7 +570,7 @@ export default function BeekeeperHarvestPage() {
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-gray-900 flex items-center gap-2">
-                    <span>🐝</span>
+                    <Hexagon size={17} className="text-amber-800" />
                     <span>{isHi ? "इस निकासी के लिए उपयोग किए गए छत्ते" : "Hives Used for This Harvest"}</span>
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
@@ -613,31 +627,36 @@ export default function BeekeeperHarvestPage() {
                       >
                         {/* Header: Friendly Hive Name + Status */}
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-lg">🐝</span>
-                              <span className="font-extrabold text-sm sm:text-base text-gray-900">
-                                {friendlyTitle}
-                              </span>
-                              {isPrimary && (
-                                <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded font-bold">
-                                  ★ {isHi ? "मुख्य" : "Primary"}
-                                </span>
-                              )}
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="w-7 h-7 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+                              <Hexagon size={14} />
                             </div>
-                            <span className="font-mono text-[10px] text-gray-400 font-semibold block mt-0.5 ml-6">
-                              {h.hiveCode}
-                            </span>
+                            <div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-extrabold text-sm sm:text-base text-gray-900 leading-tight">
+                                  {friendlyTitle}
+                                </span>
+                                {isPrimary && (
+                                  <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
+                                    <Star size={10} className="fill-amber-900 text-amber-900" />
+                                    <span>{isHi ? "मुख्य" : "Primary"}</span>
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-[10px] text-gray-400 font-semibold block mt-0.5">
+                                {h.hiveCode}
+                              </span>
+                            </div>
                           </div>
 
                           {isReady ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10.5px] font-bold shrink-0">
-                              <span>✓</span>
+                              <CheckCircle2 size={11} className="text-emerald-700" />
                               <span>{isHi ? "तैयार" : "Ready"}</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200 text-[10.5px] font-semibold shrink-0">
-                              <span>⏳</span>
+                              <Clock size={11} className="text-gray-500" />
                               <span>{isHi ? "पक रहा" : "Maturing"}</span>
                             </span>
                           )}
@@ -645,18 +664,21 @@ export default function BeekeeperHarvestPage() {
 
                         {/* Bottom selection feedback */}
                         <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/40">
-                          <span className="text-[11px] text-gray-600 font-medium">
+                          <span className="text-[11px] text-gray-600 font-medium truncate">
                             {numWeight > 0 ? `${numWeight.toFixed(1)} kg` : ""}{" "}
                             {h.flowerSource ? `• ${h.flowerSource.split("(")[0].trim()}` : ""}
                           </span>
-                          <span className={`text-xs font-bold flex items-center gap-1 ${isSelected ? "text-amber-900 font-extrabold" : "text-gray-400"}`}>
+                          <span className={`text-xs font-bold flex items-center gap-1 shrink-0 ${isSelected ? "text-amber-900 font-extrabold" : "text-gray-400"}`}>
                             {isSelected ? (
                               <>
                                 <CheckCircle2 size={13} className="text-amber-700" />
                                 <span>{isHi ? "शामिल है" : "Included"}</span>
                               </>
                             ) : (
-                              <span>+ {isHi ? "चुनें" : "Select"}</span>
+                              <>
+                                <Plus size={12} className="text-gray-400" />
+                                <span>{isHi ? "चुनें" : "Select"}</span>
+                              </>
                             )}
                           </span>
                         </div>
@@ -672,7 +694,7 @@ export default function BeekeeperHarvestPage() {
                 return (hive?.latestReading?.weight ?? 0) < 38.0;
               }) && (
                 <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
-                  <span>⚠️</span>
+                  <AlertTriangle size={16} className="text-amber-800 shrink-0" />
                   <span>
                     {isHi
                       ? "सावधानी: चयनित बक्सों में से कुछ का वजन 38.0 kg से कम है। अपरिपक्व शहद में नमी 20% से अधिक हो सकती है।"
@@ -713,7 +735,7 @@ export default function BeekeeperHarvestPage() {
                     {isHi ? "आपने कितना शहद निकाला? (किलो)" : "How much honey did you collect?"}
                   </label>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span>✓</span>
+                    <Check size={11} className="text-emerald-700" />
                     <span>{isHi ? "स्केल से सिंक्ड" : "From connected scale"}</span>
                   </span>
                 </div>
@@ -733,8 +755,8 @@ export default function BeekeeperHarvestPage() {
                   </span>
                 </div>
                 {selectedHiveCodes.length > 0 && (
-                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1 flex items-center gap-1">
-                    <span>✓</span>
+                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1 flex items-center gap-1.5">
+                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
                     <span>
                       {selectedHiveCodes.length > 1
                         ? isHi
@@ -758,7 +780,7 @@ export default function BeekeeperHarvestPage() {
                     {isHi ? "फूल / फसल (Flower / Crop)" : "Flower / Crop"}
                   </label>
                   <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span>🌸</span>
+                    <Flower2 size={11} className="text-amber-800" />
                     <span>{isHi ? "छत्ते के डेटा से जुड़ा" : "Added from hive data"}</span>
                   </span>
                 </div>
@@ -773,7 +795,7 @@ export default function BeekeeperHarvestPage() {
                   >
                     {primaryHive?.flowerSource && (
                       <option value={primaryHive.flowerSource}>
-                        🌸 {primaryHive.flowerSource} ({isHi ? `छत्ता ${primaryHive.hiveCode}` : `From ${primaryHive.hiveCode}`})
+                        {primaryHive.flowerSource} ({isHi ? `छत्ता ${primaryHive.hiveCode}` : `From ${primaryHive.hiveCode}`})
                       </option>
                     )}
                     <option value="Mustard Flower (Sarson)">Mustard Flower (Sarson)</option>
@@ -787,9 +809,7 @@ export default function BeekeeperHarvestPage() {
                     <option value="Sidr / Ber Wild Honey">Sidr / Ber Wild Honey</option>
                     <option value="Jamun (Blackberry Blossom)">Jamun (Blackberry Blossom)</option>
                   </select>
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-xs">
-                    ▼
-                  </span>
+                  <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 </div>
               </div>
 
@@ -809,9 +829,7 @@ export default function BeekeeperHarvestPage() {
                     value={formData.harvestDate}
                     onChange={(e) => setFormData({ ...formData, harvestDate: e.target.value })}
                   />
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none">
-                    📅
-                  </span>
+                  <Calendar size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 </div>
               </div>
 
@@ -822,7 +840,7 @@ export default function BeekeeperHarvestPage() {
                     {isHi ? "निकासी स्थान (Harvest Location)" : "Harvest Location"}
                   </label>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span>✓</span>
+                    <Check size={11} className="text-emerald-700" />
                     <span>{isHi ? "स्वतः भरा गया" : "Added automatically"}</span>
                   </span>
                 </div>
@@ -835,7 +853,7 @@ export default function BeekeeperHarvestPage() {
                   >
                     {primaryHive && (
                       <option value={getHiveLocationStr(primaryHive)}>
-                        📍 {primaryHive.hiveCode}: {getHiveLocationStr(primaryHive)}
+                        {primaryHive.hiveCode}: {getHiveLocationStr(primaryHive)}
                       </option>
                     )}
                     {selectedHiveCodes.slice(1).map((code) => {
@@ -845,39 +863,36 @@ export default function BeekeeperHarvestPage() {
                       if (primaryHive && locStr === getHiveLocationStr(primaryHive)) return null;
                       return (
                         <option key={code} value={locStr}>
-                          📍 {h.hiveCode}: {locStr}
+                          {h.hiveCode}: {locStr}
                         </option>
                       );
                     })}
-                    <optgroup label={isHi ? "🏛️ KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "🏛️ Official KVIC Registered Clusters"}>
+                    <optgroup label={isHi ? "KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "Official KVIC Registered Clusters"}>
                       {KVIC_CLUSTERS.map((c) => {
                         const clusterVal = `${c.name}, ${c.district} (${c.state})`;
                         return (
                           <option key={c.name} value={clusterVal}>
-                            🏛️ {clusterVal}
+                            {clusterVal}
                           </option>
                         );
                       })}
                     </optgroup>
                   </select>
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">
-                    📍
-                  </span>
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-xs">
-                    ▼
-                  </span>
+                  <MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                 </div>
 
                 {/* Compact KVIC Verified trust indicator */}
                 <div className="mt-2 p-2.5 bg-gradient-to-r from-amber-50/80 to-emerald-50/60 border border-amber-200/80 rounded-2xl text-xs flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-base">🏛️</span>
+                    <Award size={15} className="text-amber-800 shrink-0" />
                     <span className="font-bold text-gray-800 text-xs truncate max-w-[70%]">
                       {formData.originLocation}
                     </span>
                   </div>
-                  <span className="text-[10px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full shrink-0">
-                    ✓ KVIC Verified
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full shrink-0">
+                    <CheckCircle2 size={11} className="text-emerald-700" />
+                    <span>KVIC Verified</span>
                   </span>
                 </div>
               </div>
@@ -900,17 +915,18 @@ export default function BeekeeperHarvestPage() {
             </div>
           </div>
 
-          {/* ── 11. Review Card (Check Your Harvest) ── */}
+          {/* ── 11. Review Card (Check Your Harvest with Clean SVG Line Icons) ── */}
           <div className="bg-gradient-to-r from-amber-50/70 via-amber-100/40 to-amber-50/50 p-5 sm:p-6 rounded-3xl border border-amber-300 shadow-2xs space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-lg">📋</span>
+                <FileCheck2 size={17} className="text-amber-800" />
                 <h3 className="font-black text-sm sm:text-base text-gray-900 font-[family-name:var(--font-outfit)]">
                   {isHi ? "अपनी निकासी की जांच करें" : "Check Your Harvest"}
                 </h3>
               </div>
-              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full">
-                ✓ KVIC Verified
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full">
+                <CheckCircle2 size={12} className="text-emerald-700" />
+                <span>KVIC Verified</span>
               </span>
             </div>
 
@@ -920,58 +936,63 @@ export default function BeekeeperHarvestPage() {
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-1 text-xs">
               <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
-                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
-                  {isHi ? "छत्ते" : "Hives"}
-                </span>
+                <div className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold mb-0.5 uppercase">
+                  <Hexagon size={11} className="text-amber-800" />
+                  <span>{isHi ? "छत्ते" : "Hives"}</span>
+                </div>
                 <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate">
-                  🐝 {selectedHiveCodes.length} {isHi ? "बक्से" : "hives"}
+                  {selectedHiveCodes.length} {isHi ? "बक्से" : "hives"}
                 </span>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
-                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
-                  {isHi ? "शहद भार" : "Honey Weight"}
-                </span>
+                <div className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold mb-0.5 uppercase">
+                  <Scale size={11} className="text-amber-800" />
+                  <span>{isHi ? "शहद भार" : "Honey Weight"}</span>
+                </div>
                 <span className="font-extrabold text-amber-950 text-xs sm:text-sm mt-0.5 block">
-                  🍯 {formData.quantityKg || "0.0"} kg
+                  {formData.quantityKg || "0.0"} kg
                 </span>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
-                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
-                  {isHi ? "फूल स्रोत" : "Flower"}
-                </span>
+                <div className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold mb-0.5 uppercase">
+                  <Flower2 size={11} className="text-amber-800" />
+                  <span>{isHi ? "फूल स्रोत" : "Flower"}</span>
+                </div>
                 <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate">
-                  🌸 {formData.honeyType.split("(")[0].trim()}
+                  {formData.honeyType.split("(")[0].trim()}
                 </span>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
-                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
-                  {isHi ? "तिथि" : "Date"}
-                </span>
+                <div className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold mb-0.5 uppercase">
+                  <Calendar size={11} className="text-amber-800" />
+                  <span>{isHi ? "तिथि" : "Date"}</span>
+                </div>
                 <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block">
-                  📅 {formData.harvestDate}
+                  {formData.harvestDate}
                 </span>
               </div>
 
               <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80 col-span-2 sm:col-span-1">
-                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
-                  {isHi ? "स्थान" : "Location"}
-                </span>
+                <div className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold mb-0.5 uppercase">
+                  <MapPin size={11} className="text-amber-800" />
+                  <span>{isHi ? "स्थान" : "Location"}</span>
+                </div>
                 <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate" title={formData.originLocation}>
-                  📍 {formData.originLocation.split(",")[0]}
+                  {formData.originLocation.split(",")[0]}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* ── 12. Security Section (Expandable Secondary Card) ── */}
+          {/* ── 12. Security Section (Expandable Secondary Card with Clean SVG Icon) ── */}
           <div className="p-4 sm:p-5 bg-white border border-gray-200/90 rounded-3xl space-y-3 shadow-2xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold text-sm shrink-0">
-                  🔒
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 flex items-center justify-center font-bold text-sm shrink-0">
+                  <Lock size={15} />
                 </div>
                 <div>
                   <h4 className="font-extrabold text-xs sm:text-sm text-gray-900">
@@ -988,11 +1009,10 @@ export default function BeekeeperHarvestPage() {
               <button
                 type="button"
                 onClick={() => setShowSecurityDetails((prev) => !prev)}
-                className="text-xs font-bold text-amber-800 hover:text-amber-950 underline self-start sm:self-auto cursor-pointer"
+                className="text-xs font-bold text-amber-800 hover:text-amber-950 underline self-start sm:self-auto cursor-pointer inline-flex items-center gap-1"
               >
-                {showSecurityDetails
-                  ? (isHi ? "तकनीकी विवरण छुपाएं ▲" : "Hide technical details ▲")
-                  : (isHi ? "तकनीकी विवरण देखें ▼" : "View technical details ▼")}
+                <span>{showSecurityDetails ? (isHi ? "तकनीकी विवरण छुपाएं" : "Hide technical details") : (isHi ? "तकनीकी विवरण देखें" : "View technical details")}</span>
+                {showSecurityDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>
             </div>
 
@@ -1014,12 +1034,12 @@ export default function BeekeeperHarvestPage() {
           {/* Error display if any */}
           {error && (
             <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold rounded-2xl flex items-center gap-2.5">
-              <span className="text-base">⚠️</span>
+              <AlertTriangle size={16} className="text-rose-600 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* ── 13. Primary Action Button ── */}
+          {/* ── 13. Primary Action Button (Clean SVG Icon, No Emojis) ── */}
           <div className="pt-2">
             <button
               type="submit"
@@ -1028,13 +1048,14 @@ export default function BeekeeperHarvestPage() {
             >
               {loading ? (
                 <>
-                  <span className="animate-spin text-lg">⏳</span>
+                  <span className="w-4 h-4 border-2 border-[#1C1308] border-t-transparent rounded-full animate-spin" />
                   <span>{isHi ? "निकासी सुरक्षित की जा रही है..." : "Securing your harvest..."}</span>
                 </>
               ) : (
                 <>
-                  <span className="text-lg">🍯</span>
-                  <span>{isHi ? "शहद निकासी सुरक्षित रूप से दर्ज करें →" : "Securely Record Harvest →"}</span>
+                  <ShieldCheck size={18} className="text-[#1C1308]" />
+                  <span>{isHi ? "शहद निकासी सुरक्षित रूप से दर्ज करें" : "Securely Record Harvest"}</span>
+                  <ArrowRight size={17} className="text-[#1C1308]" />
                 </>
               )}
             </button>
@@ -1093,8 +1114,8 @@ export default function BeekeeperHarvestPage() {
                 {/* Watermark badge */}
                 <div className="flex items-center justify-between border-b border-gray-100 pb-4">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 flex items-center justify-center font-bold text-sm">
-                      🏛️
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 flex items-center justify-center">
+                      <Award size={18} className="text-amber-700" />
                     </div>
                     <div>
                       <span className="text-[10px] font-bold text-amber-800 uppercase tracking-widest block">
@@ -1198,9 +1219,10 @@ export default function BeekeeperHarvestPage() {
                         selectedHiveCodes.map((code, i) => (
                           <span
                             key={code}
-                            className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold"
+                            className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold inline-flex items-center gap-1"
                           >
-                            {code} {i === 0 && "★"}
+                            <span>{code}</span>
+                            {i === 0 && <Star size={10} className="fill-amber-700 text-amber-700" />}
                           </span>
                         ))
                       ) : (
@@ -1265,7 +1287,7 @@ export default function BeekeeperHarvestPage() {
                     target="_blank"
                     className="flex-1 min-w-[170px] bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                   >
-                    <span>🔐</span>
+                    <Lock size={13} />
                     <span>{isHi ? "क्रिप्टोग्राफ़िक ऑडिट लेजर" : "Cryptographic Audit Ledger"}</span>
                   </Link>
 
@@ -1275,9 +1297,8 @@ export default function BeekeeperHarvestPage() {
                     className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                     title="Preview how this batch will look to consumers once processed & bottled"
                   >
-                    <span>🔍</span>
-                    <span>{isHi ? "सार्वजनिक ट्रेस देखें" : "Preview Public Trace"}</span>
                     <ExternalLink size={13} />
+                    <span>{isHi ? "सार्वजनिक ट्रेस देखें" : "Preview Public Trace"}</span>
                   </Link>
 
                   {/* Processing Van feature — hidden until backend is ready
@@ -1285,7 +1306,7 @@ export default function BeekeeperHarvestPage() {
                     href="/dashboard/beekeeper/processing-van"
                     className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                   >
-                    <span>🚚</span>
+                    <Package size={13} />
                     <span>{isHi ? "प्रोसेसिंग वैन को सौंपें" : "Dispatch to Van / CFC"}</span>
                   </Link>
                   */}
@@ -1316,7 +1337,7 @@ export default function BeekeeperHarvestPage() {
                 {/* Header of Tag */}
                 <div className="border-b border-amber-200 pb-3">
                   <div className="flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-800 mb-0.5">
-                    <span>🐝</span>
+                    <ShieldCheck size={13} className="text-amber-800" />
                     <span>HONEY BATCH VERIFICATION PASSPORT</span>
                   </div>
                   <h4 className="text-base font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
@@ -1337,9 +1358,9 @@ export default function BeekeeperHarvestPage() {
                       level="H"
                       includeMargin={true}
                       imageSettings={{
-                        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>🍯</text></svg>",
-                        height: 34,
-                        width: 34,
+                        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d97706'><path d='M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z'/><path d='M12 6a3 3 0 0 1 3 3c0 2-3 5-3 5s-3-3-3-5a3 3 0 0 1 3-3z' fill='%23ffffff'/></svg>",
+                        height: 32,
+                        width: 32,
                         excavate: true,
                       }}
                     />
