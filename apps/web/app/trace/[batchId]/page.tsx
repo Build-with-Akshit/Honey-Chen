@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
-import DangerTakeover from "@/components/ui/DangerTakeover";
+import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
 
 function StatusGlyph({
@@ -77,7 +77,24 @@ export default function ConsumerTracePage() {
   });
   const [loading, setLoading] = useState(!data);
   const [error, setError] = useState("");
-  const [dangerAcked, setDangerAcked] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const cancelSpeechRef = useRef<(() => void) | null>(null);
+
+  const stopSpeech = useCallback(() => {
+    if (cancelSpeechRef.current) {
+      cancelSpeechRef.current();
+      cancelSpeechRef.current = null;
+    } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, [stopSpeech]);
 
   const fetchConsumerPassport = useCallback(async () => {
     if (!batchId) return;
@@ -283,18 +300,40 @@ export default function ConsumerTracePage() {
   const inDanger = isTampered || isRecalled;
   const verdictState = inDanger ? "fail" : data.verified ? "ok" : "warn";
 
+  const handleSpeakAlert = useCallback(async () => {
+    if (speaking) {
+      stopSpeech();
+      return;
+    }
+    const reasonText = data.recallReason || (isTampered ? "Cryptographic hash mismatch" : "Product recall active");
+    const script = isTampered
+      ? (isHi
+          ? "चेतावनी! इस शहद के डेटा में अनधिकृत छेड़छाड़ पाई गई है। इसका Keccak-256 हैश ब्लॉकचेन से मेल नहीं खाता। कृपया इस शहद का सेवन न करें।"
+          : "Warning! Tampering detected in this honey batch. Cryptographic hash does not match the blockchain. Do not consume.")
+      : (isHi
+          ? `सावधानी! KVIC अधिकारियों ने यह बैच वापस ले लिया है। कारण: ${reasonText}। कृपया इसका सेवन न करें और बोतल को विक्रेता को वापस लौटाएं।`
+          : `Alert! Authorities have recalled this honey batch. Reason: ${reasonText}. Please do not consume and return the bottle to point of sale.`);
+
+    const cancelFn = await speakSpeechText({
+      text: script,
+      language: isHi ? "hi" : "en",
+      onStart: () => setSpeaking(true),
+      onEnd: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+      onError: () => {
+        setSpeaking(false);
+        cancelSpeechRef.current = null;
+      },
+    });
+    cancelSpeechRef.current = cancelFn;
+  }, [speaking, isTampered, isHi, data, stopSpeech]);
+
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 pb-12 pt-3 font-sans">
-      {/* Danger Takeover Modal if batch is compromised */}
-      <DangerTakeover
-        open={inDanger && !dangerAcked}
-        kind={isTampered ? "tamper" : "recall"}
-        reason={data.recallReason || (isTampered ? "Cryptographic hash mismatch" : "Product recall active")}
-        onAcknowledge={() => setDangerAcked(true)}
-      />
-
       {/* ── Top Bar: Brand and Batch Identifier ── */}
-      <header className="flex items-center justify-between gap-2 py-2.5 border-b border-amber-200/60 mb-4">
+      <header className="flex items-center justify-between gap-2 py-2.5 border-b border-amber-200/60 mb-3">
         <div className="flex items-center gap-2">
           <Image src="/apple-icon.png" alt="HoneyChain" width={22} height={22} className="rounded-md object-contain shadow-2xs" />
           <span className="font-bold text-xs tracking-wider uppercase text-amber-900 font-[family-name:var(--font-outfit)]">
@@ -311,6 +350,73 @@ export default function ConsumerTracePage() {
           </span>
         </div>
       </header>
+
+      {/* ── Emergency Safety Directive Card (In-Page, Non-Intrusive, Highly Visible) ── */}
+      {inDanger && (
+        <section className="mb-4 rounded-3xl bg-gradient-to-br from-rose-500/10 via-rose-100/40 to-white border-2 border-rose-300 shadow-sm p-5 text-left space-y-3 relative overflow-hidden">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+              <AppIcon name={isTampered ? "warn" : "cross"} size={22} ariaLabel="" />
+            </div>
+            <div className="flex-1 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 border border-rose-300">
+                  {isTampered ? (isHi ? "ब्लॉकचेन मिसमैच" : "Tamper Alert") : (isHi ? "खाद्य सुरक्षा आदेश" : "Official Food Safety Recall")}
+                </span>
+                <span className="text-[10px] font-mono font-bold text-rose-800/80">KVIC Directive #2026</span>
+              </div>
+              <h2 className="text-base font-black text-rose-950 font-[family-name:var(--font-outfit)] leading-snug">
+                {isTampered
+                  ? (isHi ? "उत्पाद छेड़छाड़ चेतावनी — सेवन न करें" : "Cryptographic Tamper Alert — Do Not Consume")
+                  : (isHi ? "आधिकारिक बैच रिकॉल — सेवन न करें" : "Official Batch Recall — Do Not Consume")}
+              </h2>
+              <p className="text-xs text-rose-900/85 leading-relaxed">
+                {isTampered
+                  ? (isHi
+                      ? "इस बोतल का डेटा ब्लॉकचेन पर दर्ज अपरिवर्तनीय रिकॉर्ड से मेल नहीं खाता है। संभावित मिलावट या अनधिकृत फेरबदल।"
+                      : "This bottle's metadata does not match the immutable blockchain record. Suspected illicit blending or unauthorized tampering.")
+                  : (data.recallReason || (isHi
+                      ? "अधिकारियों ने यह बैच वापस ले लिया है: बाजार निगरानी परीक्षण (NMR / C4) के बाद विसंगति पाई गई।"
+                      : "Authorities have recalled this batch: Product anomaly detected via post-market NMR / C4 testing."))}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-rose-100/80 border border-rose-200 text-xs text-rose-950 flex items-start gap-2">
+            <span className="text-base leading-none shrink-0">🚫</span>
+            <p className="text-[11px] font-medium leading-snug">
+              {isHi
+                ? "उपभोक्ता निर्देश: कृपया इस शहद का सेवन न करें। बोतल को विक्रेता को वापस करके 100% रिफंड प्राप्त करें।"
+                : "Consumer Directive: Do not consume this product. Return jar to your retailer or contact KVIC enforcement for a full refund."}
+            </p>
+          </div>
+
+          {/* Audio & Status Row */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleSpeakAlert}
+              className="py-2 px-3.5 rounded-xl border border-rose-300 bg-white hover:bg-rose-50 active:scale-98 text-rose-900 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            >
+              {speaking ? (
+                <>
+                  <AppIcon name="cross" size={14} ariaLabel="" className="text-rose-600" />
+                  <span>{isHi ? "आवाज रोकें" : "Stop Audio Directive"}</span>
+                </>
+              ) : (
+                <>
+                  <AppIcon name="listen" size={14} ariaLabel="" className="text-rose-700" />
+                  <span>{isHi ? "ऑडियो निर्देश सुनें" : "Listen Audio Directive"}</span>
+                </>
+              )}
+            </button>
+
+            <span className="text-[10px] text-rose-700 font-bold bg-white/80 px-2 py-1 rounded-lg border border-rose-200">
+              {isHi ? "सुरक्षा निर्देश लागू" : "Enforcement Active"}
+            </span>
+          </div>
+        </section>
+      )}
 
       {/* ── Verdict Hero Banner ── */}
       <section className="bg-white rounded-3xl border border-amber-200/90 shadow-sm p-6 text-center relative overflow-hidden">

@@ -7,7 +7,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import { honeyApi } from "@/lib/api";
 import AppIcon from "@/components/icons/AppIcon";
-import DangerTakeover from "@/components/ui/DangerTakeover";
 import { QRCodeSVG } from "qrcode.react";
 
 export default function StakeholderVerifyPage() {
@@ -303,12 +302,59 @@ export default function StakeholderVerifyPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-4xl px-4 py-8 space-y-6">
-      <DangerTakeover
-        open={inDanger && !dangerAcked}
-        kind={isTampered ? "tamper" : "recall"}
-        reason={data?.recallDetails?.reason || (isTampered ? "Tampered hash discrepancy" : "Recall active")}
-        onAcknowledge={() => setDangerAcked(true)}
-      />
+      {/* ── Prominent Audit Alert Banner (Non-Blocking, High-Impact) ── */}
+      {inDanger && (
+        <div className={`p-5 rounded-3xl border shadow-sm transition-all ${
+          isTampered
+            ? "bg-rose-50/90 border-rose-300 text-rose-950"
+            : "bg-red-50/90 border-red-300 text-red-950"
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+                isTampered ? "bg-rose-600 text-white" : "bg-red-600 text-white"
+              }`}>
+                <AppIcon name={isTampered ? "warn" : "cross"} size={22} ariaLabel="" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-black text-sm uppercase tracking-wider font-[family-name:var(--font-outfit)]">
+                    {isTampered
+                      ? (isHi ? "🚨 ब्लॉकचेन डेटाबेस छेड़छाड़ का पता चला" : "🚨 Cryptographic Integrity Breach Detected")
+                      : (isHi ? "⛔ आधिकारिक बैच रिकॉल आदेश सक्रिय" : "⛔ Official Batch Regulatory Recall Active")}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-white/90 text-red-700 border border-red-200 uppercase tracking-wider">
+                    {isTampered ? "Hash Discrepancy" : "Food Safety Order"}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-gray-700 max-w-2xl">
+                  {isTampered
+                    ? (isHi
+                        ? "ऑफ-चेन PostgreSQL डेटाबेस रिकॉर्ड स्मार्ट कॉन्ट्रैक्ट में एंकर किए गए Keccak-256 हैश से मेल नहीं खाते हैं। अनधिकृत ऑफ-चेन बदलाव का तुरंत पता चला।"
+                        : "Off-chain PostgreSQL records fail cryptographic validation against the smart contract Keccak-256 root. Unauthorized off-chain modification was detected.")
+                    : (data?.recallDetails?.reason || (isHi
+                        ? "बाजार निगरानी परीक्षण (NMR / C4) के बाद KVIC खाद्य सुरक्षा निदेशालय द्वारा यह बैच वापस ले लिया गया है।"
+                        : "Official safety recall issued by KVIC Quality Directorate following post-market NMR / C4 anomaly."))}
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0 flex items-center gap-2 self-end sm:self-center">
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById("sih-sandbox");
+                  if (el) el.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span>{isHi ? "सैंडबॉक्स में जांचें" : "Inspect in Sandbox"}</span>
+                <span>↓</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Top Header & Navigation ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-4">
@@ -760,62 +806,163 @@ export default function StakeholderVerifyPage() {
         </div>
       </section>
 
-      {/* ── SIH 2026 Live Attack Simulation Toolkit (Only for Authorized Stakeholders/Judges) ── */}
-      <section className="bg-gradient-to-br from-amber-500/10 via-amber-100/40 to-white rounded-3xl border border-amber-300/80 shadow-xs p-5 sm:p-6 space-y-3">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded">
-            SIH 2026 Evaluation Sandbox
-          </span>
-          <h3 className="text-base font-black text-gray-900 mt-1 font-[family-name:var(--font-outfit)]">
-            Live Attack & Blockchain Tamper Detection Simulation
-          </h3>
-          <p className="text-xs text-gray-600 mt-0.5">
-            {isHi
-              ? "यह टूल साबित करता है कि यदि कोई डेटाबेस में अनधिकृत बदलाव करता है, तो ब्लॉकचेन हैश मिसमैच तुरंत अलार्म बजा देता है:"
-              : "Demonstrate live to evaluators how HoneyChain instantly flags off-chain database tampering:"}
-          </p>
+      {/* ── SIH 2026 Live Attack Simulation & Defense Center ── */}
+      <section
+        id="sih-sandbox"
+        className="bg-gradient-to-br from-amber-500/10 via-amber-100/30 to-white rounded-3xl border-2 border-amber-300 shadow-sm p-5 sm:p-7 space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-200/80 pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-amber-900 bg-amber-200/90 px-2.5 py-0.5 rounded-full border border-amber-300">
+                SIH 2026 Live Evaluation Sandbox
+              </span>
+              <span className="text-[10px] font-bold text-gray-500">Interactive Evaluator Toolkit</span>
+            </div>
+            <h3 className="text-lg font-black text-gray-900 mt-1 font-[family-name:var(--font-outfit)]">
+              Live Attack & Regulatory Recall Simulation Engine
+            </h3>
+            <p className="text-xs text-gray-600 mt-0.5 max-w-xl leading-relaxed">
+              {isHi
+                ? "मूल्यांकनकर्ताओं को लाइव प्रदर्शित करें कि कैसे हनीचेन ऑफ-चेन डेटाबेस छेड़छाड़ को पकड़ता है और खाद्य सुरक्षा रिकॉल को लागू करता है:"
+                : "Demonstrate live to evaluators how HoneyChain detects off-chain database tampering and enforces food safety recalls:"}
+            </p>
+          </div>
+
+          <div className="shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-bold text-amber-900 shadow-2xs">
+              <span className={`w-2 h-2 rounded-full ${inDanger ? "bg-red-500 animate-ping" : "bg-emerald-500"}`} />
+              <span>Status: {inDanger ? (isTampered ? "Tampered" : "Recalled") : "Secure & Verified"}</span>
+            </span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          {!isTampered ? (
-            <button
-              onClick={() => handleTamperAction("tamper")}
-              disabled={busy}
-              className="py-3 px-4 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
-            >
-              <AppIcon name="warn" size={16} ariaLabel="" />
-              <span>{isHi ? "डेटाबेस छेड़छाड़ का अनुकरण करें" : "Simulate Database Tampering"}</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => handleTamperAction("restore")}
-              disabled={busy}
-              className="py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
-            >
-              <AppIcon name="refresh" size={16} ariaLabel="" />
-              <span>{isHi ? "प्रमाणित रिकॉर्ड पुनर्स्थापित करें" : "Restore Authentic Record"}</span>
-            </button>
-          )}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* ── Track A: Off-Chain Database Tamper Simulation ── */}
+          <div className={`p-5 rounded-2xl border transition-all ${
+            isTampered
+              ? "bg-rose-50/90 border-rose-300 shadow-xs"
+              : "bg-white border-gray-200/90 shadow-2xs"
+          } space-y-3.5`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-base leading-none">🛡️</span>
+                <h4 className="text-xs font-black uppercase tracking-wider text-gray-900 font-[family-name:var(--font-outfit)]">
+                  1. Off-Chain Database Tamper
+                </h4>
+              </div>
+              <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase ${
+                isTampered
+                  ? "bg-rose-100 text-rose-800 border border-rose-300"
+                  : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+              }`}>
+                {isTampered ? "Tampered State" : "Verified Authentic"}
+              </span>
+            </div>
 
-          {!isRecalled ? (
-            <button
-              onClick={() => handleRecallAction("recall")}
-              disabled={busy}
-              className="py-3 px-4 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
-            >
-              <AppIcon name="warn" size={16} ariaLabel="" />
-              <span>{isHi ? "बैच रिकॉल ट्रिगर करें" : "Trigger Emergency Recall"}</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => handleRecallAction("restore")}
-              disabled={busy}
-              className="py-3 px-4 rounded-xl bg-gray-700 hover:bg-gray-800 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all"
-            >
-              <AppIcon name="refresh" size={16} ariaLabel="" />
-              <span>{isHi ? "रिकॉल वापस लें" : "Revoke Batch Recall"}</span>
-            </button>
-          )}
+            <p className="text-xs text-gray-600 leading-relaxed">
+              {isHi
+                ? "एक हमलावर को सीधे डेटाबेस (PostgreSQL) में शहद का वजन या फ्लोरा बदलते हुए अनुकरण करता है। ब्लॉकचेन तुरंत हैश विसंगति को पकड़ लेता है।"
+                : "Simulates a corrupt insider altering batch quantity or floral source directly in PostgreSQL. HoneyChain's Keccak-256 smart contract comparison catches it instantly."}
+            </p>
+
+            {isTampered && (
+              <div className="p-3 rounded-xl bg-white border border-rose-200 text-[11px] space-y-1.5 font-mono text-gray-700 shadow-2xs">
+                <div className="flex justify-between border-b border-gray-100 pb-1">
+                  <span className="text-gray-400">Net Quantity:</span>
+                  <span className="text-rose-700 font-bold">15.0 KG ➔ 27.5 KG (+12.5 KG unauthorized)</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-400">Flora Metadata:</span>
+                  <span className="text-rose-700 font-bold">Adulterated with Sugar Syrup</span>
+                </div>
+              </div>
+            )}
+
+            <div>
+              {!isTampered ? (
+                <button
+                  type="button"
+                  onClick={() => handleTamperAction("tamper")}
+                  disabled={busy}
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-700 hover:bg-amber-800 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
+                >
+                  <AppIcon name="warn" size={16} ariaLabel="" />
+                  <span>{isHi ? "डेटाबेस छेड़छाड़ का अनुकरण करें" : "Simulate Database Tamper Attack"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleTamperAction("restore")}
+                  disabled={busy}
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
+                >
+                  <AppIcon name="refresh" size={16} ariaLabel="" />
+                  <span>{isHi ? "प्रमाणित रिकॉर्ड पुनर्स्थापित करें" : "Restore Authentic Database Record"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* ── Track B: KVIC Emergency Batch Recall ── */}
+          <div className={`p-5 rounded-2xl border transition-all ${
+            isRecalled
+              ? "bg-red-50/90 border-red-300 shadow-xs"
+              : "bg-white border-gray-200/90 shadow-2xs"
+          } space-y-3.5`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-base leading-none">⚖️</span>
+                <h4 className="text-xs font-black uppercase tracking-wider text-gray-900 font-[family-name:var(--font-outfit)]">
+                  2. Regulatory Safety Recall
+                </h4>
+              </div>
+              <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase ${
+                isRecalled
+                  ? "bg-red-100 text-red-800 border border-red-300"
+                  : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+              }`}>
+                {isRecalled ? "Recall Active" : "Market Cleared"}
+              </span>
+            </div>
+
+            <p className="text-xs text-gray-600 leading-relaxed">
+              {isHi
+                ? "KVIC खाद्य सुरक्षा प्राधिकरण द्वारा आपातकालीन रिकॉल जारी करने का अनुकरण करता है। सभी उपभोक्ता QR पृष्ठों पर सुरक्षा चेतावनी दिखाई देती है।"
+                : "Simulates KVIC authorities issuing an emergency safety recall after post-market surveillance. Instantly locks supply chain and broadcasts consumer advisories."}
+            </p>
+
+            {isRecalled && (
+              <div className="p-3 rounded-xl bg-white border border-red-200 text-[11px] space-y-1 text-gray-700 shadow-2xs">
+                <span className="font-bold text-red-900 block">KVIC Food Safety Order:</span>
+                <p className="text-gray-600">Product anomaly detected via post-market NMR / C4 testing. Distribution halted.</p>
+              </div>
+            )}
+
+            <div>
+              {!isRecalled ? (
+                <button
+                  type="button"
+                  onClick={() => handleRecallAction("recall")}
+                  disabled={busy}
+                  className="w-full py-2.5 px-4 rounded-xl bg-red-700 hover:bg-red-800 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
+                >
+                  <AppIcon name="warn" size={16} ariaLabel="" />
+                  <span>{isHi ? "बैच रिकॉल ट्रिगर करें" : "Trigger Emergency Safety Recall"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleRecallAction("restore")}
+                  disabled={busy}
+                  className="w-full py-2.5 px-4 rounded-xl bg-gray-800 hover:bg-gray-900 active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
+                >
+                  <AppIcon name="refresh" size={16} ariaLabel="" />
+                  <span>{isHi ? "रिकॉल वापस लें (Restore)" : "Revoke Batch Recall Directive"}</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </section>
     </div>
