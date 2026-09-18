@@ -112,7 +112,9 @@ export default function ConsumerTracePage() {
       const res = await fetch(url);
       if (!res.ok) {
         const errData = await res.json();
+        setData(null);
         setError(errData.error || "Batch not found on the blockchain registry.");
+        try { localStorage.removeItem(`trace_${batchId}`); } catch {}
         return;
       }
       const json = await res.json();
@@ -121,7 +123,9 @@ export default function ConsumerTracePage() {
       try { localStorage.setItem(`trace_${batchId}`, JSON.stringify(json)); } catch {}
     } catch (err: any) {
       console.error("Trace load error:", err);
-      if (!data) setError("Failed to fetch honey authenticity data.");
+      setData(null);
+      setError("Failed to fetch honey authenticity data.");
+      try { localStorage.removeItem(`trace_${batchId}`); } catch {}
     } finally {
       setLoading(false);
     }

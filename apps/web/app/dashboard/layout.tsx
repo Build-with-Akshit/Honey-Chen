@@ -280,9 +280,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const navItems = (NAV_ITEMS[user.role] || []).filter((item) => item.path !== "/dashboard/profile");
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--page)] print:bg-white print:min-h-0 print:block">
+    <div className="min-h-screen w-full flex flex-col bg-[var(--page)] print:bg-white print:min-h-0 print:block">
       {/* Workspace Row: Sidebar + Main Content */}
-      <div className="flex flex-1 min-w-0 print:block">
+      <div className="flex flex-1 w-full min-w-0 print:block">
         {/* Sidebar Overlay (Mobile) */}
         {sidebarOpen && (
           <div className="fixed inset-0 z-30 bg-black/20 md:hidden no-print print:hidden" onClick={() => setSidebarOpen(false)} />
@@ -291,7 +291,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Sidebar */}
         <aside
           className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
-            } sidebar no-print print:hidden fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
+            } sidebar no-print print:hidden fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen md:self-start flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
         >
         {/* Logo & Sidebar Toggle Header */}
         <div
@@ -523,10 +523,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Main content */}
-      <main className="flex min-w-0 flex-1 flex-col print:block print:w-full print:m-0 print:p-0">
+      <main className="flex min-w-0 w-full flex-1 flex-col print:block print:w-full print:m-0 print:p-0">
         {/* Top bar */}
         <header
-          className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs no-print print:hidden"
+          className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs no-print print:hidden w-full min-w-0"
           style={{ borderColor: "var(--line)" }}
         >
           {/* Slim route-transition progress bar */}
@@ -535,28 +535,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="h-full bg-gradient-to-r from-amber-400 via-amber-500 to-amber-300 animate-[navprogress_1.2s_ease-in-out_infinite] rounded-full" style={{ width: '40%' }} />
             </div>
           )}
-          <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex h-16 items-center justify-between px-3 sm:px-6 lg:px-8 w-full min-w-0">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="rounded-lg p-2 transition-colors hover:bg-gray-100 md:hidden"
+              className="rounded-lg p-2 transition-colors hover:bg-gray-100 md:hidden shrink-0"
               style={{ color: "var(--ink-soft)" }}
               aria-label="Toggle sidebar"
             >
               {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
 
-            <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate">
+            <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate hidden sm:block">
               {user.role === "BEEKEEPER" ? t("dashboardTitle") : ROLE_NAMES[user.role]}
             </h1>
 
             {user.role === "BEEKEEPER" ? (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 text-xs font-semibold text-emerald-800">
+              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 text-xs font-semibold text-emerald-800">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span>KVIC Sonipat Node · Active</span>
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-gray-50/90 text-xs font-medium text-gray-700">
+              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-gray-50/90 text-xs font-medium text-gray-700">
                 <span className="text-gray-500">{t("wallet.network")}:</span>
                 {wallet.isConnected ? (
                   wallet.isCorrectNetwork ? (
@@ -580,36 +580,37 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             )}
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {isBeekeeper && <BeekeeperVoiceButton />}
 
             <button
               type="button"
               onClick={() => cycleLanguage()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-xs shrink-0"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 sm:px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-xs shrink-0"
               aria-label={t("language")}
             >
               <AppIcon name="language" size={15} ariaLabel="" />
               <span>{t("lang.toggle")}</span>
             </button>
             {wallet.isConnected ? (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {!wallet.isCorrectNetwork && (
                   <button
                     onClick={wallet.switchNetwork}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors shadow-xs cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors shadow-xs cursor-pointer"
                   >
-                    <AppIcon name="warn" size={14} ariaLabel="" /> Switch Network
+                    <AppIcon name="warn" size={14} ariaLabel="" />
+                    <span className="hidden sm:inline">Switch Network</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={wallet.openModal}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 px-3 text-xs font-mono font-semibold text-gray-800 shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 px-2 sm:px-3 text-xs font-mono font-semibold text-gray-800 shadow-xs transition-colors cursor-pointer max-w-[130px] sm:max-w-none"
                   title="View wallet details"
                 >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>{wallet.shortAddress}</span>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="truncate">{wallet.shortAddress}</span>
                 </button>
               </div>
             ) : (
@@ -623,7 +624,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       wallet.connect();
                     }
                   }}
-                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 sm:px-4 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                     wallet.isConnecting
                       ? "bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200 active:scale-[0.98] shadow-xs"
                       : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-sm hover:shadow-md active:scale-[0.98] border-amber-600/30"
@@ -656,8 +657,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <div className={`p-4 sm:p-6 lg:p-8 flex-1 print:p-0 print:m-0 print:block ${isBeekeeper ? "pb-24 md:pb-12 print:pb-0" : ""}`}>
-          <div className="mx-auto max-w-6xl min-w-0 print:max-w-none print:w-full print:p-0">{children}</div>
+        <div className={`p-3 sm:p-6 lg:p-8 flex-1 w-full max-w-full min-w-0 box-border print:p-0 print:m-0 print:block ${isBeekeeper ? "pb-24 md:pb-12 print:pb-0" : ""}`}>
+          <div className="mx-auto w-full max-w-6xl min-w-0 print:max-w-none print:w-full print:p-0">{children}</div>
         </div>
       </main>
     </div>

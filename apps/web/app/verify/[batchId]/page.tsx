@@ -61,7 +61,12 @@ export default function StakeholderVerifyPage() {
       } catch {}
     } catch (err: any) {
       console.error("Verification audit ledger fetch error:", err);
-      if (!data) setError(err.message || "Failed to load internal audit ledger.");
+      setData(null);
+      setError(err.message || "Batch not found on HoneyChain registry.");
+      try {
+        const cacheKey = jParam ? `verify_${batchId}_${jParam}` : `verify_${batchId}`;
+        localStorage.removeItem(cacheKey);
+      } catch {}
     } finally {
       setLoading(false);
     }
@@ -245,6 +250,48 @@ export default function StakeholderVerifyPage() {
             <div className="skeleton h-16 rounded-xl" />
             <div className="skeleton h-16 rounded-xl" />
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Error / Batch Not Found View ──
+  if (error || (!loading && !data)) {
+    return (
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 border border-amber-300 flex items-center justify-center shadow-sm mb-4">
+          <AppIcon name="warn" size={28} ariaLabel="" className="text-amber-800" />
+        </div>
+
+        <span className="text-[11px] font-black uppercase tracking-widest text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-full border border-amber-200">
+          HoneyChain Registry
+        </span>
+
+        <h1 className="text-2xl font-black text-gray-900 mt-3 font-[family-name:var(--font-outfit)]">
+          {isHi ? "बैच नहीं मिला" : "Honey Batch Not Found"}
+        </h1>
+
+        <p className="text-xs text-gray-600 mt-2 leading-relaxed max-w-xs">
+          {error || (isHi ? "यह बैच ब्लॉकचेन या रजिस्ट्री में पंजीकृत नहीं है।" : "This batch ID is not registered on the official HoneyChain ledger.")}
+        </p>
+
+        <p className="mt-3 font-mono text-xs text-gray-500 bg-gray-100 border border-gray-200 px-3 py-1.5 rounded-xl font-bold">
+          {batchId}
+        </p>
+
+        <div className="mt-6 flex flex-col sm:flex-row items-center gap-2.5 w-full">
+          <Link
+            href="/dashboard"
+            className="btn-primary w-full text-xs font-bold py-2.5 justify-center rounded-xl"
+          >
+            {isHi ? "डैशबोर्ड पर जाएं" : "Go to Dashboard"}
+          </Link>
+          <Link
+            href="/dashboard/beekeeper/batches"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold transition-all"
+          >
+            {isHi ? "सभी बैच देखें" : "View All Batches"}
+          </Link>
         </div>
       </div>
     );

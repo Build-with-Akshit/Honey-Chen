@@ -196,7 +196,7 @@ export default function BeekeeperDashboard() {
   useSetPageAudio(spokenText);
 
   return (
-    <div className="space-y-5 page-enter pb-12 max-w-5xl mx-auto">
+    <div className="space-y-5 page-enter pb-12 w-full max-w-5xl mx-auto min-w-0">
       {/* ── Top Header: Welcoming Greeting ── */}
       <section className="bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-transparent p-4 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div>

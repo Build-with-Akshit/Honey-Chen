@@ -1,13 +1,30 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
+import { useEffect } from "react";
 
 export default function GenericBeekeeperPage() {
   const pathname = usePathname();
+  const router = useRouter();
   const { user } = useAuth();
-  
-  const slug = pathname.split("/").pop() || "feature";
+
+  useEffect(() => {
+    if (pathname.includes("/verify/")) {
+      const parts = pathname.split("/verify/");
+      if (parts[1]) {
+        router.replace(`/verify/${parts[1]}`);
+      }
+    } else if (pathname.includes("/trace/")) {
+      const parts = pathname.split("/trace/");
+      if (parts[1]) {
+        router.replace(`/trace/${parts[1]}`);
+      }
+    }
+  }, [pathname, router]);
+
+  const rawSlug = pathname.split("/").pop() || "feature";
+  const slug = decodeURIComponent(rawSlug);
   const title = slug.charAt(0).toUpperCase() + slug.slice(1);
 
   return (

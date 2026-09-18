@@ -506,7 +506,7 @@ export default function BeekeeperHarvestPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4 print:p-0 print:m-0 print:max-w-none">
+    <div className="space-y-6 w-full max-w-6xl min-w-0 mx-auto pb-16 px-0 sm:px-4 print:p-0 print:m-0 print:max-w-none">
       {/* ── ON-SCREEN INTERACTIVE DASHBOARD VIEW (Suppressed during print when batch is created) ── */}
       <div className={`${createdBatch ? "print:hidden" : ""} space-y-6`}>
         {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
