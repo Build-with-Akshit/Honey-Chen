@@ -362,19 +362,15 @@ export default function BeekeeperDashboard() {
                 <div>
                   {/* Top Bar: Box Number & Ready Badge */}
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                        isReady
-                          ? "bg-amber-500 text-white shadow-xs"
-                          : "bg-amber-100 text-amber-900 border border-amber-200"
-                      }`}>
-                        #{displayIndex}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
+                        <Package size={16} />
                       </div>
-                      <div>
-                        <h4 className="font-extrabold text-sm text-gray-900 leading-tight">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <h4 className="font-extrabold text-sm text-gray-900 whitespace-nowrap">
                           {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
                         </h4>
-                        <span className="text-[10px] text-gray-400 font-mono">
+                        <span className="font-mono text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
                           {hive.hiveCode}
                         </span>
                       </div>
