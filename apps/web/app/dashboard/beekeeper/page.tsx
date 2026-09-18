@@ -476,18 +476,18 @@ export default function BeekeeperDashboard() {
                   {isReady ? (
                     <Link
                       href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
-                      className="w-full bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-2.5 px-3 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center cursor-pointer"
+                      className="btn-primary !min-h-[38px] w-full text-xs font-bold justify-center flex items-center gap-1.5 rounded-xl text-[#1C1308] shadow-xs"
                     >
-                      <Droplets size={14} className="fill-white/30 shrink-0" />
-                      <span>{isHi ? "🍯 शहद निकालें" : "Harvest Honey"}</span>
+                      <Droplets size={14} className="shrink-0" />
+                      <span>{isHi ? "शहद निकालें" : "Harvest"}</span>
                     </Link>
                   ) : (
                     <Link
                       href="/dashboard/beekeeper/iot"
-                      className="w-full bg-gray-100 hover:bg-gray-200 active:scale-[0.98] text-gray-700 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-center cursor-pointer"
+                      className="btn-ghost border border-gray-200 !min-h-[38px] w-full text-xs font-semibold justify-center hover:bg-gray-100 flex items-center gap-1.5 rounded-xl text-gray-700"
                     >
                       <Cpu size={14} className="text-amber-700 shrink-0" />
-                      <span>{isHi ? "सेंसर देखें" : "View Sensors"}</span>
+                      <span>{isHi ? "सेंसर देखें" : "Sensors"}</span>
                     </Link>
                   )}
                 </div>
