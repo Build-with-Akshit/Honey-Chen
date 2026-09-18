@@ -409,12 +409,14 @@ export async function GET(
                     ? "🚨"
                     : "🏪",
         actor: e.actor?.name || "System",
+        actorRole: e.actor?.role || "STAKEHOLDER",
         location: e.location,
         date: e.timestamp?.toLocaleDateString("en-IN", {
           day: "numeric",
           month: "short",
           year: "numeric",
         }),
+        timestamp: e.timestamp,
         txHash: e.txHash,
         notes: e.notes?.replace(/\[(TAMPER_BACKUP|RECALL_NOTICE):\{.*?\}\]/g, "").trim(),
         verified: true,

@@ -209,6 +209,7 @@ export async function GET(
         notes: e.notes ? e.notes.replace(/\[(TAMPER_BACKUP|RECALL_NOTICE):\{.*?\}\]/g, "").trim() : "",
         actorName: e.actor?.name || "KVIC Supply Chain",
         actorRole: e.actor?.role || "STAKEHOLDER",
+        txHash: e.txHash || null,
       })),
       onChainHistory,
     };

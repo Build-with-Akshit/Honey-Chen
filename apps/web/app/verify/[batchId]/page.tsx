@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
@@ -96,6 +96,96 @@ export default function StakeholderVerifyPage() {
       setBusy(false);
     }
   };
+
+  const formatEventDate = (timestampOrDate?: string) => {
+    if (!timestampOrDate) return "";
+    try {
+      const d = new Date(timestampOrDate);
+      if (isNaN(d.getTime())) return timestampOrDate;
+      return d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    } catch {
+      return timestampOrDate;
+    }
+  };
+
+  const formatTx = (hash?: string) => {
+    if (!hash) return "";
+    if (hash.length <= 48) return hash;
+    return `${hash.slice(0, 48)}...`;
+  };
+
+  const groupedJourney = useMemo(() => {
+    const events = data?.journey || [];
+    if (!events.length) return [];
+
+    const result: any[] = [];
+    let i = 0;
+
+    while (i < events.length) {
+      const current = events[i];
+      const isTransferInitiated =
+        current.stage === "PENDING_TRANSFER" ||
+        (current.location && current.location.toLowerCase().includes("transferred on-chain")) ||
+        (current.notes && current.notes.toLowerCase().startsWith("transfer initiated"));
+
+      if (isTransferInitiated) {
+        // Look ahead for corresponding acceptance or rejection event
+        const next = events[i + 1];
+        const isTransferCompletion =
+          next &&
+          (next.location?.toLowerCase().includes("accepted transfer") ||
+           next.location?.toLowerCase().includes("rejected") ||
+           next.stage === "TRANSFER_REJECTED" ||
+           ["PROCESSING", "DISTRIBUTION", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(next.stage));
+
+        if (isTransferCompletion) {
+          result.push({
+            type: "TRANSFER_GROUP",
+            initiated: current,
+            completed: next,
+            status:
+              next.stage === "TRANSFER_REJECTED" || next.location?.toLowerCase().includes("rejected")
+                ? "REJECTED"
+                : "ACCEPTED",
+            stage:
+              next.stage === "PROCESSING"
+                ? "PROCESSING"
+                : (next.stage === "DISTRIBUTION" || next.stage === "DISTRIBUTED")
+                ? "DISTRIBUTION"
+                : next.stage === "RETAIL"
+                ? "RETAIL"
+                : next.stage === "COMPLETED"
+                ? "COMPLETED"
+                : next.stage,
+          });
+          i += 2;
+          continue;
+        } else {
+          result.push({
+            type: "TRANSFER_GROUP",
+            initiated: current,
+            completed: null,
+            status: "PENDING",
+            stage: "IN_TRANSIT",
+          });
+          i++;
+          continue;
+        }
+      }
+
+      result.push({
+        type: "SINGLE",
+        event: current,
+      });
+      i++;
+    }
+
+    return result;
+  }, [data?.journey]);
 
   if (loading || authLoading) {
     return (
@@ -338,48 +428,191 @@ export default function StakeholderVerifyPage() {
         </h2>
 
         <div className="space-y-3">
-          {(data?.journey || []).map((step: any, idx: number) => (
-            <div
-              key={idx}
-              className="p-4 rounded-2xl border border-gray-200 bg-[#fafafa] space-y-2 text-xs"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-gray-900 flex items-center gap-2">
-                  <AppIcon name={
-                    step.stage === "HARVEST" ? "hives"
-                    : step.stage === "PROCESSING" ? "factory"
-                    : step.stage === "LAB_TESTING" || step.stage === "QUALITY_TESTED" ? "lab"
-                    : step.stage === "DISTRIBUTION" ? "truck"
-                    : step.stage === "RETAIL" ? "store"
-                    : step.stage === "RECALLED" ? "warn"
-                    : "batches"
-                  } size={14} ariaLabel="" />
-                  <span className="uppercase">{step.stage}</span>
-                </span>
-                <span className="text-[11px] text-gray-400 font-mono">
-                  {step.date || "2026-09-17"}
-                </span>
-              </div>
+          {(groupedJourney || []).map((item: any, idx: number) => {
+            if (item.type === "TRANSFER_GROUP") {
+              const init = item.initiated;
+              const comp = item.completed;
+              const recipientName =
+                init.notes?.match(/initiated to (.*?)(?:\s*\((.*?)\)|$)/i)?.[1]?.trim() ||
+                init.actor ||
+                "Consignee";
+              const recipientRole =
+                init.actorRole ||
+                init.notes?.match(/\((.*?)\)/)?.[1]?.trim() ||
+                "DISTRIBUTOR";
+              const initDate = formatEventDate(init.timestamp || init.date);
+              const compDate = comp ? formatEventDate(comp.timestamp || comp.date) : null;
+              const actorName = comp?.actor || recipientName;
+              const displayStage = item.stage ? item.stage.toUpperCase() : "DISTRIBUTION";
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-600">
-                <div>
-                  <span className="text-gray-400 block">Actor:</span>
-                  <span className="font-semibold text-gray-800">{step.actor}</span>
-                </div>
-                <div>
-                  <span className="text-gray-400 block">Location:</span>
-                  <span className="font-semibold text-gray-800">{step.location || "Haryana, India"}</span>
-                </div>
-              </div>
+              return (
+                <div
+                  key={`transfer-${idx}`}
+                  className="rounded-2xl border-2 border-blue-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3"
+                >
+                  {/* Top: Transfer Initiated */}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-sm sm:text-base font-bold text-blue-900 leading-snug">
+                        {isHi ? `${recipientName} को हस्तांतरण प्रारंभ` : `Transfer Initiated to ${recipientName}`}
+                      </h4>
+                      {initDate && (
+                        <span className="text-xs text-gray-400 font-mono shrink-0">
+                          {initDate}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Transfer initiated to {recipientName} ({recipientRole})
+                    </p>
+                    {init.txHash && (
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <span className="font-mono text-xs text-blue-700/90 break-all">
+                          Tx: {formatTx(init.txHash)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(init.txHash, `tx_init_${idx}`)}
+                          className="text-[10px] font-bold text-blue-700 hover:underline cursor-pointer"
+                        >
+                          {copiedText === `tx_init_${idx}` ? "Copied!" : "Copy"}
+                        </button>
+                        <a
+                          href={`https://sepolia.etherscan.io/tx/${init.txHash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[10px] text-blue-700 hover:underline cursor-pointer"
+                        >
+                          Sepolia ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
 
-              {step.txHash && (
-                <div className="pt-1">
-                  <span className="text-[10px] text-gray-400 block">Transaction Hash:</span>
-                  <p className="font-mono text-[10px] text-gray-600 break-all">{step.txHash}</p>
+                  {/* Vertical connector line */}
+                  <div className="border-l-2 border-blue-200 h-4 ml-2" />
+
+                  {/* Bottom: Transfer Accepted / Rejected / In Progress */}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      {item.status === "ACCEPTED" ? (
+                        <h4 className="text-sm sm:text-base font-bold text-emerald-700 leading-snug">
+                          {isHi ? `हस्तांतरण स्वीकृत • चरण: ${displayStage}` : `Transfer Accepted • Stage: ${displayStage}`}
+                        </h4>
+                      ) : item.status === "REJECTED" ? (
+                        <h4 className="text-sm sm:text-base font-bold text-rose-700 leading-snug">
+                          {isHi ? `हस्तांतरण अस्वीकृत • चरण: ${displayStage}` : `Transfer Rejected • Stage: ${displayStage}`}
+                        </h4>
+                      ) : (
+                        <h4 className="text-sm sm:text-base font-bold text-amber-700 flex items-center gap-1.5 leading-snug">
+                          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                          {isHi ? "हस्तांतरण प्रक्रिया में • स्वीकृति प्रतीक्षित" : "Transfer in Progress • Awaiting Acceptance"}
+                        </h4>
+                      )}
+                      {compDate && (
+                        <span className="text-xs text-gray-400 font-mono shrink-0">
+                          {compDate}
+                        </span>
+                      )}
+                    </div>
+
+                    {item.status === "ACCEPTED" && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Transfer accepted by {actorName}
+                      </p>
+                    )}
+                    {item.status === "REJECTED" && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Transfer rejected by {actorName}
+                      </p>
+                    )}
+                    {item.status === "PENDING" && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Consignment is currently in transit to {recipientName} ({recipientRole})
+                      </p>
+                    )}
+
+                    {comp?.txHash && (
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <span className="font-mono text-xs text-emerald-700/90 break-all">
+                          Tx: {formatTx(comp.txHash)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(comp.txHash, `tx_comp_${idx}`)}
+                          className="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          {copiedText === `tx_comp_${idx}` ? "Copied!" : "Copy"}
+                        </button>
+                        <a
+                          href={`https://sepolia.etherscan.io/tx/${comp.txHash}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[10px] text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          Sepolia ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
+              );
+            }
+
+            // Single standard stage event
+            const step = item.event;
+            return (
+              <div
+                key={`single-${idx}`}
+                className="p-4 rounded-2xl border border-gray-200 bg-[#fafafa] space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-gray-900 flex items-center gap-2">
+                    <AppIcon name={
+                      step.stage === "HARVEST" ? "hives"
+                      : step.stage === "PROCESSING" ? "factory"
+                      : step.stage === "LAB_TESTING" || step.stage === "QUALITY_TESTED" ? "lab"
+                      : step.stage === "DISTRIBUTION" ? "truck"
+                      : step.stage === "RETAIL" ? "store"
+                      : step.stage === "RECALLED" ? "warn"
+                      : "batches"
+                    } size={14} ariaLabel="" />
+                    <span className="uppercase">{step.stage}</span>
+                  </span>
+                  <span className="text-[11px] text-gray-400 font-mono">
+                    {formatEventDate(step.timestamp || step.date)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-600">
+                  <div>
+                    <span className="text-gray-400 block">Actor:</span>
+                    <span className="font-semibold text-gray-800">{step.actor}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-400 block">Location:</span>
+                    <span className="font-semibold text-gray-800">{step.location || "Haryana, India"}</span>
+                  </div>
+                </div>
+
+                {step.txHash && (
+                  <div className="pt-1">
+                    <span className="text-[10px] text-gray-400 block">Transaction Hash:</span>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <p className="font-mono text-[10px] text-gray-600 break-all">{step.txHash}</p>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(step.txHash, `tx_${idx}`)}
+                        className="text-[10px] font-bold text-amber-700 hover:underline cursor-pointer"
+                      >
+                        {copiedText === `tx_${idx}` ? "Copied!" : "Copy"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

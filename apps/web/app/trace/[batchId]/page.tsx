@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import DangerTakeover from "@/components/ui/DangerTakeover";
+import { useLanguage } from "@/context/LanguageContext";
 
 function StatusGlyph({
   state,
@@ -112,6 +113,99 @@ export default function ConsumerTracePage() {
   useEffect(() => {
     fetchConsumerPassport();
   }, [fetchConsumerPassport]);
+
+  const { language } = useLanguage();
+  const isHi = language === "hi";
+
+  const formatEventDate = (timestampOrDate?: string) => {
+    if (!timestampOrDate) return "";
+    try {
+      const d = new Date(timestampOrDate);
+      if (isNaN(d.getTime())) return timestampOrDate;
+      return d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+    } catch {
+      return timestampOrDate;
+    }
+  };
+
+  const formatTx = (hash?: string) => {
+    if (!hash) return "";
+    if (hash.length <= 48) return hash;
+    return `${hash.slice(0, 48)}...`;
+  };
+
+  const groupedJourney = useMemo(() => {
+    const events = data?.journey || [];
+    if (!events.length) return [];
+
+    const result: any[] = [];
+    let i = 0;
+
+    while (i < events.length) {
+      const current = events[i];
+      const isTransferInitiated =
+        current.stage === "PENDING_TRANSFER" ||
+        (current.location && current.location.toLowerCase().includes("transferred on-chain")) ||
+        (current.notes && current.notes.toLowerCase().startsWith("transfer initiated"));
+
+      if (isTransferInitiated) {
+        // Look ahead for corresponding acceptance or rejection event
+        const next = events[i + 1];
+        const isTransferCompletion =
+          next &&
+          (next.location?.toLowerCase().includes("accepted transfer") ||
+           next.location?.toLowerCase().includes("rejected") ||
+           next.stage === "TRANSFER_REJECTED" ||
+           ["PROCESSING", "DISTRIBUTION", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(next.stage));
+
+        if (isTransferCompletion) {
+          result.push({
+            type: "TRANSFER_GROUP",
+            initiated: current,
+            completed: next,
+            status:
+              next.stage === "TRANSFER_REJECTED" || next.location?.toLowerCase().includes("rejected")
+                ? "REJECTED"
+                : "ACCEPTED",
+            stage:
+              next.stage === "PROCESSING"
+                ? "PROCESSING"
+                : (next.stage === "DISTRIBUTION" || next.stage === "DISTRIBUTED")
+                ? "DISTRIBUTION"
+                : next.stage === "RETAIL"
+                ? "RETAIL"
+                : next.stage === "COMPLETED"
+                ? "COMPLETED"
+                : next.stage,
+          });
+          i += 2;
+          continue;
+        } else {
+          result.push({
+            type: "TRANSFER_GROUP",
+            initiated: current,
+            completed: null,
+            status: "PENDING",
+            stage: "IN_TRANSIT",
+          });
+          i++;
+          continue;
+        }
+      }
+
+      result.push({
+        type: "SINGLE",
+        event: current,
+      });
+      i++;
+    }
+
+    return result;
+  }, [data?.journey]);
 
   if (loading && !data) {
     return (
@@ -279,32 +373,49 @@ export default function ConsumerTracePage() {
               {data.honeyType}
             </span>
           </div>
+        </div>
 
-          <div className="py-2 flex items-center justify-between">
-            <span className="text-gray-500 flex items-center gap-1.5">
-              <AppIcon name="weight" size={14} ariaLabel="" />
-              <span>Net Weight</span>
-            </span>
-            <span className="font-bold text-gray-900 text-right">
-              {data.quantityKg} KG
-            </span>
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">Harvest Location</span>
+            <p className="font-semibold text-gray-800 mt-0.5 leading-snug">{data.originLocation}</p>
+          </div>
+          <div>
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">Harvest Date</span>
+            <p className="font-semibold text-gray-800 mt-0.5">{data.harvestDate}</p>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
+          <div>
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">Registered Beekeeper</span>
+            <p className="font-semibold text-gray-800 mt-0.5">{data.beekeeper?.name}</p>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">Cluster ID</span>
+            <p className="font-mono text-[11px] font-bold text-amber-900 mt-0.5">{data.batchId}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── NABL Quality Laboratory Testing Summary ── */}
+      <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-emerald-100/70 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+              <AppIcon name="lab" size={16} ariaLabel="" />
+            </div>
+            <div>
+              <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">
+                NABL Laboratory Purity Testing
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                {data.quality?.labName ? `Tested by ${data.quality.labName}` : "CBRTI Pune / NABL Accredited Center"}
+              </p>
+            </div>
           </div>
 
-          <div className="py-2 flex items-center justify-between">
-            <span className="text-gray-500 flex items-center gap-1.5">
-              <AppIcon name="batches" size={14} ariaLabel="" />
-              <span>Harvest Date</span>
-            </span>
-            <span className="font-semibold text-gray-800 text-right">
-              {data.harvestDate}
-            </span>
-          </div>
-
-          <div className="py-2 flex items-center justify-between">
-            <span className="text-gray-500 flex items-center gap-1.5">
-              <AppIcon name="lab" size={14} ariaLabel="" />
-              <span>Lab Test Purity</span>
-            </span>
+          <div className="text-right text-xs">
             {data.quality?.tested && data.quality?.status === "PASS" ? (
               <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                 <AppIcon name="check" size={12} ariaLabel="" />
@@ -345,38 +456,144 @@ export default function ConsumerTracePage() {
         )}
       </section>
 
-
-
       {/* ── Honey's Traceability Journey Timeline ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3">
         <h2 className="text-sm font-black text-gray-900 font-[family-name:var(--font-outfit)]">
-          This Honey&apos;s Journey
+          {isHi ? "इस शहद की प्रामाणिक यात्रा" : "This Honey's Journey"}
         </h2>
 
         <div className="space-y-3 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-amber-200">
-          {(data.journey && data.journey.length > 0) ? (
-            data.journey.map((step: any, idx: number) => {
-              // Map stage names to icons and colors
+          {(groupedJourney && groupedJourney.length > 0) ? (
+            groupedJourney.map((item: any, idx: number) => {
+              if (item.type === "TRANSFER_GROUP") {
+                const init = item.initiated;
+                const comp = item.completed;
+                const recipientName =
+                  init.actorName ||
+                  init.notes?.match(/initiated to (.*?)(?:\s*\((.*?)\)|$)/i)?.[1]?.trim() ||
+                  "Consignee";
+                const recipientRole =
+                  init.actorRole ||
+                  init.notes?.match(/\((.*?)\)/)?.[1]?.trim() ||
+                  "DISTRIBUTOR";
+                const initDate = formatEventDate(init.timestamp);
+                const compDate = comp ? formatEventDate(comp.timestamp) : null;
+                const actorName = comp?.actorName || comp?.actor || recipientName;
+                const displayStage = item.stage ? item.stage.toUpperCase() : "DISTRIBUTION";
+
+                return (
+                  <div key={`transfer-${idx}`} className="relative flex items-start gap-3">
+                    {/* Timeline node icon */}
+                    <div className="w-7 h-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-2">
+                      <AppIcon name="truck" size={14} ariaLabel="" />
+                    </div>
+
+                    {/* Handover Outline Box (Matching Image 1) */}
+                    <div className="min-w-0 flex-1 rounded-2xl border-2 border-blue-200/90 bg-[#fafcff] p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+                      {/* Top: Transfer Initiated */}
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="text-xs sm:text-sm font-bold text-blue-900 leading-snug">
+                            {isHi ? `${recipientName} को हस्तांतरण प्रारंभ` : `Transfer Initiated to ${recipientName}`}
+                          </h4>
+                          {initDate && (
+                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
+                              {initDate}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">
+                          Transfer initiated to {recipientName} ({recipientRole})
+                        </p>
+                        {init.txHash && (
+                          <p className="font-mono text-[10px] text-blue-600/90 break-all mt-1">
+                            Tx: {formatTx(init.txHash)}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Vertical connector line */}
+                      <div className="border-l-2 border-blue-200 h-3.5 ml-2" />
+
+                      {/* Bottom: Transfer Accepted / Rejected / In Progress */}
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          {item.status === "ACCEPTED" ? (
+                            <h4 className="text-xs sm:text-sm font-bold text-emerald-700 leading-snug">
+                              {isHi ? `हस्तांतरण स्वीकृत • चरण: ${displayStage}` : `Transfer Accepted • Stage: ${displayStage}`}
+                            </h4>
+                          ) : item.status === "REJECTED" ? (
+                            <h4 className="text-xs sm:text-sm font-bold text-rose-700 leading-snug">
+                              {isHi ? `हस्तांतरण अस्वीकृत • चरण: ${displayStage}` : `Transfer Rejected • Stage: ${displayStage}`}
+                            </h4>
+                          ) : (
+                            <h4 className="text-xs sm:text-sm font-bold text-amber-700 flex items-center gap-1.5 leading-snug">
+                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                              {isHi ? "हस्तांतरण प्रक्रिया में • स्वीकृति प्रतीक्षित" : "Transfer in Progress • Awaiting Acceptance"}
+                            </h4>
+                          )}
+                          {compDate && (
+                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
+                              {compDate}
+                            </span>
+                          )}
+                        </div>
+
+                        {item.status === "ACCEPTED" && (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Transfer accepted by {actorName}
+                          </p>
+                        )}
+                        {item.status === "REJECTED" && (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Transfer rejected by {actorName}
+                          </p>
+                        )}
+                        {item.status === "PENDING" && (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            Consignment is currently in transit to {recipientName} ({recipientRole})
+                          </p>
+                        )}
+
+                        {comp?.txHash && (
+                          <p className="font-mono text-[10px] text-emerald-700/90 break-all mt-1">
+                            Tx: {formatTx(comp.txHash)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              // Single standard stage event
+              const step = item.event;
               const stageConfig: Record<string, { icon: IconKey; bg: string; label: string }> = {
                 HARVEST: { icon: "hives", bg: "bg-amber-500", label: "Harvested from Apiary" },
                 PROCESSING: { icon: "factory", bg: "bg-amber-600", label: "Centrifugal Filtration & Cold Settling" },
                 LAB_TESTING: { icon: "lab", bg: "bg-emerald-600", label: "NABL Quality Laboratory Testing" },
                 QUALITY_TESTED: { icon: "lab", bg: "bg-emerald-600", label: "Quality Tested & Certified" },
+                TEST_REQUESTED: { icon: "lab", bg: "bg-blue-600", label: "Lab Quality Inspection Requested" },
                 PACKAGING: { icon: "batches", bg: "bg-amber-800", label: "Packaged & Tamper-Proof Sealed" },
                 DISTRIBUTION: { icon: "truck", bg: "bg-blue-600", label: "Distribution & Transit" },
+                DISTRIBUTED: { icon: "truck", bg: "bg-blue-600", label: "Distribution & Transit" },
                 RETAIL: { icon: "store", bg: "bg-violet-600", label: "Retail Delivery" },
+                COMPLETED: { icon: "check", bg: "bg-emerald-600", label: "Consumer Retail Ready" },
                 RECALLED: { icon: "warn", bg: "bg-red-600", label: "Batch Recalled" },
+                TRANSFER_REJECTED: { icon: "warn", bg: "bg-rose-600", label: "Transfer Rejected" },
               };
               const config = stageConfig[step.stage] || { icon: "batches" as IconKey, bg: "bg-gray-500", label: step.stage };
+              const eventDate = formatEventDate(step.timestamp);
+
               return (
-                <div key={idx} className="relative flex items-start gap-3">
+                <div key={`single-${idx}`} className="relative flex items-start gap-3">
                   <div className={`w-7 h-7 rounded-full ${config.bg} text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10`}>
                     <AppIcon name={config.icon} size={14} ariaLabel="" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-gray-900">{config.label}</p>
                     <p className="text-[11px] text-gray-500">
-                      {step.location || data.originLocation}{step.timestamp ? ` · ${new Date(step.timestamp).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+                      {step.location || data.originLocation}{eventDate ? ` · ${eventDate}` : ""}
                     </p>
                     {step.actorName && (
                       <p className="text-[10px] text-gray-400 mt-0.5">by {step.actorName}</p>
