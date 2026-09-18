@@ -412,6 +412,22 @@ export default function BeekeeperHarvestPage() {
     );
   }
 
+  const isDetailsComplete = selectedHiveCodes.length > 0 && Number(formData.quantityKg) > 0;
+  const step1Done = Boolean(createdBatch || loading || isDetailsComplete);
+  const step2Active = Boolean(!createdBatch && !loading && isDetailsComplete);
+  const step2Done = Boolean(createdBatch || loading);
+  const step3Active = Boolean(!createdBatch && loading);
+  const step3Done = Boolean(createdBatch);
+
+  const scrollToSection = (sectionId: string) => {
+    if (typeof document !== "undefined") {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4">
       {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
@@ -476,41 +492,200 @@ export default function BeekeeperHarvestPage() {
         )}
       </div>
 
+      {/* ── 2. Dynamic Harvest Stepper / Trace Bar (State-Driven & Click-Navigable) ── */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200/90 shadow-2xs">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-4 w-full">
+          {/* Step 1: Harvest Details */}
+          <button
+            type="button"
+            onClick={() => scrollToSection("harvest-details-section")}
+            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer focus:outline-none transition-all hover:opacity-85"
+            title={isHi ? "निकासी विवरण पर जाएं" : "Go to harvest details"}
+          >
+            <span
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 transition-all ${
+                step1Done
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-amber-500 text-white shadow-xs ring-4 ring-amber-100"
+              }`}
+            >
+              {step1Done ? <Check size={15} strokeWidth={3} /> : "1"}
+            </span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-xs sm:text-sm font-extrabold transition-colors ${
+                    step1Done ? "text-emerald-950" : "text-amber-950"
+                  }`}
+                >
+                  {isHi ? "निकासी विवरण" : "Harvest Details"}
+                </span>
+              </div>
+              <span
+                className={`text-[10px] hidden sm:block font-medium ${
+                  step1Done ? "text-emerald-700" : "text-amber-700"
+                }`}
+              >
+                {step1Done
+                  ? `${selectedHiveCodes.length} ${isHi ? "छत्ते" : "hives"} • ${formData.quantityKg || 0} kg`
+                  : isHi
+                  ? "छत्ता व भार चुनें"
+                  : "Select hives & weight"}
+              </span>
+            </div>
+          </button>
+
+          {/* Connector Line 1 -> 2 */}
+          <div className="flex-1 h-1 rounded-full overflow-hidden bg-gray-100 mx-1 sm:mx-2">
+            <div
+              className={`h-full transition-all duration-500 rounded-full ${
+                step1Done
+                  ? "w-full bg-gradient-to-r from-emerald-500 to-amber-500"
+                  : "w-1/3 bg-amber-400"
+              }`}
+            />
+          </div>
+
+          {/* Step 2: Review */}
+          <button
+            type="button"
+            onClick={() =>
+              scrollToSection(createdBatch ? "harvest-success-section" : "harvest-review-section")
+            }
+            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer focus:outline-none transition-all hover:opacity-85"
+            title={isHi ? "समीक्षा सारांश पर जाएं" : "Go to review summary"}
+          >
+            <span
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 transition-all ${
+                step2Done
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : step2Active
+                  ? "bg-amber-500 text-white shadow-xs ring-4 ring-amber-100 animate-pulse"
+                  : "bg-gray-100 border border-gray-300 text-gray-400 font-bold"
+              }`}
+            >
+              {step2Done ? <Check size={15} strokeWidth={3} /> : "2"}
+            </span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-xs sm:text-sm font-extrabold transition-colors ${
+                    step2Done
+                      ? "text-emerald-950"
+                      : step2Active
+                      ? "text-amber-950"
+                      : "text-gray-500"
+                  }`}
+                >
+                  {isHi ? "समीक्षा" : "Review"}
+                </span>
+              </div>
+              <span
+                className={`text-[10px] hidden sm:block font-medium ${
+                  step2Done
+                    ? "text-emerald-700"
+                    : step2Active
+                    ? "text-amber-700"
+                    : "text-gray-400"
+                }`}
+              >
+                {step2Done
+                  ? isHi
+                    ? "सत्यापित"
+                    : "Verified"
+                  : step2Active
+                  ? isHi
+                    ? "समीक्षा के लिए तैयार"
+                    : "Ready to check"
+                  : isHi
+                  ? "विवरण के बाद"
+                  : "Pending details"}
+              </span>
+            </div>
+          </button>
+
+          {/* Connector Line 2 -> 3 */}
+          <div className="flex-1 h-1 rounded-full overflow-hidden bg-gray-100 mx-1 sm:mx-2">
+            <div
+              className={`h-full transition-all duration-500 rounded-full ${
+                step3Done
+                  ? "w-full bg-emerald-500"
+                  : step3Active
+                  ? "w-full bg-gradient-to-r from-amber-500 to-emerald-500 animate-pulse"
+                  : "w-0 bg-gray-200"
+              }`}
+            />
+          </div>
+
+          {/* Step 3: Secure Record */}
+          <button
+            type="button"
+            onClick={() =>
+              scrollToSection(createdBatch ? "harvest-success-section" : "harvest-submit-section")
+            }
+            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer focus:outline-none transition-all hover:opacity-85"
+            title={isHi ? "ब्लॉकचेन रिकॉर्ड पर जाएं" : "Go to blockchain record"}
+          >
+            <span
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 transition-all ${
+                step3Done
+                  ? "bg-emerald-600 text-white shadow-xs ring-4 ring-emerald-100"
+                  : step3Active
+                  ? "bg-amber-500 text-white shadow-xs ring-4 ring-amber-100"
+                  : "bg-gray-100 border border-gray-300 text-gray-400 font-bold"
+              }`}
+            >
+              {step3Done ? (
+                <ShieldCheck size={16} strokeWidth={2.5} />
+              ) : step3Active ? (
+                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              ) : (
+                "3"
+              )}
+            </span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-xs sm:text-sm font-extrabold transition-colors ${
+                    step3Done
+                      ? "text-emerald-950"
+                      : step3Active
+                      ? "text-amber-950"
+                      : "text-gray-400"
+                  }`}
+                >
+                  {isHi ? "सुरक्षित रिकॉर्ड" : "Secure Record"}
+                </span>
+              </div>
+              <span
+                className={`text-[10px] hidden sm:block font-medium ${
+                  step3Done
+                    ? "text-emerald-700 font-bold"
+                    : step3Active
+                    ? "text-amber-700 font-bold"
+                    : "text-gray-400"
+                }`}
+              >
+                {step3Done
+                  ? isHi
+                    ? "ऑन-चेन सील पूर्ण"
+                    : "On-Chain Sealed"
+                  : step3Active
+                  ? isHi
+                    ? "रिकॉर्डिंग..."
+                    : "Recording..."
+                  : isHi
+                  ? "ब्लॉकचेन लेजर"
+                  : "Ethereum L2"}
+              </span>
+            </div>
+          </button>
+        </div>
+      </div>
+
       {!createdBatch ? (
         /* ── Batch Registration Workflow ── */
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* ── 2. Harvest Progress (Lightweight Visual Indicator) ── */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200/90 shadow-2xs flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 sm:gap-4 w-full">
-              {/* Step 1: Active */}
-              <div className="flex items-center gap-2 text-amber-950 font-extrabold text-xs sm:text-sm">
-                <span className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-black shadow-2xs">
-                  1
-                </span>
-                <span>{isHi ? "निकासी विवरण" : "Harvest Details"}</span>
-              </div>
-
-              <div className="flex-1 h-0.5 bg-amber-200" />
-
-              {/* Step 2 */}
-              <div className="flex items-center gap-2 text-gray-500 font-semibold text-xs sm:text-sm">
-                <span className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
-                  2
-                </span>
-                <span>{isHi ? "समीक्षा" : "Review"}</span>
-              </div>
-
-              <div className="flex-1 h-0.5 bg-gray-200" />
-
-              {/* Step 3 */}
-              <div className="flex items-center gap-2 text-gray-400 font-semibold text-xs sm:text-sm">
-                <span className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-400 flex items-center justify-center text-xs font-bold">
-                  3
-                </span>
-                <span>{isHi ? "सुरक्षित रिकॉर्ड" : "Secure Record"}</span>
-              </div>
-            </div>
-          </div>
 
           {/* ── 3. Harvest Summary Metrics (Live Dynamic Summary Row with SVG Line Icons) ── */}
           <div className="grid grid-cols-3 divide-x divide-amber-100 bg-[#fffdfa] rounded-3xl border border-amber-200/80 p-4 sm:p-5 text-center shadow-2xs">
@@ -555,7 +730,7 @@ export default function BeekeeperHarvestPage() {
           </div>
 
           {/* ── 4. Main Harvest Card ── */}
-          <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-200/90 shadow-xs space-y-7">
+          <div id="harvest-details-section" className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-200/90 shadow-xs space-y-7 scroll-mt-6">
             <div>
               <h2 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
                 {isHi ? "निकासी विवरण" : "Harvest Details"}
@@ -916,7 +1091,7 @@ export default function BeekeeperHarvestPage() {
           </div>
 
           {/* ── 11. Review Card (Check Your Harvest with Clean SVG Line Icons) ── */}
-          <div className="bg-gradient-to-r from-amber-50/70 via-amber-100/40 to-amber-50/50 p-5 sm:p-6 rounded-3xl border border-amber-300 shadow-2xs space-y-3.5">
+          <div id="harvest-review-section" className="bg-gradient-to-r from-amber-50/70 via-amber-100/40 to-amber-50/50 p-5 sm:p-6 rounded-3xl border border-amber-300 shadow-2xs space-y-3.5 scroll-mt-6">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileCheck2 size={17} className="text-amber-800" />
@@ -1040,7 +1215,7 @@ export default function BeekeeperHarvestPage() {
           )}
 
           {/* ── 13. Primary Action Button (Clean SVG Icon, No Emojis) ── */}
-          <div className="pt-2">
+          <div id="harvest-submit-section" className="pt-2 scroll-mt-6">
             <button
               type="submit"
               disabled={loading || selectedHiveCodes.length === 0}
@@ -1070,7 +1245,7 @@ export default function BeekeeperHarvestPage() {
         /* ══════════════════════════════════════════════════════════════════
             BATCH SUCCESS: WORLD-CLASS TWO-COLUMN ON-CHAIN CERTIFICATE & PACKAGING STUDIO
            ══════════════════════════════════════════════════════════════════ */
-        <div className="space-y-6 animate-in fade-in zoom-in-95 duration-300">
+        <div id="harvest-success-section" className="space-y-6 animate-in fade-in zoom-in-95 duration-300 scroll-mt-6">
           {/* Top Celebration & Verified Ribbon */}
           <div className="bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-700 text-white p-5 sm:p-6 rounded-3xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
