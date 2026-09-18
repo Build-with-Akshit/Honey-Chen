@@ -241,7 +241,11 @@ export default function BeekeeperDashboard() {
             </div>
           </div>
           <Link
-            href="/dashboard/beekeeper/harvest"
+            href={
+              harvestReadyHives[0]?.hiveCode
+                ? `/dashboard/beekeeper/harvest?hive=${encodeURIComponent(harvestReadyHives[0].hiveCode)}`
+                : "/dashboard/beekeeper/harvest"
+            }
             className="shrink-0 bg-white hover:bg-amber-50 text-amber-900 font-black text-xs sm:text-sm px-5 py-3 rounded-2xl transition-transform active:scale-95 shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <Droplets size={16} className="text-amber-900 fill-amber-500/30" />
