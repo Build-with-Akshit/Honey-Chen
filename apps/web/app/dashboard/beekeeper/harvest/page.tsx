@@ -114,6 +114,10 @@ export default function BeekeeperHarvestPage() {
   const [copiedSealCode, setCopiedSealCode] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
 
+  // Rural UI disclosure states
+  const [showSecurityDetails, setShowSecurityDetails] = useState(false);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
+
   useEffect(() => {
     const urlParamHive = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("hive") : null;
 
@@ -401,183 +405,370 @@ export default function BeekeeperHarvestPage() {
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-16 px-2 sm:px-4">
-      {/* ── Dashboard Section Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-700 font-bold">
-              🍯
-            </div>
-            <div>
-              <h1 className="font-[family-name:var(--font-outfit)] text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
-                {isHi ? "शहद निकालें व दर्ज करें" : "Harvest Honey & On-Chain Minting"}
+      {/* ── 1. Hero / Header Card (Inspired by My Smart Beehives) ── */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/15 via-amber-100/60 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-300 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-2xl">🍯</span>
+              <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
+                {isHi ? "शहद निकासी दर्ज करें" : "Record Honey Harvest"}
               </h1>
-              <p className="text-xs text-gray-500 mt-0.5">
-                {isHi
-                  ? "ब्लॉकचेन पर क्रिप्टोग्राफ़िक SHA-256 हैश के साथ शुद्ध शहद का बैच दर्ज करें और सुरक्षित जार क्यूआर लेबल बनाएं"
-                  : "Cryptographic SHA-256 metadata anchoring with serialized tamper-evident jar QR labels"}
-              </p>
+              <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
+                KVIC Harvest Station
+              </span>
             </div>
+            <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
+              {isHi
+                ? "अपनी निकासी का विवरण जोड़ें और बैच को सुरक्षित रूप से दर्ज करें।"
+                : "Add your harvest details and securely record the batch."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowHowItWorks((prev) => !prev)}
+              className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>🔒</span>
+              <span>{isHi ? "सुरक्षित रिकॉर्डिंग कैसे काम करती है" : "How secure recording works"}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-900 text-xs font-bold">
-            <Award size={13} className="text-amber-700" />
-            <span>{isHi ? "केवीआईसी प्रमाणित हार्वेस्ट" : "KVIC Harvest Station"}</span>
-          </span>
-        </div>
+        {/* Explanatory Drawer */}
+        {showHowItWorks && (
+          <div className="mt-4 p-4 rounded-2xl bg-white/95 border border-amber-200/90 shadow-xs text-xs text-amber-950 space-y-2 animate-in fade-in duration-150">
+            <div className="flex items-center justify-between">
+              <span className="font-bold flex items-center gap-1.5 text-amber-900">
+                <span>🛡️</span>
+                <span>{isHi ? "छल-कपट मुक्त डिजिटल रिकॉर्ड" : "Tamper-Evident Digital Recording"}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowHowItWorks(false)}
+                className="text-gray-400 hover:text-gray-600 font-bold px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              {isHi
+                ? "जब आप शहद निकासी दर्ज करते हैं, तो हनीचेन आपके बक्से का वजन, फूल स्रोत और तारीख का डिजिटल फिंगरप्रिंट (Keccak-256 हैश) बनाता है। यह रिकॉर्ड हमेशा के लिए सुरक्षित हो जाता है ताकि कोई भी आपके शुद्ध शहद के साथ मिलावट या हेराफेरी न कर सके।"
+                : "When you record a harvest, HoneyChain generates a permanent cryptographic fingerprint of the weight, floral source, and date. This guarantees origin authenticity and makes the batch tamper-evident for KVIC processing and consumer bottle verification."}
+            </p>
+          </div>
+        )}
       </div>
 
       {!createdBatch ? (
-        /* ── Batch Registration Form ── */
+        /* ── Batch Registration Workflow ── */
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Card 1: Batch & Apiary Details */}
-          <div className="bg-white p-5 sm:p-7 rounded-3xl border border-gray-200/90 shadow-xs space-y-6">
-            <div className="border-b border-gray-100 pb-3 flex items-center justify-between">
-              <h2 className="font-bold text-gray-900 text-sm flex items-center gap-2.5 font-[family-name:var(--font-outfit)]">
-                <span className="w-6 h-6 rounded-lg bg-amber-500 text-white font-bold flex items-center justify-center text-xs shadow-2xs">
+          {/* ── 2. Harvest Progress (Lightweight Visual Indicator) ── */}
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-200/90 shadow-2xs flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 sm:gap-4 w-full">
+              {/* Step 1: Active */}
+              <div className="flex items-center gap-2 text-amber-950 font-extrabold text-xs sm:text-sm">
+                <div className="w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs font-black shadow-2xs">
                   1
+                </div>
+                <span>{isHi ? "निकासी विवरण" : "Harvest Details"}</span>
+              </div>
+
+              <div className="flex-1 h-0.5 bg-amber-200" />
+
+              {/* Step 2 */}
+              <div className="flex items-center gap-2 text-gray-500 font-semibold text-xs sm:text-sm">
+                <div className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-600 flex items-center justify-center text-xs font-bold">
+                  2
+                </div>
+                <span>{isHi ? "समीक्षा" : "Review"}</span>
+              </div>
+
+              <div className="flex-1 h-0.5 bg-gray-200" />
+
+              {/* Step 3 */}
+              <div className="flex items-center gap-2 text-gray-400 font-semibold text-xs sm:text-sm">
+                <div className="w-6 h-6 rounded-full bg-gray-100 border border-gray-300 text-gray-400 flex items-center justify-center text-xs font-bold">
+                  3
+                </div>
+                <span>{isHi ? "सुरक्षित रिकॉर्ड" : "Secure Record"}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* ── 3. Harvest Summary Metrics (Live Dynamic Summary Row) ── */}
+          <div className="grid grid-cols-3 divide-x divide-amber-100 bg-[#fffdfa] rounded-3xl border border-amber-200/80 p-4 sm:p-5 text-center shadow-2xs">
+            {/* 1. Honey Quantity */}
+            <div className="px-2">
+              <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
+                <span className="text-base sm:text-lg">🍯</span>
+                <span className="text-xs font-bold text-gray-600">
+                  {isHi ? "शहद का वजन" : "Honey Collected"}
                 </span>
-                <span>{isHi ? "बैच और छत्ते का विवरण" : "Batch & Apiary Specifications"}</span>
-              </h2>
-              <span className="text-[11px] text-gray-400 font-medium">Step 1 of 2</span>
+              </div>
+              <div className="text-lg sm:text-2xl font-black text-gray-950 tracking-tight">
+                {formData.quantityKg ? `${formData.quantityKg}` : "0.0"} <span className="text-xs sm:text-sm font-bold text-amber-800">kg</span>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {/* 2. Flower / Crop */}
+            <div className="px-2">
+              <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
+                <span className="text-base sm:text-lg">🌸</span>
+                <span className="text-xs font-bold text-gray-600">
+                  {isHi ? "फूल / फसल" : "Flower / Crop"}
+                </span>
+              </div>
+              <div className="text-sm sm:text-base font-black text-gray-900 tracking-tight truncate">
+                {formData.honeyType ? formData.honeyType.split("(")[0].trim() : (isHi ? "सरसों" : "Mustard")}
+              </div>
+            </div>
+
+            {/* 3. Contributing Hives */}
+            <div className="px-2">
+              <div className="flex items-center justify-center gap-1.5 text-gray-500 mb-1">
+                <span className="text-base sm:text-lg">🐝</span>
+                <span className="text-xs font-bold text-gray-600">
+                  {isHi ? "शामिल छत्ते" : "Hives Used"}
+                </span>
+              </div>
+              <div className="text-lg sm:text-2xl font-black text-gray-950 tracking-tight">
+                {selectedHiveCodes.length} <span className="text-xs sm:text-sm font-bold text-amber-800">{isHi ? "चुने गए" : "selected"}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* ── 4. Main Harvest Card ── */}
+          <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-200/90 shadow-xs space-y-7">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
+                {isHi ? "निकासी विवरण" : "Harvest Details"}
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+                {isHi ? "नीचे दी गई जानकारी जांचें या दर्ज करें।" : "Check or add the information below."}
+              </p>
+            </div>
+
+            {/* ── Section A: Hives used for this harvest ── */}
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-gray-900 flex items-center gap-2">
+                    <span>🐝</span>
+                    <span>{isHi ? "इस निकासी के लिए उपयोग किए गए छत्ते" : "Hives Used for This Harvest"}</span>
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {isHi ? "वे छत्ते चुनें जिनसे यह शहद निकाला गया है।" : "Select the hives that supplied this honey."}
+                  </p>
+                </div>
+
+                {selectedHiveCodes.length > 0 && (
+                  <span className="text-xs font-bold text-amber-900 bg-amber-100 border border-amber-300 px-3 py-1 rounded-full shadow-2xs">
+                    {selectedHiveCodes.length} {isHi ? "छत्ते शामिल" : "hives selected"}
+                  </span>
+                )}
+              </div>
+
+              {hivesLoading ? (
+                <div className="p-6 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-gray-200 animate-pulse">
+                  {isHi ? "छत्ते लोड हो रहे हैं..." : "Loading hives..."}
+                </div>
+              ) : hives.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/50 p-4 text-xs text-amber-900 flex items-center justify-between">
+                  <div>
+                    <p className="font-bold mb-0.5">{isHi ? "कोई पंजीकृत छत्ता नहीं मिला" : "No hives registered yet"}</p>
+                    <p className="text-gray-600">{isHi ? "निकासी दर्ज करने से पहले कृपया एक छत्ता जोड़ें।" : "Please register a hive first before recording a harvest."}</p>
+                  </div>
+                  <Link href="/dashboard/beekeeper/hives" className="btn-primary text-xs font-bold py-2 px-3 rounded-xl">
+                    {isHi ? "+ नया छत्ता जोड़ें" : "+ Register Hive"}
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {hives.map((h) => {
+                    const isSelected = selectedHiveCodes.includes(h.hiveCode);
+                    const isPrimary = selectedHiveCodes[0] === h.hiveCode;
+                    const rawWeight = h.latestReading?.weight ?? 0;
+                    const numWeight = typeof rawWeight === "number" ? rawWeight : parseFloat(String(rawWeight)) || 0;
+                    const isReady = numWeight >= 38.0;
+
+                    // Clean friendly number
+                    const cleanNumber = h.hiveCode ? h.hiveCode.replace(/^[A-Za-z_-]+/, "") : String(h.id);
+                    const friendlyTitle = isHi ? `छत्ता ${cleanNumber}` : `Hive ${cleanNumber}`;
+
+                    return (
+                      <button
+                        key={h.hiveCode}
+                        type="button"
+                        onClick={() => toggleHive(h.hiveCode)}
+                        className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all cursor-pointer relative select-none flex flex-col justify-between gap-2.5 ${
+                          isSelected
+                            ? "bg-amber-50/90 border-amber-500 shadow-xs ring-2 ring-amber-300/40"
+                            : isReady
+                            ? "bg-white border-gray-200 hover:border-amber-300 hover:bg-amber-50/30"
+                            : "bg-gray-50/60 border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        {/* Header: Friendly Hive Name + Status */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-lg">🐝</span>
+                              <span className="font-extrabold text-sm sm:text-base text-gray-900">
+                                {friendlyTitle}
+                              </span>
+                              {isPrimary && (
+                                <span className="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.2 rounded font-bold">
+                                  ★ {isHi ? "मुख्य" : "Primary"}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-[10px] text-gray-400 font-semibold block mt-0.5 ml-6">
+                              {h.hiveCode}
+                            </span>
+                          </div>
+
+                          {isReady ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10.5px] font-bold shrink-0">
+                              <span>✓</span>
+                              <span>{isHi ? "तैयार" : "Ready"}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200 text-[10.5px] font-semibold shrink-0">
+                              <span>⏳</span>
+                              <span>{isHi ? "पक रहा" : "Maturing"}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Bottom selection feedback */}
+                        <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/40">
+                          <span className="text-[11px] text-gray-600 font-medium">
+                            {numWeight > 0 ? `${numWeight.toFixed(1)} kg` : ""}{" "}
+                            {h.flowerSource ? `• ${h.flowerSource.split("(")[0].trim()}` : ""}
+                          </span>
+                          <span className={`text-xs font-bold flex items-center gap-1 ${isSelected ? "text-amber-900 font-extrabold" : "text-gray-400"}`}>
+                            {isSelected ? (
+                              <>
+                                <CheckCircle2 size={13} className="text-amber-700" />
+                                <span>{isHi ? "शामिल है" : "Included"}</span>
+                              </>
+                            ) : (
+                              <span>+ {isHi ? "चुनें" : "Select"}</span>
+                            )}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Immaturity caution alert if any selected hive is < 38 kg */}
+              {selectedHiveCodes.some((code) => {
+                const hive = hives.find((h) => h.hiveCode === code);
+                return (hive?.latestReading?.weight ?? 0) < 38.0;
+              }) && (
+                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>
+                    {isHi
+                      ? "सावधानी: चयनित बक्सों में से कुछ का वजन 38.0 kg से कम है। अपरिपक्व शहद में नमी 20% से अधिक हो सकती है।"
+                      : "Caution: Selected hives include colonies < 38.0 kg. Unripe honey may have moisture > 20%."}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* ── Section B: Batch Number & Quantity Collected ── */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-gray-100">
+              {/* Batch Number */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  {isHi ? "अद्वितीय बैच पहचानकर्ता (Batch ID)" : "Unique Batch Identifier"}
+                  {isHi ? "बैच नंबर" : "Batch Number"}
                 </label>
                 <div className="relative">
                   <input
                     type="text"
                     required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 font-mono text-sm font-bold text-gray-900 bg-gray-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
+                    className="w-full px-3.5 py-3 rounded-xl border border-gray-200 font-mono text-sm font-bold text-gray-900 bg-gray-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
                     value={formData.batchId}
-                    onChange={(e) =>
-                      setFormData({ ...formData, batchId: e.target.value })
-                    }
+                    onChange={(e) => setFormData({ ...formData, batchId: e.target.value })}
                   />
-                  <span className="absolute right-3 top-2.5 text-[11px] font-mono text-gray-400 bg-gray-200/60 px-1.5 py-0.5 rounded">
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-gray-400 bg-gray-200/70 px-1.5 py-0.5 rounded font-bold">
                     AUTO
                   </span>
                 </div>
+                <span className="text-[10.5px] text-gray-400 mt-1 block">
+                  {isHi ? "प्रत्येक निकासी के लिए स्वतः उत्पन्न बैच कोड" : "Auto-generated batch code for this harvest"}
+                </span>
               </div>
 
-              {/* Multi-hive contribution selector */}
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  {isHi
-                    ? "शहद स्रोत बक्से (योगदान देने वाले बक्से चुनें)"
-                    : "Contributing Hive Nodes (Select all that contributed)"}
-                </label>
-
-                {hivesLoading ? (
-                  <p className="text-xs text-gray-400 py-2">
-                    {isHi ? "बक्से लोड हो रहे हैं..." : "Loading apiary hives..."}
-                  </p>
-                ) : hives.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-3 text-xs text-amber-900">
-                    <p className="font-bold mb-1">
-                      {isHi ? "कोई बक्सा नहीं मिला" : "No hives registered yet"}
-                    </p>
-                    <Link
-                      href="/dashboard/beekeeper/hives"
-                      className="underline font-semibold text-amber-800"
-                    >
-                      {isHi ? "+ पहले नया बक्सा जोड़ें" : "+ Register your first hive"}
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {hives.map((h) => {
-                      const selected = selectedHiveCodes.includes(h.hiveCode);
-                      const isPrimary = selectedHiveCodes[0] === h.hiveCode;
-                      const isReady = (h.latestReading?.weight ?? 0) >= 38.0;
-                      return (
-                        <button
-                          key={h.hiveCode}
-                          type="button"
-                          onClick={() => toggleHive(h.hiveCode)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer select-none ${
-                            selected
-                              ? isPrimary
-                                ? "bg-amber-600 text-white shadow-xs"
-                                : "bg-amber-100 text-amber-900 border border-amber-300"
-                              : isReady
-                              ? "bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
-                              : "bg-gray-100 text-gray-500 hover:bg-gray-200 border border-transparent"
-                          }`}
-                        >
-                          {isPrimary && <span title="Primary hive">★</span>}
-                          {isReady && !selected && <span title="Ready to harvest">🍯</span>}
-                          <span>{h.hiveCode}</span>
-                          <span
-                            className={`text-[10px] font-semibold ${
-                              selected && isPrimary
-                                ? "text-amber-100"
-                                : isReady
-                                ? "text-amber-800"
-                                : "text-gray-400 font-normal"
-                            }`}
-                          >
-                            {isReady ? (isHi ? "✓ तैयार" : "✓ Ready") : (isHi ? "पक रहा" : "Maturing")}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {selectedHiveCodes.length > 0 ? (
-                  <p className="text-[11px] text-gray-500 mt-1.5 font-medium">
-                    {selectedHiveCodes.length}{" "}
-                    {selectedHiveCodes.length === 1 ? "hive selected" : "hives combined"} •{" "}
-                    {isHi
-                      ? "बैच हैश में इन सभी बक्सों की क्रमबद्ध पहचान शामिल होगी"
-                      : "Multi-hive cryptographic hash v2"}
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-gray-500 mt-1.5 font-medium flex items-center gap-1">
-                    <span>👆</span>
-                    <span>
-                      {isHi
-                        ? "निकासी के लिए ऊपर दिए गए बक्सों में से छत्ता चुनें (मल्टीपल भी चुन सकते हैं)"
-                        : "Click on one or more hives above to include in this harvest batch"}
-                    </span>
-                  </p>
-                )}
-                {selectedHiveCodes.some((code) => {
-                  const hive = hives.find((h) => h.hiveCode === code);
-                  return (hive?.latestReading?.weight ?? 0) < 38.0;
-                }) && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
-                    <span>⚠️</span>
-                    <span>
-                      {isHi
-                        ? "चेतावनी: चयनित बक्सों में से कुछ का वजन 38.0 kg से कम है (शहद अभी पूरी तरह नहीं पका है)।"
-                        : "Caution: Selected hives include immature colonies (< 38.0 kg). Unripe honey may have moisture > 20%."}
-                    </span>
-                  </div>
-                )}
-              </div>
-
+              {/* Honey Quantity (Prominent) */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-gray-700">
-                    {isHi ? "फूल / वनस्पति उत्पत्ति (Flora Source)" : "Botanical Honey Flora"}
+                  <label className="block text-xs font-extrabold text-gray-900">
+                    {isHi ? "आपने कितना शहद निकाला? (किलो)" : "How much honey did you collect?"}
                   </label>
-                  <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span>🌸</span>
-                    <span>{isHi ? "छत्ते से सिंक्ड" : "Synced from Hive"}</span>
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <span>✓</span>
+                    <span>{isHi ? "स्केल से सिंक्ड" : "From connected scale"}</span>
                   </span>
                 </div>
                 <div className="relative">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.5"
+                    required
+                    placeholder="e.g. 22.4"
+                    className="w-full pl-4 pr-12 py-2.5 rounded-xl border-2 border-amber-300 text-lg sm:text-xl font-black text-gray-950 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    value={formData.quantityKg}
+                    onChange={(e) => setFormData({ ...formData, quantityKg: e.target.value })}
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-black text-amber-800 pointer-events-none select-none">
+                    KG
+                  </span>
+                </div>
+                {selectedHiveCodes.length > 0 && (
+                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1 flex items-center gap-1">
+                    <span>✓</span>
+                    <span>
+                      {selectedHiveCodes.length > 1
+                        ? isHi
+                          ? `${selectedHiveCodes.length} छत्तों का कुल वजन (${formData.quantityKg} kg)`
+                          : `Combined scale weight from ${selectedHiveCodes.length} hives (${formData.quantityKg} kg)`
+                        : isHi
+                        ? `छत्ता ${formData.hiveCode} से प्राप्त शुद्ध वजन`
+                        : `Net harvest weight from hive ${formData.hiveCode}`}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* ── Section C: Flower / Crop & Date / Location ── */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-gray-100">
+              {/* Flower / Crop */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-gray-700">
+                    {isHi ? "फूल / फसल (Flower / Crop)" : "Flower / Crop"}
+                  </label>
+                  <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <span>🌸</span>
+                    <span>{isHi ? "छत्ते के डेटा से जुड़ा" : "Added from hive data"}</span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-400 mb-1">
+                  {isHi ? "मधुमक्खियों ने किस फूल या फसल से रस एकत्र किया?" : "What flower or crop did the bees collect from?"}
+                </p>
+                <div className="relative">
                   <select
                     value={formData.honeyType}
-                    onChange={(e) =>
-                      setFormData({ ...formData, honeyType: e.target.value })
-                    }
+                    onChange={(e) => setFormData({ ...formData, honeyType: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all appearance-none pr-8 cursor-pointer"
                   >
                     {primaryHive?.flowerSource && (
@@ -602,110 +793,51 @@ export default function BeekeeperHarvestPage() {
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-gray-700">
-                    {isHi ? "कुल निकासी वजन (Total Net Quantity)" : "Total Net Quantity Extracted"}
-                  </label>
-                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span>⚖️</span>
-                    <span>
-                      {selectedHiveCodes.length > 1
-                        ? (isHi ? `मल्टी-छत्ता लोड सेल योग (${selectedHiveCodes.length})` : `Multi-Hive Sum (${selectedHiveCodes.length})`)
-                        : (isHi ? "HX711 लोड सेल सिंक्ड" : "HX711 IoT Synced")}
-                    </span>
-                  </span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0.5"
-                    required
-                    placeholder={hivesLoading ? (isHi ? "लोड सेल से वजन प्राप्त हो रहा है..." : "Syncing IoT scale...") : "e.g. 22.4"}
-                    className="w-full pl-3.5 pr-12 py-2.5 rounded-xl border border-gray-200 text-sm font-extrabold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    value={formData.quantityKg}
-                    onChange={(e) =>
-                      setFormData({ ...formData, quantityKg: e.target.value })
-                    }
-                  />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none select-none">
-                    KG
-                  </span>
-                </div>
-                {selectedHiveCodes.length === 1 && primaryHive ? (
-                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                    <span>
-                      {primaryHive.latestReading?.weight ? (
-                        isHi
-                          ? `IoT लोड सेल (HX711): ${primaryHive.hiveCode} (${formData.quantityKg || getHiveHarvestWeight(primaryHive)} KG शुद्ध शहद | कुल भार ${primaryHive.latestReading.weight} KG - 18.2 KG बक्सा वजन)`
-                          : `IoT Scale Synced (HX711): ${primaryHive.hiveCode} (${formData.quantityKg || getHiveHarvestWeight(primaryHive)} KG net | Gross ${primaryHive.latestReading.weight} KG - 18.2 KG tare)`
-                      ) : (
-                        isHi
-                          ? `कैलिब्रेटेड लोड सेल अनुमान: ${primaryHive.hiveCode} (${formData.quantityKg} KG)`
-                          : `Calibrated load cell estimate: ${primaryHive.hiveCode} (${formData.quantityKg} KG)`
-                      )}
-                    </span>
-                  </p>
-                ) : selectedHiveCodes.length > 1 ? (
-                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                    <span>
-                      {isHi
-                        ? `मल्टी-छत्ता लोड सेल योग: ${formData.quantityKg} KG (${selectedHiveCodes.length} छत्तों का कुल योग)`
-                        : `Multi-hive combined scale weight: ${formData.quantityKg} KG (${selectedHiveCodes.length} hives combined)`}
-                    </span>
-                  </p>
-                ) : null}
-              </div>
-
+              {/* Harvest Date */}
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  {isHi ? "निकासी तिथि (Harvest Date)" : "Harvest Date"}
+                  {isHi ? "निकासी तिथि" : "Harvest Date"}
                 </label>
-                <input
-                  type="date"
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
-                  value={formData.harvestDate}
-                  onChange={(e) =>
-                    setFormData({ ...formData, harvestDate: e.target.value })
-                  }
-                />
+                <p className="text-[11px] text-gray-400 mb-1">
+                  {isHi ? "शहद निकालने की तारीख" : "Date when honey was extracted"}
+                </p>
+                <div className="relative">
+                  <input
+                    type="date"
+                    required
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all"
+                    value={formData.harvestDate}
+                    onChange={(e) => setFormData({ ...formData, harvestDate: e.target.value })}
+                  />
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm pointer-events-none">
+                    📅
+                  </span>
+                </div>
               </div>
 
-              {/* Apiary Location & Cluster — Auto-Synced from Hives */}
-              <div>
+              {/* Harvest Location & KVIC Verification */}
+              <div className="md:col-span-2">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-gray-700">
-                    {isHi ? "एपियरी स्थान व KVIC क्लस्टर" : "Apiary Location & Cluster"}
+                    {isHi ? "निकासी स्थान (Harvest Location)" : "Harvest Location"}
                   </label>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    {isHi ? "छत्ते से ऑटो-सिंक्ड" : "Auto-Synced with Hives"}
+                    <span>✓</span>
+                    <span>{isHi ? "स्वतः भरा गया" : "Added automatically"}</span>
                   </span>
                 </div>
 
                 <div className="relative">
                   <select
                     value={formData.originLocation}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        originLocation: e.target.value,
-                      })
-                    }
+                    onChange={(e) => setFormData({ ...formData, originLocation: e.target.value })}
                     className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all appearance-none cursor-pointer"
                   >
-                    {/* 1. Synced Option from Primary Hive */}
                     {primaryHive && (
                       <option value={getHiveLocationStr(primaryHive)}>
                         📍 {primaryHive.hiveCode}: {getHiveLocationStr(primaryHive)}
                       </option>
                     )}
-
-                    {/* 2. Options from all other selected contributing hives */}
                     {selectedHiveCodes.slice(1).map((code) => {
                       const h = hives.find((hive) => hive.hiveCode === code);
                       if (!h) return null;
@@ -717,8 +849,6 @@ export default function BeekeeperHarvestPage() {
                         </option>
                       );
                     })}
-
-                    {/* 3. Official KVIC Registered Clusters */}
                     <optgroup label={isHi ? "🏛️ KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "🏛️ Official KVIC Registered Clusters"}>
                       {KVIC_CLUSTERS.map((c) => {
                         const clusterVal = `${c.name}, ${c.district} (${c.state})`;
@@ -738,87 +868,181 @@ export default function BeekeeperHarvestPage() {
                   </span>
                 </div>
 
-                {/* Verified Cluster info badge */}
-                <div className="mt-1.5 p-2.5 bg-gradient-to-r from-amber-50/80 to-emerald-50/60 border border-amber-200/80 rounded-xl text-xs flex items-center justify-between">
+                {/* Compact KVIC Verified trust indicator */}
+                <div className="mt-2 p-2.5 bg-gradient-to-r from-amber-50/80 to-emerald-50/60 border border-amber-200/80 rounded-2xl text-xs flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-base">🏛️</span>
-                    <div>
-                      <p className="font-bold text-gray-800 text-[11px] leading-tight">
-                        {formData.originLocation}
-                      </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">
-                        {primaryHive?.latitude && primaryHive?.longitude
-                          ? `GPS: ${Number(primaryHive.latitude).toFixed(4)}° N, ${Number(primaryHive.longitude).toFixed(4)}° E`
-                          : "KVIC Regional Registry Verified"}
-                      </p>
-                    </div>
+                    <span className="font-bold text-gray-800 text-xs truncate max-w-[70%]">
+                      {formData.originLocation}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-2 py-0.5 rounded-full shrink-0">
+                  <span className="text-[10px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full shrink-0">
                     ✓ KVIC Verified
                   </span>
                 </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                {isHi ? "निकासी विधि और नोट्स" : "Extraction Method & Biosecurity Notes"}
+            {/* ── Section D: Extraction Details ── */}
+            <div className="pt-2 border-t border-gray-100">
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                {isHi ? "शहद कैसे निकाला गया? (Extraction Details)" : "How was the honey collected?"}
               </label>
+              <p className="text-[11px] text-gray-400 mb-2">
+                {isHi ? "निकासी की विधि या कोई महत्वपूर्ण नोट जोड़ें।" : "Add the extraction method or any important note."}
+              </p>
               <textarea
                 rows={2}
-                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all resize-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all resize-none"
                 value={formData.notes}
-                onChange={(e) =>
-                  setFormData({ ...formData, notes: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               />
             </div>
           </div>
 
-          {/* Card 2: Cryptographic Explanation */}
-          <div className="p-5 bg-gradient-to-r from-amber-50 via-amber-50/60 to-white border border-amber-200/90 rounded-3xl space-y-2 shadow-xs">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-700">
-                <ShieldCheck size={16} />
+          {/* ── 11. Review Card (Check Your Harvest) ── */}
+          <div className="bg-gradient-to-r from-amber-50/70 via-amber-100/40 to-amber-50/50 p-5 sm:p-6 rounded-3xl border border-amber-300 shadow-2xs space-y-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">📋</span>
+                <h3 className="font-black text-sm sm:text-base text-gray-900 font-[family-name:var(--font-outfit)]">
+                  {isHi ? "अपनी निकासी की जांच करें" : "Check Your Harvest"}
+                </h3>
               </div>
-              <h3 className="font-bold text-xs uppercase tracking-wider text-amber-900 font-[family-name:var(--font-outfit)]">
-                {isHi ? "क्रिप्टोग्राफ़िक अखंडता सुरक्षा (Tamper-Proof Guarantee)" : "Cryptographic Proof of Origin"}
-              </h3>
+              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full">
+                ✓ KVIC Verified
+              </span>
             </div>
-            <p className="text-xs text-amber-950/80 leading-relaxed pl-9">
-              {isHi
-                ? "जब आप सबमिट करेंगे, HoneyChain इस कच्चे शहद के थोक बैच का एक विशिष्ट Keccak-256 हैश ब्लॉकचेन पर दर्ज करेगा। थोक ड्रम के लिए एक आधिकारिक कस्टडी व ट्रांजिट सील तैयार होगी जिसे प्रोसेसिंग वैन या सीएफसी को सौंपते समय स्कैन किया जाएगा।"
-                : "HoneyChain computes a deterministic Keccak-256 metadata hash for this bulk raw honey batch anchored on-chain. An official Bulk Transit Custody Seal is generated for secure transfer to the KVIC Processing Van or CFC."}
+
+            <p className="text-xs text-gray-600">
+              {isHi ? "रिकॉर्ड सुरक्षित करने से पहले इन विवरणों की पुष्टि करें।" : "Please check these details before securing the harvest."}
             </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-1 text-xs">
+              <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
+                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
+                  {isHi ? "छत्ते" : "Hives"}
+                </span>
+                <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate">
+                  🐝 {selectedHiveCodes.length} {isHi ? "बक्से" : "hives"}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
+                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
+                  {isHi ? "शहद भार" : "Honey Weight"}
+                </span>
+                <span className="font-extrabold text-amber-950 text-xs sm:text-sm mt-0.5 block">
+                  🍯 {formData.quantityKg || "0.0"} kg
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
+                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
+                  {isHi ? "फूल स्रोत" : "Flower"}
+                </span>
+                <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate">
+                  🌸 {formData.honeyType.split("(")[0].trim()}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80">
+                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
+                  {isHi ? "तिथि" : "Date"}
+                </span>
+                <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block">
+                  📅 {formData.harvestDate}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200/80 col-span-2 sm:col-span-1">
+                <span className="text-[10px] text-gray-400 font-semibold block uppercase">
+                  {isHi ? "स्थान" : "Location"}
+                </span>
+                <span className="font-extrabold text-gray-900 text-xs sm:text-sm mt-0.5 block truncate" title={formData.originLocation}>
+                  📍 {formData.originLocation.split(",")[0]}
+                </span>
+              </div>
+            </div>
           </div>
 
+          {/* ── 12. Security Section (Expandable Secondary Card) ── */}
+          <div className="p-4 sm:p-5 bg-white border border-gray-200/90 rounded-3xl space-y-3 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold text-sm shrink-0">
+                  🔒
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-xs sm:text-sm text-gray-900">
+                    {isHi ? "सुरक्षित निकासी रिकॉर्ड (Secure Record)" : "Secure Harvest Record"}
+                  </h4>
+                  <p className="text-[11px] text-gray-500">
+                    {isHi
+                      ? "आपकी निकासी का विवरण सुरक्षित रूप से दर्ज किया जाएगा और बाद में सत्यापित किया जा सकता है।"
+                      : "Your harvest details will be securely recorded and can be verified later."}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowSecurityDetails((prev) => !prev)}
+                className="text-xs font-bold text-amber-800 hover:text-amber-950 underline self-start sm:self-auto cursor-pointer"
+              >
+                {showSecurityDetails
+                  ? (isHi ? "तकनीकी विवरण छुपाएं ▲" : "Hide technical details ▲")
+                  : (isHi ? "तकनीकी विवरण देखें ▼" : "View technical details ▼")}
+              </button>
+            </div>
+
+            {showSecurityDetails && (
+              <div className="pt-3 border-t border-gray-100 space-y-2 text-xs text-gray-600 animate-in fade-in duration-150">
+                <p className="leading-relaxed">
+                  {isHi
+                    ? "HoneyChain इस थोक शहद बैच के लिए एक अपरिवर्तनीय Keccak-256 / SHA-256 मेटाडेटा हैश की गणना करता है। यह हैश सीधे एथेरियम लेयर-2 स्मार्ट कॉन्ट्रैक्ट पर सील किया जाता है। साथ ही केवीआईसी प्रोसेसिंग वैन अथवा सीएफसी को सौंपने हेतु आधिकारिक बल्क ट्रांजिट कस्टडी सील और टैम्पर-एविडेंट क्यूआर कोड तैयार किया जाता है।"
+                    : "HoneyChain computes a deterministic Keccak-256 / SHA-256 metadata hash for this bulk raw honey batch anchored directly on-chain. An official Bulk Transit Custody Seal and serialized tamper-evident QR passport are generated for secure transfer to the KVIC Processing Van or CFC."}
+                </p>
+                <div className="flex items-center gap-2 text-[11px] font-mono text-gray-500 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
+                  <span className="font-bold text-gray-700">Protocol:</span>
+                  <span>Keccak-256 • Ethereum Layer-2 Ledger • Tamper-Evident QR</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Error display if any */}
           {error && (
             <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold rounded-2xl flex items-center gap-2.5">
-              <span>⚠️</span>
+              <span className="text-base">⚠️</span>
               <span>{error}</span>
             </div>
           )}
 
-          {/* Submit Button */}
-          <div className="flex justify-end pt-2">
+          {/* ── 13. Primary Action Button ── */}
+          <div className="pt-2">
             <button
               type="submit"
-              disabled={loading}
-              className="w-full sm:w-auto bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white font-extrabold py-3.5 px-8 rounded-2xl shadow-md hover:shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2.5 cursor-pointer text-sm"
+              disabled={loading || selectedHiveCodes.length === 0}
+              className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? (
                 <>
                   <span className="animate-spin text-lg">⏳</span>
-                  <span>{isHi ? "ब्लॉकचेन पर दर्ज हो रहा है..." : "Minting Batch on Blockchain..."}</span>
+                  <span>{isHi ? "निकासी सुरक्षित की जा रही है..." : "Securing your harvest..."}</span>
                 </>
               ) : (
                 <>
-                  <ShieldCheck size={18} />
-                  <span>{isHi ? "बैच ब्लॉकचेन पर दर्ज करें" : "Anchor Honey Batch on Chain"}</span>
-                  <ArrowRight size={16} />
+                  <span className="text-lg">🍯</span>
+                  <span>{isHi ? "शहद निकासी सुरक्षित रूप से दर्ज करें →" : "Securely Record Harvest →"}</span>
                 </>
               )}
             </button>
+            {selectedHiveCodes.length === 0 && (
+              <p className="text-center text-xs text-amber-800/80 font-medium mt-2">
+                {isHi ? "आगे बढ़ने के लिए ऊपर कम से कम एक छत्ता चुनें।" : "Please select at least one hive above to proceed."}
+              </p>
+            )}
           </div>
         </form>
       ) : (
