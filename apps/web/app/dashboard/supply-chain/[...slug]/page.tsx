@@ -458,32 +458,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
       const tree = buildJarMerkleTree(metadataHash, jarItems);
       setMerkleRoot(tree.root);
 
-      let clientTxHash: string | undefined = undefined;
-
-      // Attempt client-side MetaMask transaction if batch is confirmed on-chain
-      if (typeof window !== "undefined" && (window as any).ethereum) {
-        try {
-          const { getContractWithSigner } = await import("@/lib/blockchain");
-          const contract = await getContractWithSigner();
-          const exists = await contract.doesBatchExist(batch.batchId);
-          if (exists) {
-            const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
-            const tx = await contract.recordPackaging(
-              batch.batchId,
-              jarItems.length,
-              unitWeightGrams,
-              tree.root,
-              facilityHash
-            );
-            await tx.wait();
-            clientTxHash = tx.hash;
-          }
-        } catch (clientErr: any) {
-          console.warn("[Packaging] Client signer anchor bypassed, using authoritative relayer:", clientErr?.message || clientErr);
-        }
-      }
-
-      // Finalize packaging, persist jar units and anchor Merkle root
+      // 100% Autonomous Blockchain Engine (Zero manual admin, zero gas friction)
       const res = await fetch(`/api/batches/${batch.id || batch.batchId}/package`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -493,7 +468,6 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
           unitWeightGrams,
           merkleRoot: tree.root,
           jars: displayJars,
-          clientTxHash,
         }),
       });
 
@@ -510,7 +484,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
       }
     } catch (err: any) {
       console.error("Packaging anchor failed:", err);
-      setAnchorError(err?.reason || err?.message || "Blockchain transaction failed");
+      setAnchorError(err?.reason || err?.message || "Autonomous packaging failed");
     } finally {
       setAnchoring(false);
     }
