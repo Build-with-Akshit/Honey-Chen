@@ -63,10 +63,10 @@ export async function POST(req: Request) {
     }
 
     const rawBody = await req.text();
-    if (rawBody.length > 4_096) {
+    if (rawBody.length > 32_768) {
       return NextResponse.json({ error: "Telemetry payload is too large." }, { status: 413 });
     }
-    const body = JSON.parse(rawBody) as TelemetryPayload;
+    const body = JSON.parse(rawBody) as TelemetryPayload & { rawData?: any; predictions?: any };
     const telemetry = validateTelemetry(body);
     if (!telemetry) {
       return NextResponse.json({ error: "Invalid telemetry payload or unit range." }, { status: 400 });
@@ -77,19 +77,74 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Device is not provisioned for this hive." }, { status: 403 });
     }
 
-    const targetHive = await prisma.hive.findUnique({ where: { hiveCode: telemetry.hiveCode } });
+    let targetHive = await prisma.hive.findUnique({ where: { hiveCode: telemetry.hiveCode } });
+    if (!targetHive) {
+      targetHive = await prisma.hive.findFirst({
+        where: { hiveCode: { equals: telemetry.hiveCode, mode: "insensitive" } }
+      });
+    }
     if (!targetHive) {
       return NextResponse.json({ error: "Target hive was not found." }, { status: 404 });
     }
 
     const reading = await prisma.sensorReading.create({
-      data: { hiveId: targetHive.id, ...telemetry },
+      data: {
+        hive: { connect: { id: targetHive.id } },
+        temperature: telemetry.temperature,
+        humidity: telemetry.humidity,
+        weight: telemetry.weight,
+        beeActivity: telemetry.beeActivity,
+        battery: telemetry.battery,
+      },
     });
+
+    let edgePrediction: any = null;
+    if (body.predictions && typeof body.predictions === "object") {
+      const p = body.predictions;
+      const score = typeof p.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(p.healthScore))) : null;
+      const risk = typeof p.riskLevel === "string" ? p.riskLevel : null;
+      const harvestKg = p.harvestReadiness?.extractableHoneyKg ?? p.productivityPrediction ?? null;
+      const explanation = JSON.stringify({
+        source: "ESP32_EDGE_TINYML",
+        acoustics: body.rawData?.inmp441 || null,
+        bme280: body.rawData?.bme280 || null,
+        hx711: body.rawData?.hx711 || null,
+        varroa: p.varroaRisk || null,
+        queen: p.queenStatus || null,
+        swarming: p.swarming || null,
+        harvest: p.harvestReadiness || null,
+        edgeMetadata: p.edgeMetadata || null,
+      });
+      const recommendation = typeof p.recommendation === "object"
+        ? `${p.recommendation.en || ""}\n${p.recommendation.hi || ""}`.trim()
+        : typeof p.recommendation === "string" ? p.recommendation : null;
+
+      if (score !== null) {
+        try {
+          edgePrediction = await prisma.aiPrediction.create({
+            data: {
+              hive: { connect: { id: targetHive.id } },
+              healthScore: score,
+              riskLevel: risk || (score >= 88 ? "LOW" : score >= 72 ? "MEDIUM" : score >= 50 ? "HIGH" : "CRITICAL"),
+              productivityPrediction: harvestKg,
+              productivityConfidence: p.confidence ?? 0.90,
+              predictionWindowDays: p.harvestReadiness?.harvestWindowHours ? Math.max(1, Math.round(p.harvestReadiness.harvestWindowHours / 24)) : 7,
+              explanation,
+              recommendation,
+            },
+          });
+        } catch (predErr) {
+          console.warn("[iot] Could not save edge prediction:", predErr);
+        }
+      }
+    }
+
     const pipelineResult = await runPipeline(targetHive.id, telemetry);
 
     return NextResponse.json({
       success: true,
       reading: { id: reading.id, hiveId: targetHive.id, timestamp: reading.timestamp },
+      edgePrediction: edgePrediction ? { id: edgePrediction.id, score: edgePrediction.healthScore, risk: edgePrediction.riskLevel } : null,
       pipeline: {
         alerts: pipelineResult.alerts.length,
         prediction: pipelineResult.prediction
@@ -102,6 +157,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Telemetry body must be valid JSON." }, { status: 400 });
     }
     console.error("[iot] telemetry ingestion failed", error);
-    return NextResponse.json({ error: "Failed to process telemetry." }, { status: 500 });
+    return NextResponse.json({
+      error: "Failed to process telemetry.",
+      details: error instanceof Error ? error.message : String(error),
+    }, { status: 500 });
   }
 }

@@ -162,7 +162,7 @@ export async function runPipeline(
   try {
     prediction = await prisma.aiPrediction.create({
       data: {
-        hiveId: hive.id,
+        hive: { connect: { id: hive.id } },
         healthScore: score,
         riskLevel,
         productivityPrediction: Math.max(0, (reading.weight - 22) * 0.85),

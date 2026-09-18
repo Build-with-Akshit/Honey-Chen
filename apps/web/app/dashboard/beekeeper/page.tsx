@@ -24,63 +24,69 @@ import {
 const DEFAULT_HIVES = [
   {
     id: 1,
+    hiveCode: "HIVE-007",
+    location: "Ganaur Field 4, Sonipat, Haryana",
+    healthScore: 95,
+    latestReading: { weight: 38.66, temperature: 34.7, humidity: 58.0 },
+  },
+  {
+    id: 16,
     hiveCode: "HC-HIVE-06",
-    healthScore: 94,
-    latestReading: { weight: 38.45, temperature: 34.2, humidity: 64.8 },
+    location: "Sonipat Apiary Node, Sector 3",
+    healthScore: 46,
+    latestReading: { weight: 26.84, temperature: 33.1, humidity: 70.7 },
+  },
+  {
+    id: 18,
+    hiveCode: "HC-HIVE-08",
+    location: "Sonipat Apiary Node, Sector 5",
+    healthScore: 72,
+    latestReading: { weight: 44.83, temperature: 35.7, humidity: 63.8 },
   },
   {
     id: 2,
-    hiveCode: "testing mor",
-    healthScore: 88,
-    latestReading: { weight: 28.2, temperature: 34.2, humidity: 64.8 },
-  },
-  {
-    id: 3,
-    hiveCode: "TESTER-HONEY",
-    healthScore: 85,
-    latestReading: { weight: 28.2, temperature: 34.2, humidity: 64.8 },
-  },
-  {
-    id: 4,
-    hiveCode: "Test-HIVE",
-    healthScore: 87,
-    latestReading: { weight: 28.2, temperature: 34.2, humidity: 64.8 },
-  },
-  {
-    id: 5,
     hiveCode: "HIVE-003",
-    healthScore: 90,
-    latestReading: { weight: 28.2, temperature: 34.2, humidity: 64.8 },
+    location: "Sundarbans Bio-Reserve Node #1",
+    healthScore: 52,
+    latestReading: { weight: 31.46, temperature: 32.7, humidity: 68.0 },
   },
   {
     id: 6,
-    hiveCode: "HIVE-007",
-    healthScore: 92,
-    latestReading: { weight: 38.4, temperature: 35.0, humidity: 60.0 },
+    hiveCode: "Hive-001",
+    location: "Kangra Valley Apiary Node #2",
+    healthScore: 98,
+    latestReading: { weight: 43.13, temperature: 35.0, humidity: 60.4 },
   },
 ];
 
 const DEFAULT_BATCHES = [
   {
-    id: "HC-2026-44518",
-    batchId: "HC-2026-44518",
-    quantity: 18.5,
-    honeyType: "Shimla Apple Blossom",
-    status: "RECORDED",
-  },
-  {
-    id: "HC-2026-287353",
-    batchId: "HC-2026-287353",
-    quantity: 31,
-    honeyType: "Shimla Apple Blossom (Diluted with High-Fructose Syrup)",
-    status: "RECORDED",
-  },
-  {
     id: "HC-2026-963790",
     batchId: "HC-2026-963790",
     quantity: 18.5,
     honeyType: "Mustard Flower Honey (Sarson)",
-    status: "RECORDED",
+    status: "HARVESTED",
+  },
+  {
+    id: "HC-2026-44518",
+    batchId: "HC-2026-44518",
+    quantity: 18.5,
+    honeyType: "Shimla Apple Blossom",
+    status: "HARVESTED",
+  },
+  {
+    id: "HC-2026-781204",
+    batchId: "HC-2026-781204",
+    quantity: 45.0,
+    honeyType: "Mustard Flower (Sarson)",
+    status: "RETAIL",
+  },
+  {
+    id: "HC-2026-559102",
+    batchId: "HC-2026-559102",
+    quantity: 32.0,
+    honeyType: "Apple Blossom (Shimla / Kashmir)",
+    status: "RETAIL",
   },
 ];
 
@@ -98,16 +104,19 @@ export default function BeekeeperDashboard() {
     try {
       const cachedHives = localStorage.getItem("honeychain_cache_hives");
       const cachedBatches = localStorage.getItem("honeychain_cache_batches");
+      const JUNK_NAMES = ["testing mor", "TESTER-HONEY", "Test-HIVE", "My Hive", "My hive", "New hive"];
       if (cachedHives) {
         const parsed = JSON.parse(cachedHives);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setHives(parsed);
+          const sanitized = parsed.filter((h: any) => !JUNK_NAMES.includes(h.hiveCode));
+          if (sanitized.length > 0) setHives(sanitized);
         }
       }
       if (cachedBatches) {
         const parsed = JSON.parse(cachedBatches);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setBatches(parsed);
+          const sanitized = parsed.filter((b: any) => !b.batchId?.startsWith("test") && !b.honeyType?.includes("Diluted"));
+          if (sanitized.length > 0) setBatches(sanitized);
         }
       }
     } catch (e) {}
