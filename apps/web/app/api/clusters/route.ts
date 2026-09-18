@@ -9,59 +9,71 @@ export async function GET() {
       include: {
         hives: {
           include: {
-            honeyBatches: { select: { quantity: true } },
-          }
-        }
+            honeyBatches: {
+              select: { quantity: true },
+            },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
 
-    const enrichedClusters = await Promise.all(clusters.map(async (cluster) => {
-      let totalProductionKg = 0;
-      let totalHealth = 0;
-      let healthCount = 0;
-      let totalBatches = 0;
-      let activeHivesCount = 0;
-      const beekeeperIds = new Set<number>();
+    const enrichedClusters = await Promise.all(
+      clusters.map(async (cluster) => {
+        let totalProductionKg = 0;
+        let totalHealth = 0;
+        let healthCount = 0;
+        let totalBatches = 0;
 
-      for (const hive of cluster.hives) {
-        if (hive.status === "ACTIVE") activeHivesCount++;
-        if (hive.beekeeperId) beekeeperIds.add(hive.beekeeperId);
+        for (const hive of cluster.hives) {
+          hive.honeyBatches.forEach((batch) => {
+            totalProductionKg += Number(batch.quantity || 0);
+            totalBatches++;
+          });
 
-        hive.honeyBatches.forEach(batch => {
-          totalProductionKg += Number(batch.quantity || 0);
-          totalBatches++;
-        });
-        
-        // Fetch latest prediction separately to avoid LATERAL JOIN bug
-        const latestPrediction = await prisma.aiPrediction.findFirst({
-          where: { hiveId: hive.id },
-          orderBy: { createdAt: 'desc' }
-        });
+          // Fetch latest prediction
+          const latestPrediction = await prisma.aiPrediction.findFirst({
+            where: { hiveId: hive.id },
+            orderBy: { createdAt: "desc" },
+          });
 
-        if (latestPrediction && latestPrediction.healthScore) {
-          totalHealth += latestPrediction.healthScore;
-          healthCount++;
+          if (latestPrediction?.healthScore) {
+            totalHealth += latestPrediction.healthScore;
+            healthCount++;
+          }
         }
-      }
 
-      const avgHealth = healthCount > 0 ? Math.round(totalHealth / healthCount) : 85; // default 85% for demo
-      const totalProductionTons = (totalProductionKg / 1000).toFixed(1);
+        const avgHealth =
+          healthCount > 0
+            ? Math.round(totalHealth / healthCount)
+            : 85;
 
-      return {
-        ...cluster,
-        avgHealth,
-        totalProductionTons,
-        batches: totalBatches,
-        totalBeekeepers: beekeeperIds.size > 0 ? beekeeperIds.size : cluster.totalBeekeepers, // override with real data if hives exist
-        totalHives: activeHivesCount > 0 ? activeHivesCount : cluster.totalHives // override with real data
-      };
-    }));
+        const totalProductionTons = (
+          totalProductionKg / 1000
+        ).toFixed(1);
+
+        return {
+          ...cluster,
+
+          // Calculated values
+          avgHealth,
+          totalProductionTons,
+          batches: totalBatches,
+
+          // IMPORTANT:
+          // totalBeekeepers and totalHives are NOT overwritten.
+          // They remain the values stored in the clusters table.
+        };
+      })
+    );
 
     return NextResponse.json(enrichedClusters);
   } catch (error) {
     console.error("Failed to fetch clusters:", error);
-    return NextResponse.json({ error: "Failed to fetch clusters" }, { status: 500 });
+
+    return NextResponse.json(
+      { error: "Failed to fetch clusters" },
+      { status: 500 }
+    );
   }
 }
-

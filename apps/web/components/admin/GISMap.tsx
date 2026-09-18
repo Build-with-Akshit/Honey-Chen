@@ -20,38 +20,38 @@ export default function GISMap() {
   }, []);
 
   return (
-    <MapContainer 
-      center={[23.0, 78.0]} 
-      zoom={5} 
+    <MapContainer
+      center={[23.0, 78.0]}
+      zoom={5}
       className="w-full h-full rounded-xl z-0"
       zoomControl={false}
       scrollWheelZoom={false}
     >
       {/* High contrast dark tile layer (CartoDB Dark Matter) */}
       <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
 
       {CLUSTERS.map((cluster, i) => {
         const color = cluster.status === "HEALTHY" ? "#22c55e" : cluster.status === "WARNING" ? "#f59e0b" : "#ef4444";
         const fillColor = cluster.status === "HEALTHY" ? "#15803d" : cluster.status === "WARNING" ? "#b45309" : "#b91c1c";
-        
+
         return (
           <CircleMarker
             key={i}
             center={[cluster.lat, cluster.lng]}
             radius={Math.sqrt(cluster.hives) / 2}
-            pathOptions={{ 
-              color: color, 
-              fillColor: fillColor, 
+            pathOptions={{
+              color: color,
+              fillColor: fillColor,
               fillOpacity: 0.6,
               weight: 2
             }}
           >
-            <Tooltip 
-              direction="top" 
-              offset={[0, -10]} 
+            <Tooltip
+              direction="top"
+              offset={[0, -10]}
               opacity={1}
               className="custom-leaflet-tooltip"
             >
@@ -64,10 +64,9 @@ export default function GISMap() {
                   </div>
                   <div>
                     <span className="text-gray-500 block">Avg Health</span>
-                    <span className={`font-bold ${
-                      cluster.health >= 85 ? "text-green-600" : 
-                      cluster.health >= 75 ? "text-amber-600" : "text-red-600"
-                    }`}>{cluster.health}%</span>
+                    <span className={`font-bold ${cluster.health >= 85 ? "text-green-600" :
+                        cluster.health >= 75 ? "text-amber-600" : "text-red-600"
+                      }`}>{cluster.health}%</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-gray-500 block">Status</span>
