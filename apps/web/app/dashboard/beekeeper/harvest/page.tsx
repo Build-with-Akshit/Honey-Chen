@@ -52,12 +52,12 @@ export default function BeekeeperHarvestPage() {
    */
   const getHiveHarvestWeight = (hive: any): number => {
     const rawWeightVal = hive?.latestReading?.weight ?? hive?.weight;
-    const rawWeight = typeof rawWeightVal === "string" ? parseFloat(rawWeightVal) : rawWeightVal;
+    const rawWeight = parseFloat(String(rawWeightVal || 0));
 
-    if (typeof rawWeight === "number" && !isNaN(rawWeight) && rawWeight > 0) {
-      if (rawWeight > 22) {
-        // Gross load cell weight minus tare (18.2 kg empty wooden hive body):
-        return Number(Math.max(1, rawWeight - 18.2).toFixed(1));
+    if (!isNaN(rawWeight) && rawWeight > 0) {
+      if (rawWeight > 20) {
+        // Standard Langstroth 10-frame empty wooden hive body + frames tare is ~18.2 kg:
+        return Number(Math.max(1.0, rawWeight - 18.2).toFixed(1));
       }
       return Number(rawWeight.toFixed(1));
     }
@@ -149,7 +149,7 @@ export default function BeekeeperHarvestPage() {
                 hiveCode: chosenHive.hiveCode,
                 honeyType: chosenHive.flowerSource || prev.honeyType,
                 originLocation: initialLoc,
-                quantityKg: prev.quantityKg || initialQty,
+                quantityKg: initialQty,
               }));
               setSelectedHiveCodes([chosenHive.hiveCode]);
             }
@@ -178,7 +178,7 @@ export default function BeekeeperHarvestPage() {
                 hiveCode: prev.hiveCode || chosenHive.hiveCode,
                 honeyType: chosenHive.flowerSource || prev.honeyType,
                 originLocation: initialLoc,
-                quantityKg: prev.quantityKg || initialQty,
+                quantityKg: initialQty,
               }));
               setSelectedHiveCodes((prev) => (prev.length === 0 ? [chosenHive.hiveCode] : prev));
             }
@@ -225,8 +225,21 @@ export default function BeekeeperHarvestPage() {
       );
       return;
     }
-    setLoading(true);
-    setError(null);
+
+    const qtyNum = parseFloat(formData.quantityKg);
+    if (isNaN(qtyNum) || qtyNum <= 0) {
+      setError(isHi ? "कृपया शहद की मान्य मात्रा दर्ज करें।" : "Please enter a valid honey quantity.");
+      return;
+    }
+
+    if (totalGrossWeight > 0 && qtyNum > totalGrossWeight) {
+      setError(
+        isHi
+          ? `अवैध मात्रा: निकाली गई शहद की मात्रा (${qtyNum} kg) चुने गए छत्तों के कुल भार (${totalGrossWeight.toFixed(1)} kg) से अधिक नहीं हो सकती!`
+          : `Invalid Quantity: Harvested honey (${qtyNum} kg) cannot exceed total hive weight (${totalGrossWeight.toFixed(1)} kg)!`
+      );
+      return;
+    }
 
     try {
       let txHash = "";
@@ -412,7 +425,24 @@ export default function BeekeeperHarvestPage() {
     );
   }
 
-  const isDetailsComplete = selectedHiveCodes.length > 0 && Number(formData.quantityKg) > 0;
+  // Gross biomass and tare calculations for currently selected hives:
+  const selectedHives = hives.filter((h) => selectedHiveCodes.includes(h.hiveCode));
+  const totalGrossWeight = selectedHives.reduce((sum, h) => {
+    const rawWeight = h.latestReading?.weight ?? h.weight ?? 0;
+    const num = parseFloat(String(rawWeight || 0));
+    return sum + (!isNaN(num) && num > 0 ? num : 40.0);
+  }, 0);
+
+  const tareWeightTotal = selectedHives.length * 18.2;
+  const recommendedNetWeight = Math.max(1.0, totalGrossWeight - tareWeightTotal);
+
+  const currentQuantityNum = parseFloat(formData.quantityKg) || 0;
+  const isExceedingGross = selectedHiveCodes.length > 0 && currentQuantityNum > totalGrossWeight;
+  const isScaleSynced =
+    selectedHiveCodes.length > 0 &&
+    Math.abs(currentQuantityNum - Number(computeTotalQuantity(selectedHiveCodes, hives))) < 0.05;
+
+  const isDetailsComplete = selectedHiveCodes.length > 0 && Number(formData.quantityKg) > 0 && !isExceedingGross;
   const step1Done = Boolean(createdBatch || loading || isDetailsComplete);
   const step2Active = Boolean(!createdBatch && !loading && isDetailsComplete);
   const step2Done = Boolean(createdBatch || loading);
@@ -903,25 +933,61 @@ export default function BeekeeperHarvestPage() {
                 </span>
               </div>
 
-              {/* Honey Quantity (Prominent) */}
+              {/* Honey Quantity (Prominent with Biomass Validation) */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
                   <label className="block text-xs font-extrabold text-gray-900">
                     {isHi ? "आपने कितना शहद निकाला? (किलो)" : "How much honey did you collect?"}
                   </label>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <Check size={11} className="text-emerald-700" />
-                    <span>{isHi ? "स्केल से सिंक्ड" : "From connected scale"}</span>
-                  </span>
+                  {isExceedingGross ? (
+                    <span className="text-[10px] font-bold text-rose-800 bg-rose-100 border border-rose-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <AlertTriangle size={11} className="text-rose-700" />
+                      <span>{isHi ? "वजन सीमा से अधिक" : "Exceeds hive capacity"}</span>
+                    </span>
+                  ) : isScaleSynced ? (
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Check size={11} className="text-emerald-700" />
+                      <span>{isHi ? "स्केल से सिंक्ड" : "From connected scale"}</span>
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full">
+                        {isHi ? "हाथ से दर्ज" : "Manually entered"}
+                      </span>
+                      {recommendedNetWeight > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData({
+                              ...formData,
+                              quantityKg: recommendedNetWeight.toFixed(1),
+                            })
+                          }
+                          className="text-[10px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+                          title="Reset to recommended net scale weight"
+                        >
+                          {isHi
+                            ? `स्केल रीसेट (${recommendedNetWeight.toFixed(1)} kg)`
+                            : `Reset to scale (${recommendedNetWeight.toFixed(1)} kg)`}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
+
                 <div className="relative">
                   <input
                     type="number"
                     step="0.1"
                     min="0.5"
+                    max={totalGrossWeight > 0 ? totalGrossWeight : undefined}
                     required
-                    placeholder="e.g. 22.4"
-                    className="w-full pl-4 pr-12 py-2.5 rounded-xl border-2 border-amber-300 text-lg sm:text-xl font-black text-gray-950 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    placeholder={recommendedNetWeight > 0 ? recommendedNetWeight.toFixed(1) : "e.g. 22.4"}
+                    className={`w-full pl-4 pr-12 py-2.5 rounded-xl border-2 text-lg sm:text-xl font-black text-gray-950 bg-white focus:outline-none transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
+                      isExceedingGross
+                        ? "border-rose-500 focus:ring-2 focus:ring-rose-400/30 focus:border-rose-500 bg-rose-50/20"
+                        : "border-amber-300 focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                    }`}
                     value={formData.quantityKg}
                     onChange={(e) => setFormData({ ...formData, quantityKg: e.target.value })}
                   />
@@ -929,19 +995,60 @@ export default function BeekeeperHarvestPage() {
                     KG
                   </span>
                 </div>
+
                 {selectedHiveCodes.length > 0 && (
-                  <p className="text-[10.5px] text-emerald-700 font-semibold mt-1 flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
-                    <span>
-                      {selectedHiveCodes.length > 1
-                        ? isHi
-                          ? `${selectedHiveCodes.length} छत्तों का कुल वजन (${formData.quantityKg} kg)`
-                          : `Combined scale weight from ${selectedHiveCodes.length} hives (${formData.quantityKg} kg)`
-                        : isHi
-                        ? `छत्ता ${formData.hiveCode} से प्राप्त शुद्ध वजन`
-                        : `Net harvest weight from hive ${formData.hiveCode}`}
-                    </span>
-                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    {/* Error if exceeding gross hive weight */}
+                    {isExceedingGross ? (
+                      <div className="p-3 bg-rose-50 border border-rose-300 text-rose-900 rounded-xl text-xs flex items-start gap-2 animate-in fade-in">
+                        <AlertTriangle size={15} className="text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold">
+                            {isHi
+                              ? `असंभव मात्रा: निकाली गई शहद की मात्रा (${currentQuantityNum} kg) बक्से के कुल वजन (${totalGrossWeight.toFixed(1)} kg) से अधिक नहीं हो सकती!`
+                              : `Impossible Yield: Collected honey (${currentQuantityNum} kg) cannot exceed the total hive gross weight (${totalGrossWeight.toFixed(1)} kg)!`}
+                          </p>
+                          <p className="text-[11px] text-rose-700 mt-0.5">
+                            {isHi
+                              ? `खाली बक्से व छत्तों का वजन ~${tareWeightTotal.toFixed(1)} kg घटाने पर अधिकतम शुद्ध अधिशेष लगभग ${recommendedNetWeight.toFixed(1)} kg है।`
+                              : `Deducting ~${tareWeightTotal.toFixed(1)} kg empty wooden body tare, maximum extractable surplus is ~${recommendedNetWeight.toFixed(1)} kg.`}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                quantityKg: recommendedNetWeight.toFixed(1),
+                              })
+                            }
+                            className="mt-1.5 text-[11px] font-bold text-rose-900 bg-rose-200/70 hover:bg-rose-200 border border-rose-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                          >
+                            {isHi
+                              ? `अनुशंसित शुद्ध वजन (${recommendedNetWeight.toFixed(1)} kg) लागू करें`
+                              : `Apply realistic net surplus (${recommendedNetWeight.toFixed(1)} kg)`}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between text-[11px] text-gray-500 pt-0.5">
+                        <span className="flex items-center gap-1 font-semibold text-emerald-800">
+                          <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+                          <span>
+                            {selectedHiveCodes.length > 1
+                              ? isHi
+                                ? `${selectedHiveCodes.length} छत्तों का अनुशंसित शुद्ध शहद`
+                                : `Combined net honey from ${selectedHiveCodes.length} hives`
+                              : isHi
+                              ? `छत्ता ${formData.hiveCode} से शुद्ध शहद`
+                              : `Net honey yield from hive ${formData.hiveCode}`}
+                          </span>
+                        </span>
+                        <span className="font-mono text-gray-500 text-[10.5px]">
+                          {isHi ? "कुल बक्सा" : "Gross"}: {totalGrossWeight.toFixed(1)} kg • {isHi ? "खाली बक्सा" : "Tare"}: ~{tareWeightTotal.toFixed(1)} kg
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -1218,7 +1325,7 @@ export default function BeekeeperHarvestPage() {
           <div id="harvest-submit-section" className="pt-2 scroll-mt-6">
             <button
               type="submit"
-              disabled={loading || selectedHiveCodes.length === 0}
+              disabled={loading || selectedHiveCodes.length === 0 || isExceedingGross}
               className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? (
@@ -1234,11 +1341,17 @@ export default function BeekeeperHarvestPage() {
                 </>
               )}
             </button>
-            {selectedHiveCodes.length === 0 && (
+            {isExceedingGross ? (
+              <p className="text-center text-xs text-rose-700 font-bold mt-2">
+                {isHi
+                  ? `निकाली गई मात्रा (${currentQuantityNum} kg) बक्से के कुल वजन (${totalGrossWeight.toFixed(1)} kg) से अधिक नहीं हो सकती।`
+                  : `Harvest quantity (${currentQuantityNum} kg) cannot exceed total hive biomass (${totalGrossWeight.toFixed(1)} kg).`}
+              </p>
+            ) : selectedHiveCodes.length === 0 ? (
               <p className="text-center text-xs text-amber-800/80 font-medium mt-2">
                 {isHi ? "आगे बढ़ने के लिए ऊपर कम से कम एक छत्ता चुनें।" : "Please select at least one hive above to proceed."}
               </p>
-            )}
+            ) : null}
           </div>
         </form>
       ) : (
