@@ -332,33 +332,39 @@ export default function BeekeeperDashboard() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {importantHives.map((hive, idx) => {
             const originalIndex = hives.findIndex((h) => (h.id || h.hiveCode) === (hive.id || hive.hiveCode));
             const displayIndex = originalIndex !== -1 ? originalIndex + 1 : idx + 1;
-            const weight = hive.latestReading?.weight || (displayIndex === 1 ? 38.45 : 28.2);
+            const rawWeight = hive.latestReading?.weight || (displayIndex === 1 ? 38.45 : 28.2);
+            const numWeight = typeof rawWeight === "number" ? rawWeight : parseFloat(String(rawWeight)) || 0;
             const temp = hive.latestReading?.temperature || 34.2;
             const hum = hive.latestReading?.humidity || 64.8;
-            const isReady = weight >= 38.0;
+            const isReady = numWeight >= 38.0;
             const isHealthy = (hive.healthScore || 85) >= 80;
 
             return (
               <div
                 key={hive.id || hive.hiveCode}
-                className={`p-4 rounded-2xl border-2 transition-all flex flex-col justify-between ${
+                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                   isReady
-                    ? "bg-amber-50/50 border-amber-300 shadow-xs"
-                    : "bg-gray-50/50 border-gray-200/80 hover:border-gray-300"
+                    ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
+                    : "bg-white border-gray-200 hover:border-amber-200"
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-amber-100/80 border border-amber-200/80 text-amber-800 flex items-center justify-center shrink-0">
-                        <Package size={16} />
+                  {/* Top Bar: Box Number & Ready Badge */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
+                        isReady
+                          ? "bg-amber-500 text-white shadow-xs"
+                          : "bg-amber-100 text-amber-900 border border-amber-200"
+                      }`}>
+                        #{displayIndex}
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-sm text-gray-900">
+                        <h4 className="font-extrabold text-sm text-gray-900 leading-tight">
                           {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
                         </h4>
                         <span className="text-[10px] text-gray-400 font-mono">
@@ -368,63 +374,72 @@ export default function BeekeeperDashboard() {
                     </div>
 
                     {isReady ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">
-                        <Droplets size={12} className="text-amber-800 fill-amber-500/20" />
-                        <span>{isHi ? "शहद तैयार" : "Ready"}</span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-bold shrink-0">
+                        <span>🍯</span>
+                        <span>{isHi ? "तैयार" : "Ready"}</span>
                       </span>
                     ) : isHealthy ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                        <CheckCircle2 size={12} className="text-emerald-700" />
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold shrink-0">
+                        <span>✓</span>
                         <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold">
-                        <AlertTriangle size={12} className="text-rose-700" />
-                        <span>{isHi ? "ध्यान दें" : "Alert"}</span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold shrink-0">
+                        <AlertTriangle size={12} className="text-rose-600" />
+                        <span>{isHi ? "जांचें" : "Alert"}</span>
                       </span>
                     )}
                   </div>
 
-                  {/* Big simple weight & vital badge */}
-                  <div className="mt-3 p-2.5 rounded-xl bg-white border border-gray-200/70 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-gray-400 block">
-                        {isHi ? "बक्से का वजन" : "Current Weight"}
+                  {/* Clean Dedicated Weight & Vitals Box */}
+                  <div className="mt-3 p-3 rounded-xl bg-white/90 border border-amber-200/70 shadow-2xs">
+                    <div className="flex items-baseline justify-between mb-2">
+                      <span className="text-xs font-semibold text-gray-500">
+                        {isHi ? "शहद का वजन" : "Honey Weight"}
                       </span>
-                      <span className="text-lg font-black text-gray-900">
-                        {weight} <span className="text-xs font-semibold text-gray-500">kg</span>
-                      </span>
-                    </div>
-                    <div className="text-right text-xs text-gray-500 space-y-1">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Thermometer size={13} className="text-rose-500 shrink-0" />
-                        <span>{temp}°C {isHi ? "तापमान" : "Temp"}</span>
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-2xl font-black text-gray-900">
+                          {numWeight.toFixed(1)}
+                        </span>
+                        <span className="text-xs font-bold text-amber-800">kg</span>
                       </div>
-                      <div className="flex items-center justify-end gap-1.5">
+                    </div>
+
+                    {/* Sensor Vitals in 2 Dedicated Columns (No Text Collision) */}
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-amber-100/80 text-xs">
+                      <div className="flex items-center gap-1.5 text-gray-700">
+                        <Thermometer size={13} className="text-rose-500 shrink-0" />
+                        <span className="font-semibold text-gray-900">
+                          {typeof temp === "number" ? temp.toFixed(1) : temp}°C
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-gray-700 justify-end">
                         <Droplets size={13} className="text-blue-500 shrink-0" />
-                        <span>{hum}% {isHi ? "नमी" : "Humidity"}</span>
+                        <span className="font-semibold text-gray-900">
+                          {typeof hum === "number" ? Math.round(hum) : hum}%
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Quick 1-click action buttons */}
-                <div className="mt-3 flex items-center gap-2">
+                {/* Quick 1-Click Action Button */}
+                <div className="mt-3.5">
                   {isReady ? (
                     <Link
                       href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
-                      className="btn-primary !min-h-[38px] flex-1 text-xs font-bold justify-center flex items-center gap-1.5"
+                      className="w-full bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-2.5 px-3 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center cursor-pointer"
                     >
-                      <Droplets size={14} className="fill-white/30" />
-                      <span>{isHi ? "शहद निकालें" : "Harvest"}</span>
+                      <Droplets size={14} className="fill-white/30 shrink-0" />
+                      <span>{isHi ? "🍯 शहद निकालें" : "Harvest Honey"}</span>
                     </Link>
                   ) : (
                     <Link
                       href="/dashboard/beekeeper/iot"
-                      className="btn-ghost border border-gray-200 !min-h-[38px] flex-1 text-xs font-semibold justify-center hover:bg-gray-100 flex items-center gap-1.5"
+                      className="w-full bg-gray-100 hover:bg-gray-200 active:scale-[0.98] text-gray-700 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-center cursor-pointer"
                     >
-                      <Cpu size={14} className="text-amber-700" />
-                      <span>{isHi ? "सेंसर देखें" : "Sensors"}</span>
+                      <Cpu size={14} className="text-amber-700 shrink-0" />
+                      <span>{isHi ? "सेंसर देखें" : "View Sensors"}</span>
                     </Link>
                   )}
                 </div>
