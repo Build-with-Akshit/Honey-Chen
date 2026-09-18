@@ -405,19 +405,46 @@ export default function BeekeeperDashboard() {
                       </div>
                     </div>
 
-                    {/* Sensor Vitals in 2 Dedicated Columns (No Text Collision) */}
+                    {/* Sensor Vitals in 2 Dedicated Columns with Distinct Hover Tooltips */}
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-amber-100/80 text-xs">
-                      <div className="flex items-center gap-1.5 text-gray-700">
-                        <Thermometer size={13} className="text-rose-500 shrink-0" />
+                      {/* Temperature with Dedicated Hover Tooltip */}
+                      <div
+                        className="group/temp relative flex items-center gap-1.5 text-gray-700 cursor-help px-1.5 py-1 rounded-lg hover:bg-rose-50 transition-all"
+                        title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
+                      >
+                        <Thermometer size={13} className="text-rose-500 shrink-0 group-hover/temp:scale-110 transition-transform" />
                         <span className="font-semibold text-gray-900">
                           {typeof temp === "number" ? temp.toFixed(1) : temp}°C
                         </span>
+
+                        {/* Floating Tooltip for Temperature */}
+                        <div className="pointer-events-none absolute bottom-full left-0 mb-1.5 hidden group-hover/temp:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800 flex items-center gap-1.5">
+                            <span>🌡️</span>
+                            <span>{isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}</span>
+                          </div>
+                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 text-gray-700 justify-end">
-                        <Droplets size={13} className="text-blue-500 shrink-0" />
+
+                      {/* Humidity with Dedicated Hover Tooltip */}
+                      <div
+                        className="group/hum relative flex items-center gap-1.5 text-gray-700 justify-end cursor-help px-1.5 py-1 rounded-lg hover:bg-blue-50 transition-all"
+                        title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
+                      >
+                        <Droplets size={13} className="text-blue-500 shrink-0 group-hover/hum:scale-110 transition-transform" />
                         <span className="font-semibold text-gray-900">
                           {typeof hum === "number" ? Math.round(hum) : hum}%
                         </span>
+
+                        {/* Floating Tooltip for Humidity */}
+                        <div className="pointer-events-none absolute bottom-full right-0 mb-1.5 hidden group-hover/hum:flex flex-col items-end z-30 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800 flex items-center gap-1.5">
+                            <span>💧</span>
+                            <span>{isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}</span>
+                          </div>
+                          <div className="mr-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        </div>
                       </div>
                     </div>
                   </div>
