@@ -38,6 +38,8 @@ import {
   ChevronUp,
   X,
   Star,
+  Pencil,
+  RotateCcw,
 } from "lucide-react";
 
 export default function BeekeeperHarvestPage() {
@@ -129,6 +131,10 @@ export default function BeekeeperHarvestPage() {
   const [showSecurityDetails, setShowSecurityDetails] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
 
+  // Option B: Auto-locked flora & location by default, toggleable override
+  const [isEditingFlora, setIsEditingFlora] = useState(false);
+  const [isEditingLocation, setIsEditingLocation] = useState(false);
+
   useEffect(() => {
     const urlParamHive = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("hive") : null;
 
@@ -201,13 +207,26 @@ export default function BeekeeperHarvestPage() {
         const primary = hives.find((h) => h.hiveCode === next[0]);
         const calculatedQty = computeTotalQuantity(next, hives);
         const syncedLoc = getHiveLocationStr(primary);
+
+        // Smart floral source detection across all selected hives:
+        const selectedList = hives.filter((h) => next.includes(h.hiveCode));
+        const flowersList = Array.from(
+          new Set(selectedList.map((h) => h.flowerSource).filter(Boolean))
+        );
+        const autoFlora =
+          flowersList.length > 1
+            ? `Multifloral Blend (${flowersList.join(" + ")})`
+            : primary?.flowerSource || formData.honeyType;
+
         setFormData((f) => ({
           ...f,
           hiveCode: next[0],
-          honeyType: primary?.flowerSource || f.honeyType,
+          honeyType: autoFlora,
           originLocation: syncedLoc,
           quantityKg: calculatedQty,
         }));
+        setIsEditingFlora(false);
+        setIsEditingLocation(false);
       } else {
         setFormData((f) => ({ ...f, quantityKg: "" }));
       }
@@ -1057,7 +1076,7 @@ export default function BeekeeperHarvestPage() {
               </div>
             </div>
 
-            {/* ── Section C: Flower / Crop & Date / Location ── */}
+            {/* ── Section C: Flower / Crop & Date / Location (Option B: Locked by Default + Edit Toggle) ── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-gray-100">
               {/* Flower / Crop */}
               <div>
@@ -1065,38 +1084,93 @@ export default function BeekeeperHarvestPage() {
                   <label className="block text-xs font-bold text-gray-700">
                     {isHi ? "फूल / फसल (Flower / Crop)" : "Flower / Crop"}
                   </label>
-                  <span className="text-[10px] font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <Flower2 size={11} className="text-amber-800" />
-                    <span>{isHi ? "छत्ते के डेटा से जुड़ा" : "Added from hive data"}</span>
-                  </span>
+                  {!isEditingFlora ? (
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <CheckCircle2 size={11} className="text-emerald-700" />
+                      <span>{isHi ? "छत्ते से स्वतः लॉक" : "Locked to Hive"}</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const selectedList = hives.filter((h) => selectedHiveCodes.includes(h.hiveCode));
+                        const flowersList = Array.from(
+                          new Set(selectedList.map((h) => h.flowerSource).filter(Boolean))
+                        );
+                        const autoFlora =
+                          flowersList.length > 1
+                            ? `Multifloral Blend (${flowersList.join(" + ")})`
+                            : primaryHive?.flowerSource || "Mustard Flower (Sarson)";
+                        setFormData({ ...formData, honeyType: autoFlora });
+                        setIsEditingFlora(false);
+                      }}
+                      className="text-[10px] font-bold text-amber-800 hover:text-amber-950 flex items-center gap-1 cursor-pointer bg-amber-50 px-2 py-0.5 rounded border border-amber-200"
+                    >
+                      <RotateCcw size={10} />
+                      <span>{isHi ? "छत्ते पर रीसेट करें" : "Reset to Hive"}</span>
+                    </button>
+                  )}
                 </div>
-                <p className="text-[11px] text-gray-400 mb-1">
-                  {isHi ? "मधुमक्खियों ने किस फूल या फसल से रस एकत्र किया?" : "What flower or crop did the bees collect from?"}
-                </p>
-                <div className="relative">
-                  <select
-                    value={formData.honeyType}
-                    onChange={(e) => setFormData({ ...formData, honeyType: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all appearance-none pr-8 cursor-pointer"
-                  >
-                    {primaryHive?.flowerSource && (
-                      <option value={primaryHive.flowerSource}>
-                        {primaryHive.flowerSource} ({isHi ? `छत्ता ${primaryHive.hiveCode}` : `From ${primaryHive.hiveCode}`})
-                      </option>
-                    )}
-                    <option value="Mustard Flower (Sarson)">Mustard Flower (Sarson)</option>
-                    <option value="Acacia Blossom (Kikar)">Acacia Blossom (Kikar)</option>
-                    <option value="Litchi Blossom">Litchi Blossom</option>
-                    <option value="Eucalyptus Floral Blend">Eucalyptus Floral Blend</option>
-                    <option value="Multifloral Forest Blend">Multifloral Forest Blend</option>
-                    <option value="Lotus Floral Blend">Lotus Floral Blend</option>
-                    <option value="Rose Blossom">Rose Blossom</option>
-                    <option value="Apple Blossom (Shimla / Kashmir)">Apple Blossom (Shimla / Kashmir)</option>
-                    <option value="Sidr / Ber Wild Honey">Sidr / Ber Wild Honey</option>
-                    <option value="Jamun (Blackberry Blossom)">Jamun (Blackberry Blossom)</option>
-                  </select>
-                  <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                </div>
+
+                {!isEditingFlora ? (
+                  /* Option B: Clean Locked Verified Card */
+                  <div className="p-3 bg-gradient-to-r from-amber-50/90 via-amber-100/30 to-white border border-amber-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shrink-0">
+                        <Flower2 size={16} className="text-amber-800" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                          {isHi ? "सत्यापित वानस्पतिक स्रोत" : "Verified Floral Source"}
+                        </span>
+                        <p className="text-sm font-black text-gray-900 truncate">
+                          {formData.honeyType}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingFlora(true)}
+                      className="px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-white hover:bg-amber-100/80 border border-amber-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
+                      title={isHi ? "फूल स्रोत बदलें" : "Override floral source"}
+                    >
+                      <Pencil size={11} />
+                      <span>{isHi ? "बदलें" : "Edit"}</span>
+                    </button>
+                  </div>
+                ) : (
+                  /* Editable Dropdown (only when Edit is clicked) */
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-gray-400">
+                      {isHi ? "यदि फसल बदली है तो सूची से चुनें:" : "Select alternate flower if bees foraged elsewhere:"}
+                    </p>
+                    <div className="relative">
+                      <select
+                        value={formData.honeyType}
+                        onChange={(e) => setFormData({ ...formData, honeyType: e.target.value })}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all appearance-none pr-8 cursor-pointer shadow-xs"
+                      >
+                        {primaryHive?.flowerSource && (
+                          <option value={primaryHive.flowerSource}>
+                            {primaryHive.flowerSource} ({isHi ? `छत्ता ${primaryHive.hiveCode}` : `From ${primaryHive.hiveCode}`})
+                          </option>
+                        )}
+                        <option value="Mustard Flower (Sarson)">Mustard Flower (Sarson)</option>
+                        <option value="Acacia Blossom (Kikar)">Acacia Blossom (Kikar)</option>
+                        <option value="Litchi Blossom">Litchi Blossom</option>
+                        <option value="Eucalyptus Floral Blend">Eucalyptus Floral Blend</option>
+                        <option value="Multifloral Forest Blend">Multifloral Forest Blend</option>
+                        <option value="Lotus Floral Blend">Lotus Floral Blend</option>
+                        <option value="Rose Blossom">Rose Blossom</option>
+                        <option value="Apple Blossom (Shimla / Kashmir)">Apple Blossom (Shimla / Kashmir)</option>
+                        <option value="Sidr / Ber Wild Honey">Sidr / Ber Wild Honey</option>
+                        <option value="Jamun (Blackberry Blossom)">Jamun (Blackberry Blossom)</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Harvest Date */}
@@ -1104,10 +1178,7 @@ export default function BeekeeperHarvestPage() {
                 <label className="block text-xs font-bold text-gray-700 mb-1.5">
                   {isHi ? "निकासी तिथि" : "Harvest Date"}
                 </label>
-                <p className="text-[11px] text-gray-400 mb-1">
-                  {isHi ? "शहद निकालने की तारीख" : "Date when honey was extracted"}
-                </p>
-                <div className="relative">
+                <div className="relative mt-2">
                   <input
                     type="date"
                     required
@@ -1125,62 +1196,103 @@ export default function BeekeeperHarvestPage() {
                   <label className="block text-xs font-bold text-gray-700">
                     {isHi ? "निकासी स्थान (Harvest Location)" : "Harvest Location"}
                   </label>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <Check size={11} className="text-emerald-700" />
-                    <span>{isHi ? "स्वतः भरा गया" : "Added automatically"}</span>
-                  </span>
-                </div>
-
-                <div className="relative">
-                  <select
-                    value={formData.originLocation}
-                    onChange={(e) => setFormData({ ...formData, originLocation: e.target.value })}
-                    className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all appearance-none cursor-pointer"
-                  >
-                    {primaryHive && (
-                      <option value={getHiveLocationStr(primaryHive)}>
-                        {primaryHive.hiveCode}: {getHiveLocationStr(primaryHive)}
-                      </option>
-                    )}
-                    {selectedHiveCodes.slice(1).map((code) => {
-                      const h = hives.find((hive) => hive.hiveCode === code);
-                      if (!h) return null;
-                      const locStr = getHiveLocationStr(h);
-                      if (primaryHive && locStr === getHiveLocationStr(primaryHive)) return null;
-                      return (
-                        <option key={code} value={locStr}>
-                          {h.hiveCode}: {locStr}
-                        </option>
-                      );
-                    })}
-                    <optgroup label={isHi ? "KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "Official KVIC Registered Clusters"}>
-                      {KVIC_CLUSTERS.map((c) => {
-                        const clusterVal = `${c.name}, ${c.district} (${c.state})`;
-                        return (
-                          <option key={c.name} value={clusterVal}>
-                            {clusterVal}
-                          </option>
-                        );
-                      })}
-                    </optgroup>
-                  </select>
-                  <MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                  <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                </div>
-
-                {/* Compact KVIC Verified trust indicator */}
-                <div className="mt-2 p-2.5 bg-gradient-to-r from-amber-50/80 to-emerald-50/60 border border-amber-200/80 rounded-2xl text-xs flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Award size={15} className="text-amber-800 shrink-0" />
-                    <span className="font-bold text-gray-800 text-xs truncate max-w-[70%]">
-                      {formData.originLocation}
+                  {!isEditingLocation ? (
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <CheckCircle2 size={11} className="text-emerald-700" />
+                      <span>{isHi ? "छत्ता GPS से लॉक" : "Locked to Hive GPS"}</span>
                     </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-full shrink-0">
-                    <CheckCircle2 size={11} className="text-emerald-700" />
-                    <span>KVIC Verified</span>
-                  </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defaultLoc = getHiveLocationStr(primaryHive);
+                        setFormData({ ...formData, originLocation: defaultLoc });
+                        setIsEditingLocation(false);
+                      }}
+                      className="text-[10px] font-bold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
+                    >
+                      <RotateCcw size={10} />
+                      <span>{isHi ? "छत्ते की लोकेशन पर रीसेट करें" : "Reset to Hive Location"}</span>
+                    </button>
+                  )}
                 </div>
+
+                {!isEditingLocation ? (
+                  /* Option B: Clean Locked Location Card */
+                  <div className="p-3 bg-gradient-to-r from-emerald-50/90 via-emerald-100/30 to-white border border-emerald-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-900 shrink-0">
+                        <MapPin size={16} className="text-emerald-800" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
+                            {isHi ? "KVIC सत्यापित क्लस्टर" : "KVIC Verified Cluster Location"}
+                          </span>
+                          <span className="text-[9px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
+                            KVIC Verified
+                          </span>
+                        </div>
+                        <p className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                          {formData.originLocation}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingLocation(true)}
+                      className="px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:text-emerald-950 bg-white hover:bg-emerald-100/80 border border-emerald-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
+                      title={isHi ? "स्थान बदलें (माइग्रेशन)" : "Change Location (Migration)"}
+                    >
+                      <Pencil size={11} />
+                      <span>{isHi ? "बदलें" : "Edit"}</span>
+                    </button>
+                  </div>
+                ) : (
+                  /* Editable Location Dropdown (only when Edit is clicked) */
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-gray-400">
+                      {isHi ? "यदि बक्सा किसी नए क्लस्टर में शिफ्ट हुआ है:" : "Select alternate cluster if hive migrated:"}
+                    </p>
+                    <div className="relative">
+                      <select
+                        value={formData.originLocation}
+                        onChange={(e) => setFormData({ ...formData, originLocation: e.target.value })}
+                        className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-emerald-300 text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 transition-all appearance-none cursor-pointer shadow-xs"
+                      >
+                        {primaryHive && (
+                          <option value={getHiveLocationStr(primaryHive)}>
+                            {primaryHive.hiveCode}: {getHiveLocationStr(primaryHive)}
+                          </option>
+                        )}
+                        {selectedHiveCodes.slice(1).map((code) => {
+                          const h = hives.find((hive) => hive.hiveCode === code);
+                          if (!h) return null;
+                          const locStr = getHiveLocationStr(h);
+                          if (primaryHive && locStr === getHiveLocationStr(primaryHive)) return null;
+                          return (
+                            <option key={code} value={locStr}>
+                              {h.hiveCode}: {locStr}
+                            </option>
+                          );
+                        })}
+                        <optgroup label={isHi ? "KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "Official KVIC Registered Clusters"}>
+                          {KVIC_CLUSTERS.map((c) => {
+                            const clusterVal = `${c.name}, ${c.district} (${c.state})`;
+                            return (
+                              <option key={c.name} value={clusterVal}>
+                                {clusterVal}
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      </select>
+                      <MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                      <ChevronDown size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
