@@ -159,7 +159,7 @@ export default function ConsumerTraceBoard() {
               title={isHi ? "कैमरे से QR कोड स्कैन करें" : "Scan QR with Camera"}
             >
               <AppIcon name="scan" size={15} />
-              <span className="hidden sm:inline">{isHi ? "कैमरा स्कैनर" : "Camera Scan"}</span>
+              <span className="hidden sm:inline">{isHi ? "कैमरा स्कैनर" : "Scan QR  "}</span>
             </button>
 
             <button
@@ -208,23 +208,14 @@ export default function ConsumerTraceBoard() {
                 className="w-full pl-10 pr-24 py-3 bg-white border-2 border-amber-200/90 rounded-2xl text-sm font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-amber-500 shadow-xs"
               />
               <button
-                type="button"
-                onClick={() => setScannerOpen(true)}
+                type="submit"
+                disabled={!searchQuery.trim()}
                 className="absolute inset-y-1.5 right-1.5 px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1 transition-colors border border-amber-300/70 cursor-pointer shadow-2xs"
                 title={isHi ? "कैमरे से स्कैन करें" : "Scan with Camera"}
               >
-                <AppIcon name="scan" size={14} />
-                <span>{isHi ? "स्कैन" : "Scan"}</span>
+              <span>{isHi ? "पासपोर्ट खोजें" : "Trace Honey"}</span>
               </button>
             </div>
-            <button
-              type="submit"
-              disabled={!searchQuery.trim()}
-              className="bg-amber-600 hover:bg-amber-700 active:scale-[0.98] disabled:opacity-50 text-white font-bold px-6 py-3 rounded-2xl text-sm transition-all shadow-xs inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>{isHi ? "पासपोर्ट खोजें" : "Trace Honey"}</span>
-              <ArrowRight size={16} />
-            </button>
           </form>
         </div>
 
