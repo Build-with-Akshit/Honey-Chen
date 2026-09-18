@@ -391,74 +391,78 @@ export default function BeekeeperDashboard() {
                     )}
                   </div>
 
-                  {/* Single Clean Row for Weight, Temperature, and Humidity */}
-                  <div className="mt-3 grid grid-cols-3 divide-x divide-amber-200/70 bg-white/90 rounded-xl border border-amber-200/80 p-2 text-center shadow-2xs">
-                    {/* 1. Weight */}
+                  {/* Single Column Vertical Stack for Weight, Temperature, and Humidity */}
+                  <div className="mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-2 shadow-2xs divide-y divide-amber-100/80">
+                    {/* 1. Honey Weight */}
                     <div
-                      className="px-1 group/weight relative cursor-help flex flex-col items-center justify-center hover:bg-amber-50/60 rounded-l-lg transition-colors py-0.5"
-                      title={isHi ? "शहद का वजन (Honey Weight)" : "Honey Weight"}
+                      className="flex items-center justify-between py-1.5 px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
+                      title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
                     >
-                      <span className="text-[10px] font-semibold text-gray-500 block leading-tight">
-                        {isHi ? "वजन" : "Weight"}
-                      </span>
-                      <span className="text-sm sm:text-base font-black text-gray-900 leading-tight mt-0.5">
-                        {numWeight.toFixed(1)}
-                        <span className="text-[10px] font-bold text-amber-700 ml-0.5">kg</span>
-                      </span>
+                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                        <span className="text-sm">🍯</span>
+                        <span>{isHi ? "शहद का वजन" : "Honey Weight"}</span>
+                      </div>
+                      <div className="flex items-baseline gap-0.5">
+                        <span className="text-sm sm:text-base font-black text-gray-950">
+                          {numWeight.toFixed(1)}
+                        </span>
+                        <span className="text-[11px] font-bold text-amber-800">kg</span>
+                      </div>
 
-                      {/* Tooltip for Weight */}
-                      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/weight:flex flex-col items-center z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800 flex items-center gap-1.5">
-                          <span>🍯</span>
-                          <span>{isHi ? "शहद का कुल वजन" : "Total Honey Weight"}</span>
+                      {/* Tooltip */}
+                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/weight:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                          🍯 {isHi ? "शहद का कुल वजन" : "Total Honey Weight"}
                         </div>
-                        <div className="-mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
                       </div>
                     </div>
 
                     {/* 2. Temperature */}
                     <div
-                      className="px-1 group/temp relative cursor-help flex flex-col items-center justify-center hover:bg-rose-50/60 transition-colors py-0.5"
+                      className="flex items-center justify-between py-1.5 px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
                       title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
                     >
-                      <span className="text-[10px] font-semibold text-gray-500 flex items-center gap-0.5 leading-tight">
-                        <Thermometer size={11} className="text-rose-500 shrink-0" />
-                        <span>{isHi ? "तापमान" : "Temp"}</span>
-                      </span>
-                      <span className="text-sm sm:text-base font-bold text-gray-900 leading-tight mt-0.5">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                        <div className="w-5 h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
+                          <Thermometer size={12} />
+                        </div>
+                        <span>{isHi ? "तापमान" : "Temperature"}</span>
+                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-gray-900">
                         {typeof temp === "number" ? temp.toFixed(1) : temp}°C
                       </span>
 
-                      {/* Tooltip for Temperature */}
-                      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/temp:flex flex-col items-center z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800 flex items-center gap-1.5">
-                          <span>🌡️</span>
-                          <span>{isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}</span>
+                      {/* Tooltip */}
+                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/temp:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                          🌡️ {isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
                         </div>
-                        <div className="-mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
                       </div>
                     </div>
 
                     {/* 3. Humidity */}
                     <div
-                      className="px-1 group/hum relative cursor-help flex flex-col items-center justify-center hover:bg-blue-50/60 rounded-r-lg transition-colors py-0.5"
+                      className="flex items-center justify-between py-1.5 px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
                       title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
                     >
-                      <span className="text-[10px] font-semibold text-gray-500 flex items-center gap-0.5 leading-tight">
-                        <Droplets size={11} className="text-blue-500 shrink-0" />
+                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                        <div className="w-5 h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
+                          <Droplets size={12} />
+                        </div>
                         <span>{isHi ? "नमी" : "Humidity"}</span>
-                      </span>
-                      <span className="text-sm sm:text-base font-bold text-gray-900 leading-tight mt-0.5">
+                      </div>
+                      <span className="text-xs sm:text-sm font-bold text-gray-900">
                         {typeof hum === "number" ? Math.round(hum) : hum}%
                       </span>
 
-                      {/* Tooltip for Humidity */}
-                      <div className="pointer-events-none absolute bottom-full right-0 mb-1.5 hidden group-hover/hum:flex flex-col items-end z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800 flex items-center gap-1.5">
-                          <span>💧</span>
-                          <span>{isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}</span>
+                      {/* Tooltip */}
+                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/hum:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                          💧 {isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
                         </div>
-                        <div className="mr-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
                       </div>
                     </div>
                   </div>
