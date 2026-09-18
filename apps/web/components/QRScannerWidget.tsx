@@ -354,18 +354,6 @@ export default function QRScannerWidget({
           <AppIcon name="folder" size={17} />
           <span>{t("scan.tab.upload")}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => handleTabSwitch("manual")}
-          className={`flex-1 flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            activeTab === "manual"
-              ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-xs"
-              : "text-amber-900/80 hover:text-amber-950 hover:bg-amber-200/50"
-          }`}
-        >
-          <AppIcon name="keyboard" size={17} />
-          <span>{t("scan.tab.manual")}</span>
-        </button>
       </div>
 
       {/* Error alert banner */}
@@ -423,19 +411,16 @@ export default function QRScannerWidget({
               <div className="relative z-10 flex flex-col items-center justify-center p-6 text-center">
                 <div className="relative mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-400/40 shadow-inner">
                   <span className="absolute inset-0 rounded-2xl border border-amber-400/30 animate-ping opacity-30" />
-                  <AppIcon name="scan" size={42} className="text-amber-400" />
+                  <AppIcon name="scan" size={42} className="text-white" />
                 </div>
-                <h3 className="text-base sm:text-lg font-bold text-amber-100 mb-1">
-                  {t("scan.cameraReady")}
-                </h3>
-                <p className="text-xs sm:text-sm text-amber-200/70 max-w-[240px] mb-5 leading-relaxed">
+                <p className="text-xs sm:text-sm text-white/70 max-w-[240px] mb-5 leading-relaxed">
                   {t("scan.cameraReadySub")}
                 </p>
                 <button
                   type="button"
                   onClick={() => startCamera()}
                   disabled={cameraStarting}
-                  className="btn-primary !min-h-[48px] !px-6 !py-2.5 !text-sm !font-bold animate-pulse-honey inline-flex items-center gap-2 cursor-pointer shadow-md"
+                  className="btn-primary !min-h-[48px] !px-6 !py-2.5 !text-sm !font-bold animate-pulse-honey inline-flex items-center gap-2 cursor-pointer shadow-md !text-white"
                 >
                   <AppIcon name="camera" size={20} />
                   <span>{cameraStarting ? t("state.loading") : t("scan.startCamera")}</span>
@@ -443,7 +428,7 @@ export default function QRScannerWidget({
                 <button
                   type="button"
                   onClick={() => handleTabSwitch("manual")}
-                  className="mt-3.5 text-xs font-semibold text-amber-300/80 hover:text-amber-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer hover:underline"
+                  className="mt-3.5 text-xs font-semibold text-white hover:text-amber-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer hover:underline"
                 >
                   <AppIcon name="keyboard" size={14} />
                   <span>{t("land.cta.manual")}</span>
@@ -454,15 +439,6 @@ export default function QRScannerWidget({
 
             {/* Viewfinder Honey Gold Corner Brackets Overlay */}
             <div className="pointer-events-none absolute inset-4 z-20">
-              {/* Top-Left */}
-              <span className="absolute top-0 left-0 h-8 w-8 border-t-4 border-l-4 border-amber-400 rounded-tl-lg shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-              {/* Top-Right */}
-              <span className="absolute top-0 right-0 h-8 w-8 border-t-4 border-r-4 border-amber-400 rounded-tr-lg shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-              {/* Bottom-Left */}
-              <span className="absolute bottom-0 left-0 h-8 w-8 border-b-4 border-l-4 border-amber-400 rounded-bl-lg shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-              {/* Bottom-Right */}
-              <span className="absolute bottom-0 right-0 h-8 w-8 border-b-4 border-r-4 border-amber-400 rounded-br-lg shadow-[0_0_10px_rgba(251,191,36,0.8)]" />
-
               {/* Animated Golden Laser Beam */}
               {cameraActive && (
                 <div className="absolute left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-amber-300 to-transparent shadow-[0_0_16px_#F59E0B] animate-scan-laser" />
