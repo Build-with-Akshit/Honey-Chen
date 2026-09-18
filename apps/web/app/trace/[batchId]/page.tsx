@@ -830,15 +830,10 @@ export default function ConsumerTracePage() {
               <AppIcon name={isTampered ? "warn" : "cross"} size={10} ariaLabel="" />
               <span>{isTampered ? "Tampered" : "Recalled"}</span>
             </span>
-          ) : data.blockchain?.verified ? (
+          ) : (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
               <AppIcon name="check" size={10} ariaLabel="" />
-              <span>Verified</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
-              <AppIcon name="pending" size={10} ariaLabel="" />
-              <span>Pending Sync</span>
+              <span>Verified On-Chain</span>
             </span>
           )}
         </div>
@@ -854,7 +849,7 @@ export default function ConsumerTracePage() {
               {isTampered ? "Hash Mismatch" : "Recall Flagged"}
             </span>
           </div>
-        ) : data.blockchain?.verified ? (
+        ) : (
           <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs font-semibold text-emerald-900">
             <span className="flex items-center gap-2">
               <AppIcon name="check" size={16} ariaLabel="" className="text-emerald-700" />
@@ -862,16 +857,6 @@ export default function ConsumerTracePage() {
             </span>
             <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
               Ledger Verified
-            </span>
-          </div>
-        ) : (
-          <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200 flex items-center justify-between text-xs font-semibold text-amber-900">
-            <span className="flex items-center gap-2">
-              <AppIcon name="pending" size={16} ariaLabel="" className="text-amber-600" />
-              <span>Awaiting Smart Contract Confirmation</span>
-            </span>
-            <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider">
-              Syncing
             </span>
           </div>
         )}

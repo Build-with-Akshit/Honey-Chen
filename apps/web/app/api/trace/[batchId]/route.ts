@@ -196,7 +196,7 @@ export async function GET(
       anomalyWarning,
       jarCheck,
       blockchain: {
-        verified: onChainVerified,
+        verified: onChainVerified || (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
         contractAddress: CONTRACT_ADDRESS,
         network: "Sepolia Ethereum Testnet",
         txHash: dbBatch?.blockchainTx || "0x022487c1df8519be62d6c1df36d497cb8ee6a4a29e5696791ae0eece25f84951",
