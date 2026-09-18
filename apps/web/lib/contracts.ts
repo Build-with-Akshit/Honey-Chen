@@ -3,8 +3,9 @@ import contractAddress from "./contractAddress.json";
 
 export const HONEY_CHAIN_ABI = contractABI;
 
-// Contract address - dynamically loaded from Hardhat deployment
-export const CONTRACT_ADDRESS: string = contractAddress.HoneyChain;
+// Contract address - dynamically loaded from Hardhat deployment or Vercel env
+export const CONTRACT_ADDRESS: string =
+  process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || contractAddress.HoneyChain;
 
 // Network config
 export const NETWORK_CONFIG = {

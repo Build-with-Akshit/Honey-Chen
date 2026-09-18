@@ -421,6 +421,11 @@ function AcceptRejectButtons({ batch, user, onDone }: { batch: any; user: any; o
 // ── Bottling & Jar Packaging Modal for Processors ──
 function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => void }) {
   const [jarSize, setJarSize] = useState("0.5");
+  const [anchoring, setAnchoring] = useState(false);
+  const [anchorTx, setAnchorTx] = useState<string | null>(null);
+  const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
+  const [anchorError, setAnchorError] = useState<string | null>(null);
+
   const qty = Number(batch.quantity || batch.quantityKg || 0);
   const sizeNum = Number(jarSize);
   const calculatedCount = Math.max(1, Math.ceil(qty / sizeNum));
@@ -435,6 +440,44 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
       }));
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+
+  const handleAnchorMerkleTree = async () => {
+    setAnchoring(true);
+    setAnchorError(null);
+    try {
+      const { buildJarMerkleTree } = await import("@/lib/merkle");
+      const { getContractWithSigner } = await import("@/lib/blockchain");
+      const { ethers } = await import("ethers");
+
+      const unitWeightGrams = Math.round(sizeNum * 1000);
+      const jarItems = displayJars.map((j: any) => ({
+        serial: j.serial,
+        weightGrams: unitWeightGrams,
+      }));
+
+      const metadataHash = batch.metadataHash || ethers.keccak256(ethers.toUtf8Bytes(batch.batchId));
+      const tree = buildJarMerkleTree(metadataHash, jarItems);
+      setMerkleRoot(tree.root);
+
+      const contract = await getContractWithSigner();
+      const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
+
+      const tx = await contract.recordPackaging(
+        batch.batchId,
+        jarItems.length,
+        unitWeightGrams,
+        tree.root,
+        facilityHash
+      );
+      await tx.wait();
+      setAnchorTx(tx.hash);
+    } catch (err: any) {
+      console.error("Packaging anchor failed:", err);
+      setAnchorError(err?.reason || err?.message || "Blockchain transaction failed");
+    } finally {
+      setAnchoring(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
@@ -461,7 +504,31 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
           </button>
         </div>
 
-        {/* Controls: Jar Size Selector & Print Actions */}
+        {/* Status / Transaction Notification */}
+        {anchorTx && (
+          <div className="bg-emerald-50 border-b border-emerald-200 p-3 px-6 text-xs text-emerald-900 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span>✅</span>
+              <span>
+                <strong>Merkle Root Anchored on Blockchain!</strong> Tx:{" "}
+                <span className="font-mono">{anchorTx.slice(0, 10)}...{anchorTx.slice(-8)}</span>
+                {merkleRoot && <> • Root: <span className="font-mono">{merkleRoot.slice(0, 10)}...</span></>}
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+              Hard Ceiling Locked
+            </span>
+          </div>
+        )}
+
+        {anchorError && (
+          <div className="bg-red-50 border-b border-red-200 p-3 px-6 text-xs text-red-800 flex items-center justify-between">
+            <span>⚠️ {anchorError}</span>
+            <button onClick={() => setAnchorError(null)} className="text-red-500 font-bold hover:underline">Dismiss</button>
+          </div>
+        )}
+
+        {/* Controls: Jar Size Selector, Merkle Anchor & Print Actions */}
         <div className="p-5 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold text-gray-700">Retail Jar Size:</span>
@@ -492,6 +559,17 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
               <span className="text-gray-400">Total Yield: </span>
               <span className="font-extrabold text-amber-900">{calculatedCount} Jars</span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleAnchorMerkleTree}
+              disabled={anchoring}
+              className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>{anchoring ? "⏳" : "⛓️"}</span>
+              <span>{anchoring ? "Anchoring Root..." : "Anchor Merkle Tree"}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => window.print()}

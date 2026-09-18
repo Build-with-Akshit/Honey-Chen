@@ -125,20 +125,22 @@ export default function BeekeeperHarvestPage() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setHives(parsed);
           setHivesLoading(false);
-          const chosenHive =
-            (urlParamHive && parsed.find((h: any) => h.hiveCode === urlParamHive)) ||
-            parsed.find((h: any) => (h.latestReading?.weight ?? 0) >= 38.0) ||
-            parsed[0];
-          const initialQty = computeTotalQuantity([chosenHive.hiveCode], parsed);
-          const initialLoc = getHiveLocationStr(chosenHive);
-          setFormData((prev) => ({
-            ...prev,
-            hiveCode: chosenHive.hiveCode,
-            honeyType: chosenHive.flowerSource || prev.honeyType,
-            originLocation: initialLoc,
-            quantityKg: prev.quantityKg || initialQty,
-          }));
-          setSelectedHiveCodes([chosenHive.hiveCode]);
+          // Only pre-select if specifically passed in URL query param (e.g. ?hive=HC-HIVE-08)
+          if (urlParamHive) {
+            const chosenHive = parsed.find((h: any) => h.hiveCode === urlParamHive);
+            if (chosenHive) {
+              const initialQty = computeTotalQuantity([chosenHive.hiveCode], parsed);
+              const initialLoc = getHiveLocationStr(chosenHive);
+              setFormData((prev) => ({
+                ...prev,
+                hiveCode: chosenHive.hiveCode,
+                honeyType: chosenHive.flowerSource || prev.honeyType,
+                originLocation: initialLoc,
+                quantityKg: prev.quantityKg || initialQty,
+              }));
+              setSelectedHiveCodes([chosenHive.hiveCode]);
+            }
+          }
         }
       }
     } catch (e) {}
@@ -152,21 +154,21 @@ export default function BeekeeperHarvestPage() {
           try {
             localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
           } catch (e) {}
-          if (data.length > 0) {
-            const chosenHive =
-              (urlParamHive && data.find((h: any) => h.hiveCode === urlParamHive)) ||
-              data.find((h: any) => (h.latestReading?.weight ?? 0) >= 38.0) ||
-              data[0];
-            const initialQty = computeTotalQuantity([chosenHive.hiveCode], data);
-            const initialLoc = getHiveLocationStr(chosenHive);
-            setFormData((prev) => ({
-              ...prev,
-              hiveCode: prev.hiveCode || chosenHive.hiveCode,
-              honeyType: chosenHive.flowerSource || prev.honeyType,
-              originLocation: initialLoc,
-              quantityKg: prev.quantityKg || initialQty,
-            }));
-            setSelectedHiveCodes((prev) => (prev.length === 0 ? [chosenHive.hiveCode] : prev));
+          // Only pre-select if specifically passed in URL query param
+          if (data.length > 0 && urlParamHive) {
+            const chosenHive = data.find((h: any) => h.hiveCode === urlParamHive);
+            if (chosenHive) {
+              const initialQty = computeTotalQuantity([chosenHive.hiveCode], data);
+              const initialLoc = getHiveLocationStr(chosenHive);
+              setFormData((prev) => ({
+                ...prev,
+                hiveCode: prev.hiveCode || chosenHive.hiveCode,
+                honeyType: chosenHive.flowerSource || prev.honeyType,
+                originLocation: initialLoc,
+                quantityKg: prev.quantityKg || initialQty,
+              }));
+              setSelectedHiveCodes((prev) => (prev.length === 0 ? [chosenHive.hiveCode] : prev));
+            }
           }
         }
       })
@@ -527,13 +529,22 @@ export default function BeekeeperHarvestPage() {
                     })}
                   </div>
                 )}
-                {selectedHiveCodes.length > 0 && (
+                {selectedHiveCodes.length > 0 ? (
                   <p className="text-[11px] text-gray-500 mt-1.5 font-medium">
                     {selectedHiveCodes.length}{" "}
                     {selectedHiveCodes.length === 1 ? "hive selected" : "hives combined"} •{" "}
                     {isHi
                       ? "बैच हैश में इन सभी बक्सों की क्रमबद्ध पहचान शामिल होगी"
                       : "Multi-hive cryptographic hash v2"}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-gray-500 mt-1.5 font-medium flex items-center gap-1">
+                    <span>👆</span>
+                    <span>
+                      {isHi
+                        ? "निकासी के लिए ऊपर दिए गए बक्सों में से छत्ता चुनें (मल्टीपल भी चुन सकते हैं)"
+                        : "Click on one or more hives above to include in this harvest batch"}
+                    </span>
                   </p>
                 )}
                 {selectedHiveCodes.some((code) => {
@@ -592,9 +603,19 @@ export default function BeekeeperHarvestPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  {isHi ? "निकाला गया कुल वजन (KG)" : "Harvested Biomass (KG)"}
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-gray-700">
+                    {isHi ? "कुल निकासी वजन (Total Net Quantity)" : "Total Net Quantity Extracted"}
+                  </label>
+                  <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <span>⚖️</span>
+                    <span>
+                      {selectedHiveCodes.length > 1
+                        ? (isHi ? `मल्टी-छत्ता लोड सेल योग (${selectedHiveCodes.length})` : `Multi-Hive Sum (${selectedHiveCodes.length})`)
+                        : (isHi ? "HX711 लोड सेल सिंक्ड" : "HX711 IoT Synced")}
+                    </span>
+                  </span>
+                </div>
                 <div className="relative">
                   <input
                     type="number"
@@ -627,7 +648,7 @@ export default function BeekeeperHarvestPage() {
                       )}
                     </span>
                   </p>
-                ) : (
+                ) : selectedHiveCodes.length > 1 ? (
                   <p className="text-[10.5px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
                     <span>
@@ -636,7 +657,7 @@ export default function BeekeeperHarvestPage() {
                         : `Multi-hive combined scale weight: ${formData.quantityKg} KG (${selectedHiveCodes.length} hives combined)`}
                     </span>
                   </p>
-                )}
+                ) : null}
               </div>
 
               <div>
@@ -1016,22 +1037,23 @@ export default function BeekeeperHarvestPage() {
                 {/* Primary Action Buttons */}
                 <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
                   <Link
-                    href={`/trace/${createdBatch.batchId}`}
+                    href={`/verify/${createdBatch.batchId}`}
                     target="_blank"
-                    className="flex-1 min-w-[170px] bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                    className="flex-1 min-w-[170px] bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                   >
-                    <span>🔍</span>
-                    <span>{isHi ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport"}</span>
-                    <ExternalLink size={13} />
+                    <span>🔐</span>
+                    <span>{isHi ? "क्रिप्टोग्राफ़िक ऑडिट लेजर" : "Cryptographic Audit Ledger"}</span>
                   </Link>
 
                   <Link
-                    href={`/verify/${createdBatch.batchId}`}
+                    href={`/trace/${createdBatch.batchId}`}
                     target="_blank"
                     className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                    title="Preview how this batch will look to consumers once processed & bottled"
                   >
-                    <span>🔐</span>
-                    <span>{isHi ? "ऑडिट लेजर" : "Audit Ledger"}</span>
+                    <span>🔍</span>
+                    <span>{isHi ? "सार्वजनिक ट्रेस देखें" : "Preview Public Trace"}</span>
+                    <ExternalLink size={13} />
                   </Link>
 
                   {/* Processing Van feature — hidden until backend is ready

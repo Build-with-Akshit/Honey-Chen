@@ -226,3 +226,63 @@ export async function isBlockchainReachable(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Fetch on-chain packaging information and Merkle root for a batch
+ */
+export async function getOnChainPackagingInfo(batchId: string) {
+  try {
+    const contract = getContract();
+    const exists = await contract.doesBatchExist(batchId);
+    if (!exists) return null;
+
+    const result = await contract.getPackagingInfo(batchId);
+    return {
+      totalUnits: Number(result[0]),
+      unitWeightGrams: Number(result[1]),
+      merkleRoot: result[2],
+      packagingDataHash: result[3],
+      packagingTimestamp: Number(result[4]),
+      processor: result[5],
+      isPackaged: Boolean(result[6]),
+    };
+  } catch (error) {
+    console.error("[Blockchain] getPackagingInfo error:", error);
+    return null;
+  }
+}
+
+/**
+ * Cryptographically verify a child jar unit on-chain against the parent batch's Merkle root
+ */
+export async function verifyJarUnitOnChain(
+  batchId: string,
+  jarSerial: string,
+  unitWeightGrams: number,
+  merkleProof: string[]
+): Promise<boolean> {
+  try {
+    const contract = getContract();
+    return await contract.verifyJarUnit(batchId, jarSerial, unitWeightGrams, merkleProof);
+  } catch (error) {
+    console.error("[Blockchain] verifyJarUnit error:", error);
+    return false;
+  }
+}
+
+/**
+ * Check if a serialized jar's tamper-evident seal has been burned / consumed on-chain
+ */
+export async function isJarConsumedOnChain(
+  batchId: string,
+  jarSerial: string
+): Promise<boolean> {
+  try {
+    const contract = getContract();
+    return await contract.isJarConsumed(batchId, jarSerial);
+  } catch (error) {
+    console.error("[Blockchain] isJarConsumed error:", error);
+    return false;
+  }
+}
+

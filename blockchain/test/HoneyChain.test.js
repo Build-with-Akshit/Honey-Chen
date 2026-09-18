@@ -464,6 +464,204 @@ describe("HoneyChain", function () {
     });
   });
 
+  describe("Packaging & Merkle Unit Branching", function () {
+    const batchId = "HC-2026-MERKLE";
+    const rawHoneyQuantity = 18500; // 18.5 KG in grams
+    const unitWeight = 1000; // 1 KG per jar
+    const totalJars = 18; // 18 jars = 18,000 grams <= 18,500 grams
+    const metadataHash = ethers.keccak256(ethers.toUtf8Bytes("merkle-batch-metadata"));
+    const packagingDataHash = ethers.keccak256(ethers.toUtf8Bytes("packaging-lot-A1"));
+
+    let jarSerials = [];
+    let jarLeaves = [];
+    let merkleTree;
+
+    // Helper: Sort and hash pair as OpenZeppelin MerkleProof expects
+    function hashPair(a, b) {
+      const bigA = BigInt(a);
+      const bigB = BigInt(b);
+      return bigA < bigB
+        ? ethers.keccak256(ethers.concat([a, b]))
+        : ethers.keccak256(ethers.concat([b, a]));
+    }
+
+    function buildMerkleTree(leaves) {
+      let levels = [leaves];
+      let current = leaves;
+      while (current.length > 1) {
+        let next = [];
+        for (let i = 0; i < current.length; i += 2) {
+          if (i + 1 < current.length) {
+            next.push(hashPair(current[i], current[i + 1]));
+          } else {
+            next.push(current[i]);
+          }
+        }
+        levels.push(next);
+        current = next;
+      }
+      const root = current[0];
+
+      function getProof(idx) {
+        let proof = [];
+        for (let l = 0; l < levels.length - 1; l++) {
+          const level = levels[l];
+          const isRight = idx % 2 === 1;
+          const siblingIdx = isRight ? idx - 1 : idx + 1;
+          if (siblingIdx < level.length) {
+            proof.push(level[siblingIdx]);
+          }
+          idx = Math.floor(idx / 2);
+        }
+        return proof;
+      }
+
+      return { root, getProof };
+    }
+
+    beforeEach(async function () {
+      // Beekeeper creates batch
+      await honeyChain.connect(beekeeper).createBatch(
+        batchId, metadataHash, rawHoneyQuantity, Math.floor(Date.now() / 1000)
+      );
+      // Transfer to processor
+      await honeyChain.connect(beekeeper).initiateTransfer(batchId, processor.address, 2);
+      await honeyChain.connect(processor).acceptTransfer(batchId);
+
+      // Generate 18 child jar serials and leaves
+      jarSerials = [];
+      jarLeaves = [];
+      for (let i = 1; i <= totalJars; i++) {
+        const serial = `HC-MERKLE-J${String(i).padStart(3, "0")}`;
+        jarSerials.push(serial);
+        const leaf = ethers.solidityPackedKeccak256(
+          ["bytes32", "string", "uint256"],
+          [metadataHash, serial, unitWeight]
+        );
+        jarLeaves.push(leaf);
+      }
+      merkleTree = buildMerkleTree(jarLeaves);
+    });
+
+    it("should compute identical leaf hash on contract and off-chain", async function () {
+      const serial = jarSerials[0];
+      const offChainLeaf = jarLeaves[0];
+      const onChainLeaf = await honeyChain.computeJarLeaf(metadataHash, serial, unitWeight);
+      expect(onChainLeaf).to.equal(offChainLeaf);
+    });
+
+    it("should record packaging and anchor Merkle root", async function () {
+      const tx = await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+      await expect(tx).to.emit(honeyChain, "PackagingRecorded")
+        .withArgs(batchId, processor.address, totalJars, unitWeight, merkleTree.root, packagingDataHash, await getBlockTimestamp());
+
+      const pkg = await honeyChain.getPackagingInfo(batchId);
+      expect(pkg.isPackaged).to.be.true;
+      expect(pkg.totalUnits).to.equal(totalJars);
+      expect(pkg.unitWeightGrams).to.equal(unitWeight);
+      expect(pkg.merkleRoot).to.equal(merkleTree.root);
+      expect(pkg.processor).to.equal(processor.address);
+    });
+
+    it("should reject packaging exceeding harvested quantity (Reconciliation Ceiling)", async function () {
+      // 19 jars * 1000g = 19,000g > 18,500g harvest
+      const excessiveJars = 19;
+      await expect(
+        honeyChain.connect(processor).recordPackaging(
+          batchId, excessiveJars, unitWeight, merkleTree.root, packagingDataHash
+        )
+      ).to.be.revertedWithCustomError(honeyChain, "ReconciliationLimitExceeded");
+    });
+
+    it("should reject duplicate packaging calls", async function () {
+      await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+      await expect(
+        honeyChain.connect(processor).recordPackaging(
+          batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+        )
+      ).to.be.revertedWithCustomError(honeyChain, "BatchAlreadyPackaged");
+    });
+
+    it("should reject packaging from unauthorized non-processor caller", async function () {
+      await expect(
+        honeyChain.connect(unauthorized).recordPackaging(
+          batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+        )
+      ).to.be.revertedWithCustomError(honeyChain, "NotAuthorizedProcessor");
+    });
+
+    it("should verify valid serialized child jar using Merkle proof", async function () {
+      await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+
+      // Verify Jar #1
+      const proof1 = merkleTree.getProof(0);
+      const isValid1 = await honeyChain.verifyJarUnit(batchId, jarSerials[0], unitWeight, proof1);
+      expect(isValid1).to.be.true;
+
+      // Verify Jar #18
+      const proof18 = merkleTree.getProof(17);
+      const isValid18 = await honeyChain.verifyJarUnit(batchId, jarSerials[17], unitWeight, proof18);
+      expect(isValid18).to.be.true;
+    });
+
+    it("should reject counterfeit jar with altered serial or invalid proof", async function () {
+      await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+
+      const proof1 = merkleTree.getProof(0);
+
+      // Cloned / Fake serial with proof of Jar 1
+      const isValidFake = await honeyChain.verifyJarUnit(batchId, "HC-FAKE-SERIAL", unitWeight, proof1);
+      expect(isValidFake).to.be.false;
+
+      // Jar 2 with Jar 1 proof
+      const isSwappedProof = await honeyChain.verifyJarUnit(batchId, jarSerials[1], unitWeight, proof1);
+      expect(isSwappedProof).to.be.false;
+    });
+
+    it("should consume single-use jar seal and burn serial against duplicate reuse", async function () {
+      await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+
+      const targetSerial = jarSerials[0];
+      const proof = merkleTree.getProof(0);
+
+      expect(await honeyChain.isJarConsumed(batchId, targetSerial)).to.be.false;
+
+      const tx = await honeyChain.connect(unauthorized).consumeJarSeal(
+        batchId, targetSerial, unitWeight, proof
+      );
+      await expect(tx).to.emit(honeyChain, "JarSealConsumed")
+        .withArgs(batchId, targetSerial, unauthorized.address, await getBlockTimestamp());
+
+      expect(await honeyChain.isJarConsumed(batchId, targetSerial)).to.be.true;
+
+      // Attempting to consume the same jar seal again must revert (Photocopy / Replay attack blocked)
+      await expect(
+        honeyChain.connect(unauthorized).consumeJarSeal(batchId, targetSerial, unitWeight, proof)
+      ).to.be.revertedWithCustomError(honeyChain, "JarAlreadyConsumed");
+    });
+
+    it("should reject consuming jar seal with invalid proof", async function () {
+      await honeyChain.connect(processor).recordPackaging(
+        batchId, totalJars, unitWeight, merkleTree.root, packagingDataHash
+      );
+
+      const fakeProof = [ethers.ZeroHash];
+      await expect(
+        honeyChain.connect(unauthorized).consumeJarSeal(batchId, jarSerials[0], unitWeight, fakeProof)
+      ).to.be.revertedWithCustomError(honeyChain, "InvalidMerkleProof");
+    });
+  });
+
   // Helper to get approximate block timestamp
   async function getBlockTimestamp() {
     const block = await ethers.provider.getBlock("latest");

@@ -44,6 +44,17 @@
         "type": "string"
       }
     ],
+    "name": "BatchAlreadyPackaged",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
     "name": "BatchClosed",
     "type": "error"
   },
@@ -59,8 +70,35 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
+    "name": "BatchNotPackaged",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "InvalidBatchId",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      }
+    ],
+    "name": "InvalidMerkleProof",
     "type": "error"
   },
   {
@@ -90,9 +128,41 @@
         "internalType": "string",
         "name": "batchId",
         "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      }
+    ],
+    "name": "JarAlreadyConsumed",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
       }
     ],
     "name": "NoTransferPending",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
+    "name": "NotAuthorizedProcessor",
     "type": "error"
   },
   {
@@ -136,6 +206,22 @@
       }
     ],
     "name": "QualityNotVerified",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "requestedQuantity",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "availableQuantity",
+        "type": "uint256"
+      }
+    ],
+    "name": "ReconciliationLimitExceeded",
     "type": "error"
   },
   {
@@ -339,6 +425,86 @@
       }
     ],
     "name": "HiveDataRecorded",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "consumer",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "timestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "JarSealConsumed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "processor",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "totalUnits",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "merkleRoot",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "packagingDataHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "timestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "PackagingRecorded",
     "type": "event"
   },
   {
@@ -683,6 +849,87 @@
   {
     "inputs": [
       {
+        "internalType": "bytes32",
+        "name": "parentMetadataHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      }
+    ],
+    "name": "computeJarLeaf",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes32[]",
+        "name": "merkleProof",
+        "type": "bytes32[]"
+      }
+    ],
+    "name": "consumeJarSeal",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
+    "name": "consumedJars",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "string",
         "name": "",
         "type": "string"
@@ -933,6 +1180,55 @@
   {
     "inputs": [
       {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
+    "name": "getPackagingInfo",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "totalUnits",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "merkleRoot",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "packagingDataHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "packagingTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "processor",
+        "type": "address"
+      },
+      {
+        "internalType": "bool",
+        "name": "isPackaged",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "participant",
         "type": "address"
@@ -1061,6 +1357,79 @@
   {
     "inputs": [
       {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      }
+    ],
+    "name": "isJarConsumed",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
+    "name": "packagingRecords",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "totalUnits",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "merkleRoot",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "packagingDataHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "packagingTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address",
+        "name": "processor",
+        "type": "address"
+      },
+      {
+        "internalType": "bool",
+        "name": "isPackaged",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "",
         "type": "address"
@@ -1106,6 +1475,39 @@
       }
     ],
     "name": "recordHiveData",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "totalUnits",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "merkleRoot",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "packagingDataHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "recordPackaging",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -1279,6 +1681,69 @@
         "internalType": "bytes32",
         "name": "onChainHash",
         "type": "bytes32"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "leafHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bytes32[]",
+        "name": "merkleProof",
+        "type": "bytes32[]"
+      }
+    ],
+    "name": "verifyJarLeaf",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "isValid",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "jarSerial",
+        "type": "string"
+      },
+      {
+        "internalType": "uint256",
+        "name": "unitWeightGrams",
+        "type": "uint256"
+      },
+      {
+        "internalType": "bytes32[]",
+        "name": "merkleProof",
+        "type": "bytes32[]"
+      }
+    ],
+    "name": "verifyJarUnit",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "isValid",
+        "type": "bool"
       }
     ],
     "stateMutability": "view",

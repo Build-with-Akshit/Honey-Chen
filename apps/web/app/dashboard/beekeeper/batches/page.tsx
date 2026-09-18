@@ -5,7 +5,8 @@ import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 
 import { useAuth } from "@/hooks/useAuth";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
 
 export default function BeekeeperBatchesPage() {
@@ -18,6 +19,11 @@ export default function BeekeeperBatchesPage() {
     open: boolean;
     batch: any | null;
   }>({ open: false, batch: null });
+  const [drumTagModal, setDrumTagModal] = useState<{
+    open: boolean;
+    batch: any | null;
+  }>({ open: false, batch: null });
+  const [copiedSeal, setCopiedSeal] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
@@ -56,6 +62,7 @@ export default function BeekeeperBatchesPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setTransferModal({ open: false, batch: null });
+        setDrumTagModal({ open: false, batch: null });
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -217,7 +224,7 @@ export default function BeekeeperBatchesPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">My Honey Batches</h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Immutable blockchain records and QR verification passports
+            Immutable raw harvest records, KVIC custody transfers & bulk drum tags
           </p>
         </div>
         <Link href="/dashboard/beekeeper/harvest" className="btn-primary text-xs py-2 px-4 shadow-sm">
@@ -264,7 +271,7 @@ export default function BeekeeperBatchesPage() {
                     {!batch.metadataHash && (
                       <button
                         onClick={() => handleSyncToBlockchain(batch)}
-                        className="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
+                        className="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
                         disabled={loading}
                       >
                         {loading ? "Syncing..." : "Sync to Ledger 🔄"}
@@ -283,38 +290,54 @@ export default function BeekeeperBatchesPage() {
                     {batch.status === "CREATED" || batch.status === "HARVESTED" ? (
                       isPendingForOther ? (
                         <span 
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg max-w-[180px]" 
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]" 
                           title={`Awaiting acceptance from ${lastEvent?.actor?.name || 'User'} (${lastEvent?.actor?.role || 'Unknown'})`}
                         >
                           <span className="shrink-0">⏳</span>
-                          <span className="truncate">Awaiting: {lastEvent?.actor?.name || "Recipient"}</span>
+                          <span className="truncate">Awaiting: {lastEvent?.actor?.name || "KVIC CFC"}</span>
                         </span>
                       ) : (
                         <button
                           onClick={() => openTransferModal(batch)}
-                          className="px-3 py-1 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors"
+                          className="px-3.5 py-1.5 text-xs font-extrabold text-white bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 rounded-lg shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                          title="Initiate 2-Step KVIC Custody Transfer to Certified Processing Plant"
                         >
-                          Initiate Transfer 📤
+                          <span>Initiate Transfer</span>
+                          <span>📤</span>
                         </button>
                       )
                     ) : null}
-                    <Link
-                      href={`/trace/${batch.batchId || batch.id}`}
-                      target="_blank"
-                      className="px-3 py-1.5 text-xs font-bold text-white bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] rounded-full transition-all shadow-2xs inline-flex items-center gap-1.5"
-                      title="Open Public Consumer Trace Passport"
+
+                    {/* Bulk Drum Tag Modal Trigger (Physical Can / Drum Gate Pass) */}
+                    <button
+                      onClick={() => setDrumTagModal({ open: true, batch })}
+                      className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                      title="Open KVIC Bulk Transit Drum Tag & Gate Pass QR"
                     >
-                      <span>🔍</span>
-                      <span>View Consumer Passport</span>
-                      <ExternalLink size={12} />
-                    </Link>
+                      <Tag size={12} className="text-amber-700" />
+                      <span>Drum Tag</span>
+                    </button>
+
+                    {/* Cryptographic Audit Ledger */}
                     <Link
                       href={`/verify/${batch.batchId || batch.id}`}
                       target="_blank"
-                      className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
-                      title="Open Stakeholder Audit Ledger"
+                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                      title="Open Stakeholder Cryptographic Audit Ledger"
                     >
-                      Audit Ledger 🔐
+                      <span>Audit Ledger</span>
+                      <span>🔐</span>
+                    </Link>
+
+                    {/* Subtle Trace Preview Link for Evaluation / Demos */}
+                    <Link
+                      href={`/trace/${batch.batchId || batch.id}`}
+                      target="_blank"
+                      className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                      title="Preview how this raw batch appears in the public trace ledger"
+                    >
+                      <span>Public Trace</span>
+                      <ExternalLink size={12} />
                     </Link>
                   </div>
                 </div>
@@ -562,6 +585,126 @@ export default function BeekeeperBatchesPage() {
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Bulk Drum Tag & Transit Gate Pass Modal ── */}
+      {drumTagModal.open && drumTagModal.batch && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="p-5 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🏷️</span>
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">KVIC Bulk Transit Drum Tag</h2>
+                  <p className="text-[11px] text-gray-500">
+                    Official Raw Honey Gate Pass • SIH PS 26021
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDrumTagModal({ open: false, batch: null })}
+                className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Tag Body */}
+            <div className="p-6 space-y-4">
+              <div className="border-2 border-dashed border-amber-300 bg-amber-50/40 rounded-2xl p-5 text-center space-y-3">
+                <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-amber-800">
+                  <span>🏛️ KVIC HONEY MISSION</span>
+                  <span>•</span>
+                  <span>RAW BATCH DRUM</span>
+                </div>
+
+                {/* QR Code */}
+                <div className="inline-block p-3 bg-white rounded-xl shadow-xs border border-amber-200">
+                  <QRCodeSVG
+                    value={
+                      typeof window !== "undefined"
+                        ? `${window.location.origin}/verify/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        : `https://honey-chan.vercel.app/verify/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                    }
+                    size={130}
+                    level="H"
+                  />
+                </div>
+
+                <div>
+                  <div className="font-mono text-sm font-black text-gray-900">
+                    {drumTagModal.batch.batchId || drumTagModal.batch.id}
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 mt-1 bg-amber-100/90 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold">
+                    <span>SEAL:</span>
+                    <span>
+                      {`KVIC-DRUM-${(drumTagModal.batch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "998201"}`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-left pt-2 border-t border-amber-200 text-xs">
+                  <div>
+                    <span className="text-gray-500 text-[10px] block">Net Biomass</span>
+                    <span className="font-bold text-gray-900">
+                      {drumTagModal.batch.quantityKg || drumTagModal.batch.quantity} KG (Raw)
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500 text-[10px] block">Honey Flora</span>
+                    <span className="font-bold text-gray-900 truncate block">
+                      {drumTagModal.batch.honeyType || "Mixed Flora"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500 text-[10px] block">Source Hive</span>
+                    <span className="font-bold text-gray-900">
+                      {drumTagModal.batch.hive?.hiveCode || drumTagModal.batch.hiveCode || "Apiary Hive"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500 text-[10px] block">Stage</span>
+                    <span className="font-bold text-emerald-700">Raw Harvest</span>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-gray-500 text-center leading-relaxed">
+                Affix this tag to raw honey cans/drums. The KVIC collection driver or CFC receiving operator scans this QR during custody handshake.
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
+              <Link
+                href={`/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`}
+                target="_blank"
+                className="text-xs text-amber-700 hover:text-amber-900 font-semibold inline-flex items-center gap-1"
+              >
+                <span>Public Trace</span>
+                <ExternalLink size={12} />
+              </Link>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    if (typeof window !== "undefined") window.print();
+                  }}
+                  className="px-3.5 py-2 text-xs font-bold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                >
+                  <Printer size={13} />
+                  <span>Print Tag</span>
+                </button>
+                <button
+                  onClick={() => setDrumTagModal({ open: false, batch: null })}
+                  className="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
         </div>
