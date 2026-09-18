@@ -446,7 +446,6 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
     setAnchorError(null);
     try {
       const { buildJarMerkleTree } = await import("@/lib/merkle");
-      const { getContractWithSigner } = await import("@/lib/blockchain");
       const { ethers } = await import("ethers");
 
       const unitWeightGrams = Math.round(sizeNum * 1000);
@@ -459,18 +458,56 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
       const tree = buildJarMerkleTree(metadataHash, jarItems);
       setMerkleRoot(tree.root);
 
-      const contract = await getContractWithSigner();
-      const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
+      let clientTxHash: string | undefined = undefined;
 
-      const tx = await contract.recordPackaging(
-        batch.batchId,
-        jarItems.length,
-        unitWeightGrams,
-        tree.root,
-        facilityHash
-      );
-      await tx.wait();
-      setAnchorTx(tx.hash);
+      // Attempt client-side MetaMask transaction if batch is confirmed on-chain
+      if (typeof window !== "undefined" && (window as any).ethereum) {
+        try {
+          const { getContractWithSigner } = await import("@/lib/blockchain");
+          const contract = await getContractWithSigner();
+          const exists = await contract.doesBatchExist(batch.batchId);
+          if (exists) {
+            const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
+            const tx = await contract.recordPackaging(
+              batch.batchId,
+              jarItems.length,
+              unitWeightGrams,
+              tree.root,
+              facilityHash
+            );
+            await tx.wait();
+            clientTxHash = tx.hash;
+          }
+        } catch (clientErr: any) {
+          console.warn("[Packaging] Client signer anchor bypassed, using authoritative relayer:", clientErr?.message || clientErr);
+        }
+      }
+
+      // Finalize packaging, persist jar units and anchor Merkle root
+      const res = await fetch(`/api/batches/${batch.id || batch.batchId}/package`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jarSize,
+          totalUnits: jarItems.length,
+          unitWeightGrams,
+          merkleRoot: tree.root,
+          jars: displayJars,
+          clientTxHash,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to finalize packaging");
+      }
+
+      setAnchorTx(data.txHash);
+      if (batch) {
+        batch.jarUnits = displayJars;
+        batch.status = "PROCESSING";
+        batch.blockchainTx = data.txHash;
+      }
     } catch (err: any) {
       console.error("Packaging anchor failed:", err);
       setAnchorError(err?.reason || err?.message || "Blockchain transaction failed");
