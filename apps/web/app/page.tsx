@@ -16,7 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
-import { ExternalLink, ArrowRight, Store, Search } from "lucide-react";
+import { ArrowRight, Store, Search } from "lucide-react";
 
 /** Journey strip (design.md §5.3 shape language; content.md §4.2 labels). */
 const JOURNEY: { icon: IconKey; key: string }[] = [
@@ -282,37 +282,6 @@ export default function Home() {
     </section>
   );
 
-  const demoEntry = !isLoading &&
-    !user && (
-      <section className="mt-8 mb-4">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-amber-500/10 border border-amber-300/80 shadow-xs">
-          <div className="text-center sm:text-left">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-1">
-              <span>🛡️</span>
-              <span>{language === "hi" ? "उपभोक्ता पारदर्शिता" : "Consumer Transparency"}</span>
-            </div>
-            <h3 className="text-base font-extrabold text-gray-900">
-              {language === "hi" ? "सत्यापित शहद ट्रेस बोर्ड का अनुभव लें" : "Experience the Public Honey Trace Board"}
-            </h3>
-            <p className="text-xs text-gray-600 mt-0.5 max-w-lg">
-              {language === "hi"
-                ? "देखें कि ग्राहक शहद के जार पर लगे QR कोड को स्कैन करके किस तरह शुद्धता, परीक्षण और छत्ते के स्रोत की पुष्टि करते हैं।"
-                : "See exactly how customers inspect floral origin, lab test certificates, and blockchain-signed hive records."}
-            </p>
-          </div>
-          <Link
-            href="/trace/HC-2026-350525"
-            target="_blank"
-            className="shrink-0 bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-3 px-6 rounded-full text-xs sm:text-sm font-bold transition-all shadow-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span className="text-base">🔍</span>
-            <span>{t("land.viewPassport") || (language === "hi" ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport")}</span>
-            <ExternalLink size={15} />
-          </Link>
-        </div>
-      </section>
-    );
-
   return (
     <main className="min-h-[100dvh] w-full flex flex-col justify-between">
       <div className="flex-1">
@@ -340,7 +309,6 @@ export default function Home() {
           {scanCard}
           {entryTiles}
           {journey}
-          {demoEntry}
           {isLoading && (
             <div className="mt-8 space-y-3" aria-busy="true">
               <div className="skeleton h-16 w-full" />
@@ -367,7 +335,6 @@ export default function Home() {
 
             {entryTiles}
             {journey}
-            {demoEntry}
 
             {/* Desktop loading skeleton */}
             {isLoading && (
