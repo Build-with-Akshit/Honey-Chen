@@ -138,74 +138,48 @@ export default function Home() {
   );
 
   const scanCard = (
-    <section className="card mt-8 lg:mt-0 !p-6 sm:!p-8 !border-amber-300/80 !bg-gradient-to-b from-amber-50/60 via-white to-amber-50/40 shadow-sm" aria-label={t("land.cta.scan")}>
+    <section
+      className="card mt-8 lg:mt-0 !p-6 sm:!p-7 !rounded-3xl !border-gray-200/90 !bg-white shadow-xs"
+      aria-label={t("land.cta.scan")}
+    >
       <div className="flex flex-col items-center text-center">
         <span
-          className="mb-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-amber-200/80 border border-amber-400/40 text-amber-800 shadow-xs"
+          className="mb-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-50 border border-amber-200 text-amber-700 shadow-2xs"
           aria-hidden
         >
-          <AppIcon name="verify" size={28} ariaLabel="" />
+          <AppIcon name="verify" size={24} ariaLabel="" />
         </span>
-        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold uppercase tracking-wider mb-2">
-          <span>🏛️</span>
-          <span>{language === "hi" ? "सार्वजनिक ब्लॉकचेन नॉटरी" : "Public Blockchain Notary"}</span>
-        </div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
           {t("land.tile.verify")}
         </h2>
-        <p className="text-xs sm:text-sm text-gray-600 mt-1.5 max-w-xs leading-relaxed">
+        <p className="text-xs sm:text-sm text-gray-500 mt-1.5 max-w-xs leading-relaxed">
           {language === "hi"
-            ? "किसी भी शहद की बोतल की प्रामाणिकता, लैब टेस्ट और छत्ते का इतिहास बिना लॉगिन के तुरंत जांचें।"
+            ? "किसी भी शहद की बोतल की प्रामाणिकता, लैब टेस्ट और छत्ते का इतिहास तुरंत जांचें।"
             : "Verify authenticity, CBRTI lab reports, and hive harvest history on the public ledger."}
         </p>
       </div>
 
       {/* Action Buttons */}
-      <div className="mt-6 space-y-3">
+      <div className="mt-6 space-y-2.5">
         {/* Primary CTA: Marketplace */}
         <Link
           href="/marketplace"
-          className="group w-full bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 active:scale-[0.98] text-white py-3.5 px-5 rounded-2xl text-sm font-bold transition-all shadow-md hover:shadow-lg shadow-amber-600/25 flex items-center justify-center gap-2.5 text-center cursor-pointer"
+          className="group w-full bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white py-3 px-5 rounded-xl text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <Store size={18} className="text-amber-100 shrink-0" />
+          <Store size={17} className="text-amber-100 shrink-0" />
           <span>{language === "hi" ? "प्रमाणित शहद बाज़ार (मार्केटप्लेस)" : "Explore Honey Marketplace"}</span>
-          <ArrowRight size={16} className="text-amber-200 transition-transform duration-200 group-hover:translate-x-1 shrink-0" />
+          <ArrowRight size={15} className="text-amber-200 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
         </Link>
 
         {/* Secondary CTA: Consumer Trace Board */}
         <Link
           href="/trace"
-          className="group w-full bg-white hover:bg-amber-50/80 active:scale-[0.98] text-amber-950 border-2 border-amber-300/80 hover:border-amber-400 py-3 px-5 rounded-2xl text-xs sm:text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
+          className="group w-full bg-white hover:bg-gray-50 active:scale-[0.99] text-gray-800 hover:text-amber-900 border border-gray-200 hover:border-gray-300 py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 text-center cursor-pointer"
         >
-          <Search size={16} className="text-amber-700 shrink-0" />
+          <Search size={15} className="text-gray-500 group-hover:text-amber-700 shrink-0" />
           <span>{language === "hi" ? "उपभोक्ता ट्रेस बोर्ड खोलें" : "Open Consumer Trace Board"}</span>
-          <ArrowRight size={15} className="text-amber-700/80 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
+          <ArrowRight size={14} className="text-gray-400 group-hover:text-amber-700 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
         </Link>
-      </div>
-
-      {/* Trust Pills & Sample Batch Direct Link */}
-      <div className="mt-6 pt-4 border-t border-amber-200/70">
-        <div className="flex items-center justify-center gap-3 text-[11px] text-gray-500 font-semibold mb-3">
-          <span className="flex items-center gap-1 text-emerald-700">
-            <span>✓</span> {language === "hi" ? "100% सार्वजनिक" : "100% Public"}
-          </span>
-          <span className="text-gray-300">•</span>
-          <span className="flex items-center gap-1 text-emerald-700">
-            <span>✓</span> {language === "hi" ? "कोई लॉगिन नहीं" : "No Login Required"}
-          </span>
-        </div>
-
-        <div className="p-2.5 bg-amber-100/50 rounded-xl border border-amber-200/80 text-center">
-          <span className="text-[11px] text-amber-900 block font-medium">
-            {language === "hi" ? "लाइव टेस्ट बैच:" : "Live Demo Batch:"}{" "}
-            <Link
-              href="/trace/HC-2026-350525"
-              className="font-mono font-bold text-amber-800 underline hover:text-amber-950 ml-1"
-            >
-              HC-2026-350525 ↗
-            </Link>
-          </span>
-        </div>
       </div>
     </section>
   );
