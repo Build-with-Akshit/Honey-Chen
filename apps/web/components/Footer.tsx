@@ -15,7 +15,7 @@ export default function Footer({ className = "", isBeekeeper = false }: FooterPr
       } ${className}`}
     >
       <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider">
-        <p className="flex items-center justify-center gap-1.5 text-[11px] sm:text-xs text-white">
+        <p className="flex items-center justify-center gap-1.5 text-[11px] hidden sm:text-xs text-white sm:block">
           <span className="tracking-widest drop-shadow-xs">Honey Traceability &amp; Biosecurity</span>
           <span className="text-amber-200 hidden sm:inline">·</span>
           <span className="tracking-wider">Crafted with</span>
