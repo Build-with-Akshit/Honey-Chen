@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon from "@/components/icons/AppIcon";
 import QRScannerWidget from "@/components/QRScannerWidget";
-import { Search, ExternalLink, ShieldCheck, Droplets, MapPin, Calendar, ArrowRight, Lock } from "lucide-react";
+import { Search, ExternalLink, ShieldCheck, Lock } from "lucide-react";
 
 interface BatchItem {
   batchId: string;
@@ -19,15 +19,6 @@ interface BatchItem {
   date?: string;
 }
 
-const FEATURED_BATCH: BatchItem = {
-  batchId: "HC-2026-350525",
-  honeyType: "Mustard Flower (Sarson)",
-  quantity: "20.2 kg",
-  beekeeperName: "Ramesh Kumar",
-  location: "Sonipat, Haryana",
-  trustScore: 98,
-  date: "17 Sep 2026",
-};
 
 const SAMPLE_BATCHES: BatchItem[] = [
   {
@@ -218,60 +209,6 @@ export default function ConsumerTraceBoard() {
             </div>
           </form>
         </div>
-
-        {/* ── Featured Live Batch Banner ── */}
-        <section className="bg-gradient-to-br from-amber-50 via-white to-amber-100/50 rounded-3xl border-2 border-amber-300/80 p-6 sm:p-8 shadow-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-            <div className="space-y-2.5 max-w-xl">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold border border-emerald-300">
-                  ✓ {isHi ? "100% शुद्ध प्रमाणित" : "Verified 100% Pure"}
-                </span>
-                <span className="font-mono text-xs font-bold text-amber-900 bg-amber-200/60 px-2 py-0.5 rounded-md">
-                  {FEATURED_BATCH.batchId}
-                </span>
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
-                {FEATURED_BATCH.honeyType}
-              </h2>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
-                <div className="flex items-center gap-1.5 text-gray-600">
-                  <Droplets size={14} className="text-amber-700 shrink-0" />
-                  <span>{FEATURED_BATCH.quantity}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-gray-600">
-                  <MapPin size={14} className="text-amber-700 shrink-0" />
-                  <span className="truncate">{FEATURED_BATCH.location}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-gray-600">
-                  <Calendar size={14} className="text-amber-700 shrink-0" />
-                  <span>{FEATURED_BATCH.date}</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
-                  <ShieldCheck size={14} className="shrink-0" />
-                  <span>Score: {FEATURED_BATCH.trustScore}/100</span>
-                </div>
-              </div>
-            </div>
-
-            {/* The Signature Pill Action Button */}
-            <div className="w-full md:w-auto shrink-0">
-              <Link
-                href={`/trace/${FEATURED_BATCH.batchId}`}
-                target="_blank"
-                className="w-full md:w-auto bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold transition-all shadow-md inline-flex items-center justify-center gap-2 cursor-pointer text-center"
-              >
-                <span className="text-base">🔍</span>
-                <span>{isHi ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport"}</span>
-                <ExternalLink size={15} />
-              </Link>
-            </div>
-          </div>
-        </section>
 
         {/* ── All Verified Batches Grid ── */}
         <section className="space-y-4">
