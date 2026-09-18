@@ -15,7 +15,6 @@ import {
   Mail,
   Phone,
   Wallet,
-  Shield,
   Edit3,
   Save,
   X,
@@ -26,8 +25,6 @@ import {
   Volume2,
   VolumeX,
   Sparkles,
-  MapPin,
-  Building2,
   Check,
   Settings,
 } from "lucide-react";
@@ -176,38 +173,25 @@ export default function ProfilePage() {
       </div>
 
       <div className="space-y-6">
-        {/* Left Column: User Identity Card */}
-        <div className="space-y-5">
-          <Card className="p-6 text-center shadow-sm border border-[var(--line)]">
-            <div className="block md:flex gap-6 items-center pb-4">
-              <div>
-                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 mx-auto flex items-center justify-center text-white font-bold text-3xl shadow-md mb-4 border-2 border-amber-300 md:my-auto">
-                  {user.name.charAt(0).toUpperCase()}
-                </div>
+        {/* User Identity Card */}
+        <div>
+          <Card className="p-6 shadow-sm border border-[var(--line)]">
+            <div className="flex flex-col sm:flex-row gap-5 items-center">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white font-black text-2xl sm:text-3xl shadow-md border-2 border-amber-300 shrink-0">
+                {user.name.charAt(0).toUpperCase()}
               </div>
-              <div>
-                <h2 className="text-lg font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
+              <div className="text-center sm:text-left space-y-1">
+                <h2 className="text-xl font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
                   {user.name}
                 </h2>
-                <div className="flex items-center justify-center gap-2 mt-2 md:justify-start">
+                <div className="flex items-center justify-center sm:justify-start gap-2">
                   <StatusBadge state="pass" label={user.role} />
+                  {user.walletAddress && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      <span>✓</span> On-Chain Linked
+                    </span>
+                  )}
                 </div>
-              </div>
-            </div>
-
-            {/* KVIC Honey Mission Cluster Info */}
-            <div className="pt-5 border-t border-[var(--line)] text-left space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 bg-amber-50/80 p-2.5 rounded-lg border border-amber-200">
-                <MapPin size={15} className="text-amber-600 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-bold">{t("profile.kvicCluster")}</p>
-                  <p className="text-[11px] text-amber-700 truncate">{t("profile.kvicActiveNode")}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] px-1">
-                <Shield size={14} className="text-emerald-600 shrink-0" />
-                <span className="text-[11px] font-medium">KVIC Honey Mission Verified ID</span>
               </div>
             </div>
           </Card>
