@@ -107,27 +107,73 @@ async function main() {
     },
   })
 
-  const cluster = await prisma.cluster.create({
-    data: {
-      name: 'Sonipat Honey Cluster',
-      district: 'Sonipat',
-      state: 'Haryana',
-      totalBeekeepers: 84,
-      totalHives: 1200,
+  const khadi = await prisma.user.upsert({
+    where: { email: 'retail@khadiindia.gov.in' },
+    update: {},
+    create: {
+      email: 'retail@khadiindia.gov.in',
+      password: demoPasswordHash,
+      walletAddress: '0x2546BcD3c84621e976D8185a91A922aE77ECEc30',
+      name: 'Khadi India State Emporium',
+      role: 'RETAILER',
+      phone: '+91 98111 22334',
+      isVerified: true,
     },
   })
 
-  const hive = await prisma.hive.create({
-    data: {
-      hiveCode: 'HIVE-007',
-      beekeeperId: beekeeper.id,
-      clusterId: cluster.id,
-      location: 'Ganaur Field 4, Sonipat, Haryana',
-      flowerSource: 'Mustard Flower (Sarson)',
-    },
-  })
+  // Seed All 6 KVIC Clusters
+  const clustersData = [
+    { name: 'Sonipat Honey Cluster', district: 'Sonipat', state: 'Haryana', totalBeekeepers: 84, totalHives: 1200 },
+    { name: 'Kashmir Valley Apiary Cluster', district: 'Pulwama', state: 'Jammu & Kashmir', totalBeekeepers: 62, totalHives: 950 },
+    { name: 'Kangra & Shimla Valley Cluster', district: 'Shimla', state: 'Himachal Pradesh', totalBeekeepers: 75, totalHives: 1100 },
+    { name: 'Muzaffarpur Litchi Honey Cluster', district: 'Muzaffarpur', state: 'Bihar', totalBeekeepers: 110, totalHives: 1600 },
+    { name: 'Ramnagar Forest Apiary Cluster', district: 'Nainital', state: 'Uttarakhand', totalBeekeepers: 48, totalHives: 720 },
+    { name: 'Sundarbans Bio-Reserve Cluster', district: 'South 24 Parganas', state: 'West Bengal', totalBeekeepers: 95, totalHives: 1450 },
+  ]
 
-  console.log('Seeding finished.')
+  const clusterMap: Record<string, number> = {}
+  for (const c of clustersData) {
+    const existing = await prisma.cluster.findFirst({ where: { name: c.name } })
+    if (existing) {
+      clusterMap[c.name] = existing.id
+    } else {
+      const created = await prisma.cluster.create({ data: c })
+      clusterMap[c.name] = created.id
+    }
+  }
+
+  // Seed / Map Authentic Hives
+  const hivesData = [
+    { hiveCode: 'HIVE-007', cluster: 'Sonipat Honey Cluster', location: 'Ganaur Field 4, Sonipat, Haryana', flower: 'Mustard Flower (Sarson)' },
+    { hiveCode: 'HC-HIVE-06', cluster: 'Sonipat Honey Cluster', location: 'Murthal Sector 14, Sonipat, Haryana', flower: 'Eucalyptus / Mustard' },
+    { hiveCode: 'HC-HIVE-07', cluster: 'Sonipat Honey Cluster', location: 'Rai Agro Zone, Sonipat, Haryana', flower: 'Multi-Flora Forest' },
+    { hiveCode: 'HC-HIVE-08', cluster: 'Sonipat Honey Cluster', location: 'Gohana Organic Farm, Sonipat, Haryana', flower: 'Clover & Mustard' },
+    { hiveCode: 'Hive-001', cluster: 'Kangra & Shimla Valley Cluster', location: 'Kangra Valley Apiary Node #2, Himachal Pradesh', flower: 'Wild Himalayan Flora' },
+    { hiveCode: 'HC-HIVE-7776', cluster: 'Muzaffarpur Litchi Honey Cluster', location: 'Shahi Litchi Orchards, Muzaffarpur, Bihar', flower: 'Litchi Blossom' },
+    { hiveCode: 'HIVE-003', cluster: 'Sundarbans Bio-Reserve Cluster', location: 'Sundarbans Bio-Reserve Apiary Node #1, West Bengal', flower: 'Mangrove Khalisa' },
+  ]
+
+  for (const h of hivesData) {
+    const clusterId = clusterMap[h.cluster]
+    await prisma.hive.upsert({
+      where: { hiveCode: h.hiveCode },
+      update: {
+        clusterId,
+        beekeeperId: beekeeper.id,
+        location: h.location,
+        flowerSource: h.flower,
+      },
+      create: {
+        hiveCode: h.hiveCode,
+        beekeeperId: beekeeper.id,
+        clusterId,
+        location: h.location,
+        flowerSource: h.flower,
+      },
+    })
+  }
+
+  console.log('Seeding finished successfully with 6 KVIC clusters, official users, and genuine hives.')
 }
 
 main()
