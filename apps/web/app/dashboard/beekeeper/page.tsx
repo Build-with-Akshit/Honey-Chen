@@ -330,13 +330,6 @@ export default function BeekeeperDashboard() {
               )}
             </div>
           </div>
-          <Link
-            href="/dashboard/beekeeper/hives"
-            className="text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1 shrink-0 group"
-          >
-            <span>{isHi ? `सभी बक्से देखें (${totalHives})` : `Manage Hives (${totalHives})`}</span>
-            <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
-          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5">
