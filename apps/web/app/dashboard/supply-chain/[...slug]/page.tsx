@@ -1270,38 +1270,6 @@ function FilteredListPage({
         </div>
       </div>
 
-      {/* Processor Facility Operating Protocol Banner */}
-      {user.role === "PROCESSOR" && (
-        <div className="rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-500/10 via-amber-100/30 to-amber-50/60 p-4 sm:p-5 shadow-xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs text-xl">
-                🏭
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-gray-900">Standard Operating Protocol • Honey Processing</h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    KVIC & FSSAI Compliant
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-gray-600">
-                  <span className="flex items-center gap-1">
-                    <span className="text-amber-700 font-semibold">🌡️ Heating Limit:</span> &lt; 45°C (Protects Diastase Activity)
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="text-amber-700 font-semibold">🔬 Micro-Filtration:</span> 100µm standard stainless
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="text-amber-700 font-semibold">⛓️ Chain of Custody:</span> Automated on-chain signing
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
@@ -1440,6 +1408,29 @@ function FilteredListPage({
               >
                 ✕
               </button>
+            </div>
+
+            {/* KVIC & FSSAI Standard Operating Protocol Directive */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-100/40 to-amber-50/60 border border-amber-300/80 mb-4 text-xs space-y-1.5 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-gray-900 flex items-center gap-1.5">
+                  <span>🏭</span>
+                  <span>KVIC Standard Operating Protocol</span>
+                </span>
+                <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 uppercase">
+                  FSSAI Compliant
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-gray-700">
+                <div className="flex items-center gap-1">
+                  <span>🌡️</span>
+                  <span><b>Heating:</b> &lt; 45°C (Protects Diastase)</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <span>🔬</span>
+                  <span><b>Filtration:</b> 100µm Stainless</span>
+                </div>
+              </div>
             </div>
 
             {modalSuccess ? (
