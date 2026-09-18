@@ -8,6 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
+import { useWallet } from "@/hooks/useWallet";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -40,11 +41,13 @@ import {
   Star,
   Pencil,
   RotateCcw,
+  AlertCircle,
 } from "lucide-react";
 
 export default function BeekeeperHarvestPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const wallet = useWallet();
   const { language } = useLanguage();
   const isHi = language === "hi";
 
@@ -262,6 +265,28 @@ export default function BeekeeperHarvestPage() {
       return;
     }
 
+    // 1. Instantly scroll to the topmost of the page smoothly:
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    setLoading(true);
+    setError(null);
+
+    // 2. Open / Trigger Blockchain Wallet Extension side panel / popup right away
+    if (typeof window !== "undefined") {
+      const anyEth = (window as any).ethereum;
+      if (anyEth) {
+        try {
+          await anyEth.request({ method: "eth_requestAccounts" });
+        } catch (promptErr) {
+          console.warn("Wallet extension request notice:", promptErr);
+        }
+      } else if (wallet && !wallet.isConnected) {
+        wallet.openModal();
+      }
+    }
+
     try {
       let txHash = "";
       let metadataHash = "";
@@ -448,6 +473,7 @@ export default function BeekeeperHarvestPage() {
 
   // Gross biomass and tare calculations for currently selected hives:
   const selectedHives = hives.filter((h) => selectedHiveCodes.includes(h.hiveCode));
+  const hasSelectedHive = selectedHiveCodes.length > 0;
   const totalGrossWeight = selectedHives.reduce((sum, h) => {
     const rawWeight = h.latestReading?.weight ?? h.weight ?? 0;
     const num = parseFloat(String(rawWeight || 0));
@@ -593,8 +619,8 @@ export default function BeekeeperHarvestPage() {
             <div
               className={`h-full transition-all duration-500 rounded-full ${
                 step1Done
-                  ? "w-full bg-gradient-to-r from-emerald-500 to-amber-500"
-                  : "w-1/3 bg-amber-400"
+                  ? "w-full bg-emerald-500"
+                  : "w-0 bg-gray-200"
               }`}
             />
           </div>
@@ -1084,7 +1110,23 @@ export default function BeekeeperHarvestPage() {
                   <label className="block text-xs font-bold text-gray-700">
                     {isHi ? "फूल / फसल (Flower / Crop)" : "Flower / Crop"}
                   </label>
-                  {!isEditingFlora ? (
+                  {!hasSelectedHive ? (
+                    !isEditingFlora ? (
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <AlertCircle size={11} className="text-amber-700" />
+                        <span>{isHi ? "छत्ता आवश्यक" : "Hive Required"}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingFlora(false)}
+                        className="text-[10px] font-bold text-gray-600 hover:text-gray-900 flex items-center gap-1 cursor-pointer bg-gray-50 px-2 py-0.5 rounded border border-gray-200"
+                      >
+                        <X size={10} />
+                        <span>{isHi ? "रद्द करें" : "Cancel"}</span>
+                      </button>
+                    )
+                  ) : !isEditingFlora ? (
                     <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
                       <CheckCircle2 size={11} className="text-emerald-700" />
                       <span>{isHi ? "छत्ते से स्वतः लॉक" : "Locked to Hive"}</span>
@@ -1113,32 +1155,70 @@ export default function BeekeeperHarvestPage() {
                 </div>
 
                 {!isEditingFlora ? (
-                  /* Option B: Clean Locked Verified Card */
-                  <div className="p-3 bg-gradient-to-r from-amber-50/90 via-amber-100/30 to-white border border-amber-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shrink-0">
-                        <Flower2 size={16} className="text-amber-800" />
+                  !hasSelectedHive ? (
+                    /* When No Hive is Selected: Clean Dashed Card Asking to Select Hive */
+                    <div className="p-3 bg-gradient-to-r from-amber-50/50 via-gray-50/40 to-white border border-dashed border-amber-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100/60 border border-amber-200 flex items-center justify-center text-amber-800 shrink-0">
+                          <Flower2 size={16} className="text-amber-700" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-amber-900/70 uppercase tracking-wider block">
+                            {isHi ? "वानस्पतिक स्रोत" : "Botanical Flora"}
+                          </span>
+                          <p className="text-xs font-semibold text-gray-600 truncate">
+                            {isHi ? "फूल स्रोत स्वतः लॉक करने के लिए ऊपर छत्ता चुनें" : "Select a hive above to auto-detect floral source"}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
-                          {isHi ? "सत्यापित वानस्पतिक स्रोत" : "Verified Floral Source"}
-                        </span>
-                        <p className="text-sm font-black text-gray-900 truncate">
-                          {formData.honeyType}
-                        </p>
+
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        <button
+                          type="button"
+                          onClick={() => scrollToSection("harvest-details-section")}
+                          className="px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-white hover:bg-amber-100/80 border border-amber-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                        >
+                          <Hexagon size={11} className="text-amber-700" />
+                          <span>{isHi ? "छत्ता चुनें" : "Select Hive"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingFlora(true)}
+                          className="px-2 py-1 text-[11px] font-bold text-gray-600 hover:text-gray-900 bg-white hover:bg-gray-100 border border-gray-200 rounded-lg transition-all shadow-2xs cursor-pointer"
+                          title={isHi ? "हाथ से चुनें" : "Enter Manually"}
+                        >
+                          <Pencil size={11} />
+                        </button>
                       </div>
                     </div>
+                  ) : (
+                    /* Option B: Clean Locked Verified Card when Hive is Selected */
+                    <div className="p-3 bg-gradient-to-r from-amber-50/90 via-amber-100/30 to-white border border-amber-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shrink-0">
+                          <Flower2 size={16} className="text-amber-800" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wider block">
+                            {isHi ? "सत्यापित वानस्पतिक स्रोत" : "Verified Floral Source"}
+                          </span>
+                          <p className="text-sm font-black text-gray-900 truncate">
+                            {formData.honeyType}
+                          </p>
+                        </div>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingFlora(true)}
-                      className="px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-white hover:bg-amber-100/80 border border-amber-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
-                      title={isHi ? "फूल स्रोत बदलें" : "Override floral source"}
-                    >
-                      <Pencil size={11} />
-                      <span>{isHi ? "बदलें" : "Edit"}</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingFlora(true)}
+                        className="px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:text-amber-950 bg-white hover:bg-amber-100/80 border border-amber-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
+                        title={isHi ? "फूल स्रोत बदलें" : "Override floral source"}
+                      >
+                        <Pencil size={11} />
+                        <span>{isHi ? "बदलें" : "Edit"}</span>
+                      </button>
+                    </div>
+                  )
                 ) : (
                   /* Editable Dropdown (only when Edit is clicked) */
                   <div className="space-y-1">
@@ -1196,7 +1276,23 @@ export default function BeekeeperHarvestPage() {
                   <label className="block text-xs font-bold text-gray-700">
                     {isHi ? "निकासी स्थान (Harvest Location)" : "Harvest Location"}
                   </label>
-                  {!isEditingLocation ? (
+                  {!hasSelectedHive ? (
+                    !isEditingLocation ? (
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
+                        <AlertCircle size={11} className="text-emerald-700" />
+                        <span>{isHi ? "छत्ता आवश्यक" : "Hive Required"}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingLocation(false)}
+                        className="text-[10px] font-bold text-gray-600 hover:text-gray-900 flex items-center gap-1 cursor-pointer bg-gray-50 px-2 py-0.5 rounded border border-gray-200"
+                      >
+                        <X size={10} />
+                        <span>{isHi ? "रद्द करें" : "Cancel"}</span>
+                      </button>
+                    )
+                  ) : !isEditingLocation ? (
                     <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
                       <CheckCircle2 size={11} className="text-emerald-700" />
                       <span>{isHi ? "छत्ता GPS से लॉक" : "Locked to Hive GPS"}</span>
@@ -1218,37 +1314,75 @@ export default function BeekeeperHarvestPage() {
                 </div>
 
                 {!isEditingLocation ? (
-                  /* Option B: Clean Locked Location Card */
-                  <div className="p-3 bg-gradient-to-r from-emerald-50/90 via-emerald-100/30 to-white border border-emerald-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-900 shrink-0">
-                        <MapPin size={16} className="text-emerald-800" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
-                            {isHi ? "KVIC सत्यापित क्लस्टर" : "KVIC Verified Cluster Location"}
-                          </span>
-                          <span className="text-[9px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
-                            KVIC Verified
-                          </span>
+                  !hasSelectedHive ? (
+                    /* When No Hive is Selected: Clean Dashed Card Asking to Select Hive */
+                    <div className="p-3 bg-gradient-to-r from-emerald-50/50 via-gray-50/40 to-white border border-dashed border-emerald-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-100/60 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+                          <MapPin size={16} className="text-emerald-700" />
                         </div>
-                        <p className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                          {formData.originLocation}
-                        </p>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-emerald-900/70 uppercase tracking-wider block">
+                            {isHi ? "क्लस्टर स्थान व GPS" : "Cluster Location & GPS"}
+                          </span>
+                          <p className="text-xs font-semibold text-gray-600 truncate">
+                            {isHi ? "स्थान व GPS स्वतः लॉक करने के लिए ऊपर छत्ता चुनें" : "Select a hive above to auto-lock location & GPS"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        <button
+                          type="button"
+                          onClick={() => scrollToSection("harvest-details-section")}
+                          className="px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:text-emerald-950 bg-white hover:bg-emerald-100/80 border border-emerald-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                        >
+                          <Hexagon size={11} className="text-emerald-700" />
+                          <span>{isHi ? "छत्ता चुनें" : "Select Hive"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingLocation(true)}
+                          className="px-2 py-1 text-[11px] font-bold text-gray-600 hover:text-gray-900 bg-white hover:bg-gray-100 border border-gray-200 rounded-lg transition-all shadow-2xs cursor-pointer"
+                          title={isHi ? "हाथ से बदलें" : "Edit Manually"}
+                        >
+                          <Pencil size={11} />
+                        </button>
                       </div>
                     </div>
+                  ) : (
+                    /* Option B: Clean Locked Location Card when Hive is Selected */
+                    <div className="p-3 bg-gradient-to-r from-emerald-50/90 via-emerald-100/30 to-white border border-emerald-300/80 rounded-2xl flex items-center justify-between shadow-2xs">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-900 shrink-0">
+                          <MapPin size={16} className="text-emerald-800" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider block">
+                              {isHi ? "KVIC सत्यापित क्लस्टर" : "KVIC Verified Cluster Location"}
+                            </span>
+                            <span className="text-[9px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
+                              KVIC Verified
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-sm font-black text-gray-900 truncate">
+                            {formData.originLocation}
+                          </p>
+                        </div>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingLocation(true)}
-                      className="px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:text-emerald-950 bg-white hover:bg-emerald-100/80 border border-emerald-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
-                      title={isHi ? "स्थान बदलें (माइग्रेशन)" : "Change Location (Migration)"}
-                    >
-                      <Pencil size={11} />
-                      <span>{isHi ? "बदलें" : "Edit"}</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingLocation(true)}
+                        className="px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:text-emerald-950 bg-white hover:bg-emerald-100/80 border border-emerald-300 rounded-lg transition-all shadow-2xs cursor-pointer flex items-center gap-1 shrink-0 ml-2"
+                        title={isHi ? "स्थान बदलें (माइग्रेशन)" : "Change Location (Migration)"}
+                      >
+                        <Pencil size={11} />
+                        <span>{isHi ? "बदलें" : "Edit"}</span>
+                      </button>
+                    </div>
+                  )
                 ) : (
                   /* Editable Location Dropdown (only when Edit is clicked) */
                   <div className="space-y-1">
@@ -1442,6 +1576,11 @@ export default function BeekeeperHarvestPage() {
             <button
               type="submit"
               disabled={loading || selectedHiveCodes.length === 0 || isExceedingGross}
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }}
               className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? (
