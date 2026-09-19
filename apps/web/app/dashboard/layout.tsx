@@ -135,7 +135,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const pathname = usePathname();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
 
   // Clear optimistic nav state once pathname matches
@@ -590,7 +590,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               aria-label={t("language")}
             >
               <AppIcon name="language" size={15} ariaLabel="" />
-              <span>{t("lang.toggle")}</span>
+              <span className="text-[9px] sm:text-[12px]">{t("lang.toggle")}</span>
             </button>
             {wallet.isConnected ? (
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -646,7 +646,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ) : (
                     <>
                       <AppIcon name="wallet" size={15} ariaLabel="" />
-                      <span>{t("wallet.connect")}</span>
+                      <span className="text-[9px] sm:text-[12px]">{t("wallet.connect")}</span>
                     </>
                   )}
                 </button>
