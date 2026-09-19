@@ -208,9 +208,9 @@ export default function AdminClustersPage() {
           <span className="text-gray-400 block text-[10px] font-bold uppercase tracking-wider">
             Connected Smart Hives
           </span>
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-col items-baseline justify-between md:flex-row">
             <span className="text-2xl font-black text-emerald-800">{totalHivesCount.toLocaleString()}</span>
-            <span className="badge badge-verified text-[9px]">98.4% Telemetry</span>
+            <span className="badge badge-verified !min-h-1 !text-[9px]">98.4% Telemetry</span>
           </div>
           <p className="text-[10px] text-gray-500">ESP32 & LoRaWAN edge monitoring</p>
         </div>

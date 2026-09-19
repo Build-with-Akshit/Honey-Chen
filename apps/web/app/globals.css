@@ -519,7 +519,7 @@ textarea:focus {
   min-height: 32px;
   padding: 4px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line); 
   background: var(--paper);
   font-size: 13px;
   font-weight: 600;
