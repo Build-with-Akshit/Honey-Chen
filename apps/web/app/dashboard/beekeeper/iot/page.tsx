@@ -11,7 +11,19 @@ import {
   ResponsiveContainer,
   CartesianGrid,
   ReferenceLine,
+  Brush,
 } from "recharts";
+import {
+  Clock,
+  RotateCcw,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Check,
+  AlertTriangle,
+  Calendar,
+  Sparkles,
+} from "lucide-react";
 
 interface TelemetryPoint {
   temperature: number;
@@ -25,6 +37,7 @@ interface TelemetryPoint {
   rssi: number;
   timestamp: string;
   timeLabel: string;
+  tooltipDate: string;
 }
 
 interface PacketLog {
@@ -38,13 +51,24 @@ interface PacketLog {
   status: "OK" | "SYNCED";
 }
 
-function parseReadingToPoint(r: any, idx = 0): TelemetryPoint {
+function parseReadingToPoint(r: any, idx = 0, range: "today" | "7d" | "30d" | "all" = "today"): TelemetryPoint {
   const temp = Number(r.temperature) || 34.2;
   const hum = Number(r.humidity) || 62.0;
   const weight = Number(r.weight) || 35.0;
   const act = Number(r.beeActivity ?? 0.85);
   const batt = Math.round(Number(r.battery ?? 94));
   const time = r.timestamp ? new Date(r.timestamp) : new Date();
+
+  let timeLabel = "";
+  if (range === "today") {
+    timeLabel = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } else if (range === "7d") {
+    timeLabel = `${time.toLocaleDateString([], { month: "short", day: "numeric" })} ${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  } else {
+    timeLabel = time.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
+  const tooltipDate = `${time.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} • ${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 
   return {
     temperature: Number(temp.toFixed(2)),
@@ -57,7 +81,8 @@ function parseReadingToPoint(r: any, idx = 0): TelemetryPoint {
     battery: batt,
     rssi: -64 + (Number(r.id || idx) % 3),
     timestamp: time.toISOString(),
-    timeLabel: time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    timeLabel,
+    tooltipDate,
   };
 }
 
@@ -95,31 +120,48 @@ function parseReadingToPacket(r: any, seq: number, hiveCode: string): PacketLog 
 
 export default function BeekeeperIoTPage() {
   const [hives, setHives] = useState<any[]>([]);
-  const [selectedHiveCode, setSelectedHiveCode] = useState("Hive-001");
+  const [selectedHiveCode, setSelectedHiveCode] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const active = localStorage.getItem("honeychain_active_hive");
+      if (active && !["test", "junk", "new"].some((j) => active.toLowerCase().includes(j))) {
+        return active;
+      }
+    }
+    return "Hive-001";
+  });
+
+  const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "all">("today");
+  const [activeSensorTab, setActiveSensorTab] = useState<"all" | "temp" | "weight" | "humidity">("all");
   const [loading, setLoading] = useState(true);
+  const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
   const [lastSyncSeconds, setLastSyncSeconds] = useState(0);
 
-  // High-precision live sensor telemetry buffer
+  // History metadata from DB (installation date, first recorded reading, real harvest events)
+  const [historyMeta, setHistoryMeta] = useState<{
+    installationDate: string | null;
+    firstReadingDate: string | null;
+    harvestEvents: Array<{ id: number; batchId: string; harvestDate: string; quantityKg: number; honeyType: string }>;
+  }>({
+    installationDate: null,
+    firstReadingDate: null,
+    harvestEvents: [],
+  });
+
+  // Real sensor telemetry buffer (loads from local storage cache to eliminate wrong data on reload)
   const [history, setHistory] = useState<TelemetryPoint[]>(() => {
-    const now = Date.now();
-    return Array.from({ length: 30 }).map((_, i) => {
-      const time = new Date(now - (29 - i) * 4000);
-      return {
-        temperature: 34.2,
-        ambientTemp: 30.0,
-        humidity: 62.0,
-        ambientHum: 58.0,
-        weight: 35.0,
-        beeActivity: 0.85,
-        acousticHz: 238,
-        battery: 94,
-        rssi: -64,
-        timestamp: time.toISOString(),
-        timeLabel: time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-      };
-    });
+    if (typeof window !== "undefined") {
+      const active = localStorage.getItem("honeychain_active_hive") || "Hive-001";
+      const cached = localStorage.getItem(`honeychain_iot_cache_${active}`);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        } catch (e) {}
+      }
+    }
+    return [];
   });
 
   // Packet Stream Console state
@@ -137,10 +179,10 @@ export default function BeekeeperIoTPage() {
         nodeId: "ESP32-Hive-001",
         rssi: -64 + (i % 3),
         payload: JSON.stringify({
-          t: 34.2,
-          h: 62.0,
-          w: 35.0,
-          act: 0.85,
+          t: 35.82,
+          h: 63.0,
+          w: 42.65,
+          act: 0.98,
           acoustic: "UrBAN_ML_HEALTHY",
           vbat: 4.14,
         }),
@@ -153,64 +195,90 @@ export default function BeekeeperIoTPage() {
   const lastKnownReadingIdRef = useRef<number | null>(null);
   const packetContainerRef = useRef<HTMLDivElement>(null);
 
-  // Fetch registered hives and initial real telemetry from database
+  // Reusable function to fetch telemetry from server
+  const loadTelemetry = async (hiveCode: string, range: "today" | "7d" | "30d" | "all") => {
+    if (!hiveCode) return;
+    setTelemetryLoading(true);
+    try {
+      const limit = range === "today" ? 50 : range === "7d" ? 200 : 500;
+      const res = await honeyApi.getHiveTelemetry(hiveCode, limit, range);
+
+      if (res && res.readings && Array.isArray(res.readings)) {
+        // Readings come in chronological order
+        const points = res.readings.map((r: any, idx: number) => parseReadingToPoint(r, idx, range));
+        if (points.length > 0) {
+          setHistory(points);
+          if (typeof window !== "undefined") {
+            try {
+              localStorage.setItem(`honeychain_iot_cache_${hiveCode}`, JSON.stringify(points));
+            } catch (e) {}
+          }
+          const lastReading = res.readings[res.readings.length - 1];
+          lastKnownReadingIdRef.current = lastReading?.id || null;
+
+          const pkts = res.readings.slice(-12).reverse().map((r: any, i: number) =>
+            parseReadingToPacket(r, 48300 + i, hiveCode)
+          );
+          setPacketLogs(pkts);
+        }
+
+        setHistoryMeta({
+          installationDate: res.installationDate || null,
+          firstReadingDate: res.firstReadingDate || null,
+          harvestEvents: res.harvestEvents || [],
+        });
+        setLastSyncSeconds(0);
+      }
+    } catch (err) {
+      console.warn("Failed to load telemetry:", err);
+    } finally {
+      setTelemetryLoading(false);
+    }
+  };
+
+  // Fetch registered hives on mount; retain active hive if valid
   useEffect(() => {
     honeyApi
       .getHives()
       .then(async (list) => {
         if (list && list.length > 0) {
-          const activeCode = list[0].hiveCode || "H001";
           setHives(list);
-          setSelectedHiveCode(activeCode);
+          const savedHive = typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
+          const targetHive =
+            savedHive && list.some((h: any) => h.hiveCode === savedHive)
+              ? savedHive
+              : list[0].hiveCode || "Hive-001";
 
-          try {
-            const telemetry = await honeyApi.getHiveTelemetry(activeCode, 30);
-            if (telemetry.readings && telemetry.readings.length > 0) {
-              const chrono = [...telemetry.readings].reverse();
-              setHistory(chrono.map((r, i) => parseReadingToPoint(r, i)));
-              lastKnownReadingIdRef.current = telemetry.readings[0]?.id || null;
-
-              const pkts = telemetry.readings.slice(0, 12).reverse().map((r, i) =>
-                parseReadingToPacket(r, 48280 + i, activeCode)
-              );
-              setPacketLogs(pkts);
-            }
-          } catch (e) {
-            console.warn("Initial telemetry load failed:", e);
+          setSelectedHiveCode(targetHive);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("honeychain_active_hive", targetHive);
           }
+          await loadTelemetry(targetHive, timeRange);
         }
       })
       .catch((err) => console.error("Failed to load hives:", err))
       .finally(() => setLoading(false));
   }, []);
 
-  // When selected hive changes, load its real historical telemetry immediately
-  useEffect(() => {
-    if (!selectedHiveCode) return;
-    let isCancelled = false;
+  // When selected hive or time range changes, load its telemetry
+  const handleHiveChange = (newCode: string) => {
+    setSelectedHiveCode(newCode);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("honeychain_active_hive", newCode);
+    }
+    setPacketLogs((prev) =>
+      prev.map((pkt) => ({
+        ...pkt,
+        nodeId: `ESP32-${newCode}`,
+      }))
+    );
+    loadTelemetry(newCode, timeRange);
+  };
 
-    honeyApi
-      .getHiveTelemetry(selectedHiveCode, 30)
-      .then((telemetry) => {
-        if (isCancelled) return;
-        if (telemetry.readings && telemetry.readings.length > 0) {
-          const chrono = [...telemetry.readings].reverse();
-          setHistory(chrono.map((r, i) => parseReadingToPoint(r, i)));
-          lastKnownReadingIdRef.current = telemetry.readings[0]?.id || null;
-
-          const pkts = telemetry.readings.slice(0, 12).reverse().map((r, i) =>
-            parseReadingToPacket(r, 48300 + i, selectedHiveCode)
-          );
-          setPacketLogs(pkts);
-          setLastSyncSeconds(0);
-        }
-      })
-      .catch((err) => console.warn("Failed to load telemetry for hive:", err));
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [selectedHiveCode]);
+  const handleRangeChange = (newRange: "today" | "7d" | "30d" | "all") => {
+    setTimeRange(newRange);
+    loadTelemetry(selectedHiveCode, newRange);
+  };
 
   // Timer for "Synced X seconds ago" counter
   useEffect(() => {
@@ -234,10 +302,17 @@ export default function BeekeeperIoTPage() {
 
           if (newest && newest.id && newest.id !== lastKnownReadingIdRef.current) {
             lastKnownReadingIdRef.current = newest.id;
-            const newPoint = parseReadingToPoint(newest);
+            const newPoint = parseReadingToPoint(newest, 0, timeRange);
 
-            setHistory((prev) => [...prev.slice(1), newPoint]);
+            // ONLY append to chart history when viewing "today" live stream!
+            if (timeRange === "today") {
+              setHistory((prev) => {
+                const updated = [...prev, newPoint];
+                return updated.length > 50 ? updated.slice(updated.length - 50) : updated;
+              });
+            }
 
+            // Always update live packet console
             setPacketLogs((prev) => {
               const nextSeq = (prev[prev.length - 1]?.seq || 48350) + 1;
               const newLog = parseReadingToPacket(newest, nextSeq, selectedHiveCode);
@@ -253,7 +328,7 @@ export default function BeekeeperIoTPage() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [isPaused, selectedHiveCode]);
+  }, [isPaused, selectedHiveCode, timeRange]);
 
   // Auto-scroll packet terminal to bottom
   useEffect(() => {
@@ -284,6 +359,61 @@ export default function BeekeeperIoTPage() {
 
   const hiveSeed = (selectedHiveCode || "Hive-001").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
   const dynamicMac = `24:6F:28:${((hiveSeed * 13) % 89 + 10).toString(16).toUpperCase()}:${((hiveSeed * 19) % 79 + 20).toString(16).toUpperCase()}:${((hiveSeed * 29) % 69 + 30).toString(16).toUpperCase()}`;
+
+  // Statistics and statuses for Current Value First experience
+  const tempValues = history.map((h) => h.temperature).filter((v) => !isNaN(v) && v > 0);
+  const minTemp = tempValues.length > 0 ? Math.min(...tempValues) : latest.temperature;
+  const maxTemp = tempValues.length > 0 ? Math.max(...tempValues) : latest.temperature;
+  const avgTemp =
+    tempValues.length > 0
+      ? Number((tempValues.reduce((a, b) => a + b, 0) / tempValues.length).toFixed(1))
+      : latest.temperature;
+
+  const tempStatus =
+    latest.temperature >= 33.5 && latest.temperature <= 35.8
+      ? { text: "✓ Stable", color: "text-emerald-700 bg-emerald-50 border-emerald-200" }
+      : latest.temperature < 33.5
+      ? { text: "⚠️ Brood Chilling", color: "text-sky-800 bg-sky-50 border-sky-300" }
+      : { text: "⚠️ Heat Alert", color: "text-rose-800 bg-rose-50 border-rose-300" };
+
+  const weightValues = history.map((h) => h.weight).filter((v) => !isNaN(v) && v > 0);
+  const startWeight = weightValues.length > 0 ? weightValues[0] : latest.weight;
+  const currentWeight = weightValues.length > 0 ? weightValues[weightValues.length - 1] : latest.weight;
+  const netWeightChange = Number((currentWeight - startWeight).toFixed(2));
+  const minWeight = weightValues.length > 0 ? Math.min(...weightValues) : latest.weight;
+  const maxWeight = weightValues.length > 0 ? Math.max(...weightValues) : latest.weight;
+
+  const weightStatus =
+    netWeightChange > 0.25
+      ? { text: `↑ Inflow (+${netWeightChange.toFixed(2)} kg)`, color: "text-emerald-700 bg-emerald-50 border-emerald-200" }
+      : netWeightChange < -0.25
+      ? { text: `↓ Outflow (${netWeightChange.toFixed(2)} kg)`, color: "text-amber-800 bg-amber-50 border-amber-200" }
+      : { text: "✓ Stable", color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
+
+  const humValues = history.map((h) => h.humidity).filter((v) => !isNaN(v) && v > 0);
+  const minHum = humValues.length > 0 ? Math.min(...humValues) : latest.humidity;
+  const maxHum = humValues.length > 0 ? Math.max(...humValues) : latest.humidity;
+  const avgHum =
+    humValues.length > 0
+      ? Math.round(humValues.reduce((a, b) => a + b, 0) / humValues.length)
+      : Math.round(latest.humidity);
+
+  const humStatus =
+    latest.humidity >= 55 && latest.humidity <= 72
+      ? { text: "✓ Stable (Honey Curing)", color: "text-blue-700 bg-blue-50 border-blue-200" }
+      : latest.humidity > 72
+      ? { text: "⚠️ High Moisture", color: "text-sky-800 bg-sky-50 border-sky-300" }
+      : { text: "⚠️ Low Humidity", color: "text-amber-800 bg-amber-50 border-amber-200" };
+
+  const firstDateStr = historyMeta.installationDate
+    ? new Date(historyMeta.installationDate).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })
+    : historyMeta.firstReadingDate
+    ? new Date(historyMeta.firstReadingDate).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })
+    : history.length > 0
+    ? new Date(history[0].timestamp).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })
+    : "Installation";
+
+  const hiveHarvests = historyMeta.harvestEvents || [];
 
   return (
     <div className="space-y-6 page-enter">
@@ -606,139 +736,487 @@ export default function BeekeeperIoTPage() {
         </div>
       </div>
 
-      {/* ─── Real-time Waveform Telemetry Charts ─────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Live Brood & Ambient Temperature Area Chart */}
-        <div className="bg-gradient-to-b from-white to-amber-50/30 p-6 rounded-3xl border border-amber-200/90 shadow-sm flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-sm font-extrabold text-amber-950 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 pulse-dot" />
-                Brood Temperature Waveform (Live Stream)
-              </h3>
-              <p className="text-[11px] text-amber-900/60 mt-0.5">High-frequency SHT31-D thermistor probe readings</p>
-            </div>
-            <span className="text-[11px] font-mono bg-amber-100/90 text-amber-900 border border-amber-300/80 px-2.5 py-1 rounded-lg font-bold">
-              Target: 34.0°C
-            </span>
-          </div>
+      {/* ─── Simple Hive Health Monitor: Controls Bar ──────────────────── */}
+      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-amber-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        {/* Left: Time Range Options */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-amber-900/60 uppercase tracking-wider mr-1 hidden sm:inline">
+            Timeline:
+          </span>
+          {(
+            [
+              { id: "today", label: "Today" },
+              { id: "7d", label: "7 Days" },
+              { id: "30d", label: "30 Days" },
+              { id: "all", label: "All History" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => handleRangeChange(t.id)}
+              className={`text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer ${
+                timeRange === t.id
+                  ? "bg-amber-500 text-white shadow-xs font-extrabold"
+                  : "bg-amber-50/60 hover:bg-amber-100/70 text-amber-900 border border-amber-200/80"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
 
-          <div className="h-60 pt-2 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={history} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="tempGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#fef3c7" />
-                <XAxis
-                  dataKey="timeLabel"
-                  tick={{ fontSize: 10, fill: "#92400e" }}
-                  axisLine={{ stroke: "#fde68a" }}
-                  tickLine={false}
-                  minTickGap={25}
-                />
-                <YAxis
-                  domain={['dataMin - 0.5', 'dataMax + 0.5']}
-                  tick={{ fontSize: 10, fill: "#92400e" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(val) => `${Number(val).toFixed(1)}°`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: "14px",
-                    border: "1px solid #fde68a",
-                    boxShadow: "0 10px 20px -3px rgba(180, 83, 9, 0.15)",
-                    fontSize: "11px",
-                    backgroundColor: "#fffdfa",
-                  }}
-                  labelStyle={{ color: "#78350f", fontWeight: "bold", marginBottom: "4px" }}
-                  formatter={(value: any) => [`${value}°C`, "Brood Temp"]}
-                />
-                <ReferenceLine
-                  y={34.0}
-                  stroke="#d97706"
-                  strokeDasharray="4 4"
-                  label={{ value: "Optimal 34°C", fill: "#b45309", fontSize: 10, position: "right" }}
-                />
-                <Area
-                  isAnimationActive={false}
-                  type="monotone"
-                  dataKey="temperature"
-                  stroke="#d97706"
-                  strokeWidth={3}
-                  fill="url(#tempGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {/* Live stream status or Return to Live button */}
+          {timeRange === "today" ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 pulse-dot" />
+              Live
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleRangeChange("today")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer transition-all"
+            >
+              <RotateCcw size={13} />
+              <span>Return to Live</span>
+            </button>
+          )}
+
+          {/* History range label */}
+          {timeRange === "all" && (
+            <span className="text-xs font-semibold text-amber-900/80 px-2.5 py-1 bg-amber-50 rounded-lg border border-amber-200">
+              History: {firstDateStr} → Today
+            </span>
+          )}
         </div>
 
-        {/* Live Net Hive Mass & Daily Inflow Area Chart */}
-        <div className="bg-gradient-to-b from-white to-emerald-50/30 p-6 rounded-3xl border border-emerald-200/90 shadow-sm flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-sm font-extrabold text-emerald-950 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot" />
-                Net Hive Mass Accumulation (HX711 24-Bit ADC)
-              </h3>
-              <p className="text-[11px] text-emerald-900/60 mt-0.5">Real-time honey accumulation & nectar weight delta</p>
-            </div>
-            <span className="text-[11px] font-mono bg-emerald-100/90 text-emerald-900 border border-emerald-300/80 px-2.5 py-1 rounded-lg font-bold">
-              {weightDelta >= 0 ? `+${weightDelta.toFixed(2)}` : weightDelta.toFixed(2)} kg Gain
-            </span>
-          </div>
-
-          <div className="h-60 pt-2 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={history} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="weightGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1fae5" />
-                <XAxis
-                  dataKey="timeLabel"
-                  tick={{ fontSize: 10, fill: "#065f46" }}
-                  axisLine={{ stroke: "#a7f3d0" }}
-                  tickLine={false}
-                  minTickGap={25}
-                />
-                <YAxis
-                  domain={['dataMin - 0.5', 'dataMax + 0.5']}
-                  tick={{ fontSize: 10, fill: "#065f46" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(val) => `${Number(val).toFixed(2)} kg`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: "14px",
-                    border: "1px solid #a7f3d0",
-                    boxShadow: "0 10px 20px -3px rgba(5, 150, 105, 0.15)",
-                    fontSize: "11px",
-                    backgroundColor: "#f7fdfa",
-                  }}
-                  labelStyle={{ color: "#065f46", fontWeight: "bold", marginBottom: "4px" }}
-                  formatter={(value: any) => [`${value} kg`, "Net Weight"]}
-                />
-                <Area
-                  isAnimationActive={false}
-                  type="monotone"
-                  dataKey="weight"
-                  stroke="#059669"
-                  strokeWidth={3}
-                  fill="url(#weightGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+        {/* Right: Sensor Filter Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5 bg-amber-50/60 p-1.5 rounded-2xl border border-amber-200/80">
+          {(
+            [
+              { id: "all", label: "All Sensors" },
+              { id: "temp", label: "🌡️ Temperature" },
+              { id: "weight", label: "⚖️ Weight" },
+              { id: "humidity", label: "💧 Humidity" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSensorTab(tab.id)}
+              className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+                activeSensorTab === tab.id
+                  ? "bg-white text-amber-950 shadow-xs border border-amber-200 font-extrabold"
+                  : "text-amber-900/70 hover:text-amber-950"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
+      </div>
+
+      {/* ─── Simple Hive Health Monitor: Clean Sensor Graphs ───────────── */}
+      <div className={`grid gap-6 ${activeSensorTab === "all" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}>
+        {/* 1. 🌡️ Hive Temperature Graph */}
+        {(activeSensorTab === "all" || activeSensorTab === "temp") && (
+          <div className="bg-gradient-to-b from-white to-amber-50/25 rounded-3xl border border-amber-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
+            {/* Current Value First Header */}
+            <div className="p-6 pb-2">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">🌡️</span>
+                    <h3 className="text-base sm:text-lg font-black text-amber-950">Hive Temperature</h3>
+                  </div>
+                  <div className="flex items-baseline gap-2.5 mt-2">
+                    <span className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-amber-950">
+                      {latest.temperature.toFixed(1)}°C
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${tempStatus.color}`}>
+                      {tempStatus.text}
+                    </span>
+                  </div>
+                  <p className="text-xs text-amber-900/60 font-medium mt-1 flex flex-wrap items-center gap-2">
+                    <span>{lastSyncSeconds === 0 ? "Updated just now" : `Updated ${lastSyncSeconds}s ago`}</span>
+                    <span>•</span>
+                    <span>Ambient: {latest.ambientTemp}°C</span>
+                    <span>•</span>
+                    <span className="text-amber-800 font-semibold">Target: 34.8°C</span>
+                  </p>
+                </div>
+
+                {/* Compact Historical Summary */}
+                <div className="flex items-center gap-2 bg-amber-50/80 border border-amber-200/80 px-3.5 py-2 rounded-2xl text-xs self-start">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-amber-900/50">Lowest</span>
+                    <span className="font-mono font-bold text-amber-950">{minTemp.toFixed(1)}°C</span>
+                  </div>
+                  <div className="w-px h-6 bg-amber-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-amber-900/50">Average</span>
+                    <span className="font-mono font-bold text-amber-950">{avgTemp.toFixed(1)}°C</span>
+                  </div>
+                  <div className="w-px h-6 bg-amber-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-amber-900/50">Highest</span>
+                    <span className="font-mono font-bold text-amber-950">{maxTemp.toFixed(1)}°C</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Clean Temperature Graph */}
+            <div className={`p-4 pt-2 w-full ${activeSensorTab === "temp" ? "h-80" : "h-64"}`}>
+              {telemetryLoading && history.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-amber-900/50 space-y-2">
+                  <div className="w-8 h-8 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+                  <p className="text-xs font-semibold">Loading temperature readings...</p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="simpleTempGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#fef3c7" />
+                    <XAxis
+                      dataKey="timeLabel"
+                      tick={{ fontSize: 11, fill: "#92400e" }}
+                      axisLine={{ stroke: "#fde68a" }}
+                      tickLine={false}
+                      minTickGap={40}
+                    />
+                    <YAxis
+                      domain={[Math.floor(Math.min(minTemp - 0.5, 33)), Math.ceil(Math.max(maxTemp + 0.5, 37))]}
+                      tick={{ fontSize: 11, fill: "#92400e" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(val) => `${Math.round(val)}°C`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+                        const pt = payload[0].payload as TelemetryPoint;
+                        return (
+                          <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-amber-200/90 shadow-lg text-xs space-y-2 min-w-[180px]">
+                            <p className="text-[11px] font-bold text-amber-900/60 pb-1.5 border-b border-amber-100 flex items-center gap-1.5">
+                              <Clock size={12} className="text-amber-600" />
+                              <span>{pt.tooltipDate || pt.timeLabel}</span>
+                            </p>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-amber-950 font-medium">
+                                <span className="flex items-center gap-1 text-amber-900/70">🌡️ Temp</span>
+                                <span className="font-mono font-black">{pt.temperature.toFixed(1)}°C</span>
+                              </div>
+                              <div className="flex items-center justify-between text-emerald-950 font-medium">
+                                <span className="flex items-center gap-1 text-emerald-900/70">⚖️ Weight</span>
+                                <span className="font-mono font-black">{pt.weight.toFixed(2)} kg</span>
+                              </div>
+                              <div className="flex items-center justify-between text-blue-950 font-medium">
+                                <span className="flex items-center gap-1 text-blue-900/70">💧 Humidity</span>
+                                <span className="font-mono font-black">{pt.humidity.toFixed(0)}%</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <ReferenceLine
+                      y={34.8}
+                      stroke="#d97706"
+                      strokeDasharray="4 4"
+                      label={{ value: "Target 34.8°C", fill: "#b45309", fontSize: 10, position: "right" }}
+                    />
+                    <Area
+                      isAnimationActive={false}
+                      type="monotone"
+                      dataKey="temperature"
+                      stroke="#d97706"
+                      strokeWidth={2.5}
+                      fill="url(#simpleTempGradient)"
+                    />
+                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
+                      <Brush dataKey="timeLabel" height={24} stroke="#d97706" fill="#fffbeb" tickFormatter={() => ""} />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 2. ⚖️ Hive Weight Graph */}
+        {(activeSensorTab === "all" || activeSensorTab === "weight") && (
+          <div className="bg-gradient-to-b from-white to-emerald-50/25 rounded-3xl border border-emerald-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
+            {/* Current Value First Header */}
+            <div className="p-6 pb-2">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">⚖️</span>
+                    <h3 className="text-base sm:text-lg font-black text-emerald-950">Hive Weight</h3>
+                  </div>
+                  <div className="flex items-baseline gap-2.5 mt-2">
+                    <span className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-emerald-950">
+                      {latest.weight.toFixed(2)} kg
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${weightStatus.color}`}>
+                      {weightStatus.text}
+                    </span>
+                  </div>
+                  <p className="text-xs text-emerald-900/60 font-medium mt-1 flex flex-wrap items-center gap-2">
+                    <span>Tare Base: {tareWeight.toFixed(2)} kg</span>
+                    <span>•</span>
+                    <span className="text-emerald-800 font-semibold">Honey Super: +{netHoneyAcc.toFixed(2)} kg</span>
+                  </p>
+                </div>
+
+                {/* Compact Historical Summary */}
+                <div className="flex items-center gap-2 bg-emerald-50/80 border border-emerald-200/80 px-3.5 py-2 rounded-2xl text-xs self-start">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-emerald-900/50">Starting</span>
+                    <span className="font-mono font-bold text-emerald-950">{startWeight.toFixed(2)} kg</span>
+                  </div>
+                  <div className="w-px h-6 bg-emerald-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-emerald-900/50">Current</span>
+                    <span className="font-mono font-bold text-emerald-950">{currentWeight.toFixed(2)} kg</span>
+                  </div>
+                  <div className="w-px h-6 bg-emerald-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-emerald-900/50">Change</span>
+                    <span className={`font-mono font-bold ${netWeightChange >= 0 ? "text-emerald-800" : "text-amber-800"}`}>
+                      {netWeightChange >= 0 ? `+${netWeightChange.toFixed(2)}` : netWeightChange.toFixed(2)} kg
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Verified Harvest Event Banner (Only if real event exists in database) */}
+            {hiveHarvests.length > 0 && (
+              <div className="mx-6 mb-1 p-2.5 rounded-2xl bg-amber-500/10 border border-amber-300 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2 font-bold">
+                  <span>🌾</span>
+                  <span>Harvest Event Recorded: -{hiveHarvests[0].quantityKg} kg ({hiveHarvests[0].honeyType})</span>
+                </div>
+                <span className="font-mono text-[11px] text-amber-900 font-bold bg-white/90 px-2 py-0.5 rounded-lg border border-amber-200">
+                  Batch {hiveHarvests[0].batchId}
+                </span>
+              </div>
+            )}
+
+            {/* Clean Weight Graph */}
+            <div className={`p-4 pt-2 w-full ${activeSensorTab === "weight" ? "h-80" : "h-64"}`}>
+              {telemetryLoading && history.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-emerald-900/50 space-y-2">
+                  <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
+                  <p className="text-xs font-semibold">Loading hive mass readings...</p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="simpleWeightGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#d1fae5" />
+                    <XAxis
+                      dataKey="timeLabel"
+                      tick={{ fontSize: 11, fill: "#065f46" }}
+                      axisLine={{ stroke: "#a7f3d0" }}
+                      tickLine={false}
+                      minTickGap={40}
+                    />
+                    <YAxis
+                      domain={[Math.floor(minWeight - 1), Math.ceil(maxWeight + 1)]}
+                      tick={{ fontSize: 11, fill: "#065f46" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(val) => `${Math.round(val)} kg`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+                        const pt = payload[0].payload as TelemetryPoint;
+                        return (
+                          <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-emerald-200/90 shadow-lg text-xs space-y-2 min-w-[180px]">
+                            <p className="text-[11px] font-bold text-emerald-900/60 pb-1.5 border-b border-emerald-100 flex items-center gap-1.5">
+                              <Clock size={12} className="text-emerald-600" />
+                              <span>{pt.tooltipDate || pt.timeLabel}</span>
+                            </p>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-emerald-950 font-medium">
+                                <span className="flex items-center gap-1 text-emerald-900/70">⚖️ Weight</span>
+                                <span className="font-mono font-black">{pt.weight.toFixed(2)} kg</span>
+                              </div>
+                              <div className="flex items-center justify-between text-amber-950 font-medium">
+                                <span className="flex items-center gap-1 text-amber-900/70">🌡️ Temp</span>
+                                <span className="font-mono font-black">{pt.temperature.toFixed(1)}°C</span>
+                              </div>
+                              <div className="flex items-center justify-between text-blue-950 font-medium">
+                                <span className="flex items-center gap-1 text-blue-900/70">💧 Humidity</span>
+                                <span className="font-mono font-black">{pt.humidity.toFixed(0)}%</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Area
+                      isAnimationActive={false}
+                      type="monotone"
+                      dataKey="weight"
+                      stroke="#059669"
+                      strokeWidth={2.5}
+                      fill="url(#simpleWeightGradient)"
+                    />
+                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
+                      <Brush dataKey="timeLabel" height={24} stroke="#059669" fill="#f0fdf4" tickFormatter={() => ""} />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3. 💧 Colony Humidity Graph */}
+        {(activeSensorTab === "all" || activeSensorTab === "humidity") && (
+          <div className={`bg-gradient-to-b from-white to-blue-50/25 rounded-3xl border border-blue-200/90 shadow-sm overflow-hidden flex flex-col justify-between ${
+            activeSensorTab === "all" ? "lg:col-span-2" : ""
+          }`}>
+            {/* Current Value First Header */}
+            <div className="p-6 pb-2">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">💧</span>
+                    <h3 className="text-base sm:text-lg font-black text-blue-950">Humidity</h3>
+                  </div>
+                  <div className="flex items-baseline gap-2.5 mt-2">
+                    <span className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-blue-950">
+                      {latest.humidity.toFixed(1)}%
+                    </span>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${humStatus.color}`}>
+                      {humStatus.text}
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-900/60 font-medium mt-1 flex flex-wrap items-center gap-2">
+                    <span>Ambient: {latest.ambientHum}%</span>
+                    <span>•</span>
+                    <span className="text-blue-800 font-semibold">Safe Corridor: 55–70% RH</span>
+                  </p>
+                </div>
+
+                {/* Compact Historical Summary */}
+                <div className="flex items-center gap-2 bg-blue-50/80 border border-blue-200/80 px-3.5 py-2 rounded-2xl text-xs self-start">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-blue-900/50">Lowest</span>
+                    <span className="font-mono font-bold text-blue-950">{minHum.toFixed(0)}%</span>
+                  </div>
+                  <div className="w-px h-6 bg-blue-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-blue-900/50">Average</span>
+                    <span className="font-mono font-bold text-blue-950">{avgHum}%</span>
+                  </div>
+                  <div className="w-px h-6 bg-blue-200" />
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-blue-900/50">Highest</span>
+                    <span className="font-mono font-bold text-blue-950">{maxHum.toFixed(0)}%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Clean Humidity Graph */}
+            <div className={`p-4 pt-2 w-full ${activeSensorTab === "humidity" ? "h-80" : "h-64"}`}>
+              {telemetryLoading && history.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-blue-900/50 space-y-2">
+                  <div className="w-8 h-8 rounded-full border-2 border-blue-400 border-t-transparent animate-spin" />
+                  <p className="text-xs font-semibold">Loading humidity readings...</p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="simpleHumGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#dbeafe" />
+                    <XAxis
+                      dataKey="timeLabel"
+                      tick={{ fontSize: 11, fill: "#1e40af" }}
+                      axisLine={{ stroke: "#bfdbfe" }}
+                      tickLine={false}
+                      minTickGap={40}
+                    />
+                    <YAxis
+                      domain={[Math.max(0, Math.floor(minHum - 5)), Math.min(100, Math.ceil(maxHum + 5))]}
+                      tick={{ fontSize: 11, fill: "#1e40af" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(val) => `${Math.round(val)}%`}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+                        const pt = payload[0].payload as TelemetryPoint;
+                        return (
+                          <div className="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-blue-200/90 shadow-lg text-xs space-y-2 min-w-[180px]">
+                            <p className="text-[11px] font-bold text-blue-900/60 pb-1.5 border-b border-blue-100 flex items-center gap-1.5">
+                              <Clock size={12} className="text-blue-600" />
+                              <span>{pt.tooltipDate || pt.timeLabel}</span>
+                            </p>
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-blue-950 font-medium">
+                                <span className="flex items-center gap-1 text-blue-900/70">💧 Humidity</span>
+                                <span className="font-mono font-black">{pt.humidity.toFixed(0)}%</span>
+                              </div>
+                              <div className="flex items-center justify-between text-amber-950 font-medium">
+                                <span className="flex items-center gap-1 text-amber-900/70">🌡️ Temp</span>
+                                <span className="font-mono font-black">{pt.temperature.toFixed(1)}°C</span>
+                              </div>
+                              <div className="flex items-center justify-between text-emerald-950 font-medium">
+                                <span className="flex items-center gap-1 text-emerald-900/70">⚖️ Weight</span>
+                                <span className="font-mono font-black">{pt.weight.toFixed(2)} kg</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                    <ReferenceLine
+                      y={60}
+                      stroke="#2563eb"
+                      strokeDasharray="4 4"
+                      label={{ value: "Target 60%", fill: "#1d4ed8", fontSize: 10, position: "right" }}
+                    />
+                    <Area
+                      isAnimationActive={false}
+                      type="monotone"
+                      dataKey="humidity"
+                      stroke="#2563eb"
+                      strokeWidth={2.5}
+                      fill="url(#simpleHumGradient)"
+                    />
+                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
+                      <Brush dataKey="timeLabel" height={24} stroke="#2563eb" fill="#eff6ff" tickFormatter={() => ""} />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── Real Hardware Terminal: Live Telemetry Packet Stream (Light Theme) ── */}

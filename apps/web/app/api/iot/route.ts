@@ -107,7 +107,9 @@ export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
     const hiveCode = url.searchParams.get("hiveCode");
-    const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get("limit") || "30", 10)));
+    const range = url.searchParams.get("range"); // "today" | "7d" | "30d" | "all"
+    const limitParam = url.searchParams.get("limit");
+    const limit = Math.min(500, Math.max(1, parseInt(limitParam || "30", 10)));
 
     if (!hiveCode) {
       const recentReadings = await prisma.sensorReading.findMany({
@@ -125,10 +127,6 @@ export async function GET(req: Request) {
     const hive = await prisma.hive.findFirst({
       where: { hiveCode: { equals: hiveCode, mode: "insensitive" } },
       include: {
-        sensorReadings: {
-          orderBy: { timestamp: "desc" },
-          take: limit,
-        },
         aiPredictions: {
           orderBy: { createdAt: "desc" },
           take: 1,
@@ -140,13 +138,83 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
     }
 
+    // Determine timestamp filter based on range
+    let timestampFilter: any = undefined;
+    const now = new Date();
+    if (range === "today") {
+      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      timestampFilter = { gte: startOfDay };
+    } else if (range === "7d") {
+      timestampFilter = { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) };
+    } else if (range === "30d") {
+      timestampFilter = { gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) };
+    } else if (range === "all") {
+      timestampFilter = undefined;
+    }
+
+    // Fetch sensor readings for this hive
+    let readings = await prisma.sensorReading.findMany({
+      where: {
+        hiveId: hive.id,
+        ...(timestampFilter ? { timestamp: timestampFilter } : {}),
+      },
+      orderBy: { timestamp: range ? "asc" : "desc" },
+      take: range === "all" || range === "30d" || range === "7d" ? 500 : limit,
+    });
+
+    // If no range was requested, we queried desc, so reverse to chrono for caller convenience if desired
+    // (legacy callers expect desc or reverse themselves, but if range is specified it is asc)
+    if (!range) {
+      // Keep legacy behavior: return descending limit readings
+    } else if (readings.length === 0 && range === "today") {
+      // If no readings recorded today yet, fetch the latest 30 readings so the chart is never blank
+      readings = await prisma.sensorReading.findMany({
+        where: { hiveId: hive.id },
+        orderBy: { timestamp: "desc" },
+        take: 30,
+      });
+      readings.reverse();
+    }
+
+    // First recorded reading timestamp for real history boundary
+    const firstReading = await prisma.sensorReading.findFirst({
+      where: { hiveId: hive.id },
+      orderBy: { timestamp: "asc" },
+      select: { timestamp: true },
+    });
+
+    // Real harvest batches for this hive
+    const honeyBatches = await prisma.honeyBatch.findMany({
+      where: { hiveId: hive.id },
+      select: {
+        id: true,
+        batchId: true,
+        harvestDate: true,
+        quantity: true,
+        honeyType: true,
+        createdAt: true,
+      },
+      orderBy: { harvestDate: "desc" },
+    });
+
+    const harvestEvents = honeyBatches.map((b) => ({
+      id: b.id,
+      batchId: b.batchId,
+      harvestDate: b.harvestDate ? b.harvestDate.toISOString() : b.createdAt ? b.createdAt.toISOString() : new Date().toISOString(),
+      quantityKg: Number(b.quantity || 0),
+      honeyType: b.honeyType || "Raw Honey",
+    }));
+
     return NextResponse.json({
       hiveCode: hive.hiveCode,
       hiveId: hive.id,
       location: hive.location,
       flowerSource: hive.flowerSource,
       beeColonyType: hive.beeColonyType,
-      readings: hive.sensorReadings,
+      installationDate: hive.installationDate ? hive.installationDate.toISOString() : null,
+      firstReadingDate: firstReading?.timestamp ? firstReading.timestamp.toISOString() : hive.createdAt ? hive.createdAt.toISOString() : null,
+      readings,
+      harvestEvents,
       latestPrediction: hive.aiPredictions[0] || null,
       serverTime: new Date().toISOString(),
     });
