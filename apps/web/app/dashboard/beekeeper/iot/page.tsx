@@ -11,7 +11,6 @@ import {
   ResponsiveContainer,
   CartesianGrid,
   ReferenceLine,
-  Brush,
 } from "recharts";
 import {
   Clock,
@@ -118,6 +117,211 @@ function parseReadingToPacket(r: any, seq: number, hiveCode: string): PacketLog 
   };
 }
 
+// ─── Sleek Horizontal Timeline Scrubber (Matching User Image 3) ───────────────
+interface TimelineScrubberProps {
+  totalCount: number;
+  startPct: number;
+  endPct: number;
+  onChange: (newStart: number, newEnd: number) => void;
+  className?: string;
+}
+
+function TimelineScrubber({
+  totalCount,
+  startPct,
+  endPct,
+  onChange,
+  className = "",
+}: TimelineScrubberProps) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const isDraggingRef = useRef<"pan" | "start" | "end" | null>(null);
+  const dragStartMouseXRef = useRef<number>(0);
+  const dragInitialStartRef = useRef<number>(0);
+  const dragInitialEndRef = useRef<number>(0);
+
+  const windowSize = Math.max(5, endPct - startPct);
+
+  // Nudge left by 15%
+  const handleNudgeLeft = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const step = Math.max(5, windowSize * 0.2);
+    const newStart = Math.max(0, startPct - step);
+    const newEnd = Math.min(100, newStart + windowSize);
+    onChange(Math.round(newStart), Math.round(newEnd));
+  };
+
+  // Nudge right by 15%
+  const handleNudgeRight = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const step = Math.max(5, windowSize * 0.2);
+    const newEnd = Math.min(100, endPct + step);
+    const newStart = Math.max(0, newEnd - windowSize);
+    onChange(Math.round(newStart), Math.round(newEnd));
+  };
+
+  const startDrag = (mode: "pan" | "start" | "end", clientX: number) => {
+    isDraggingRef.current = mode;
+    dragStartMouseXRef.current = clientX;
+    dragInitialStartRef.current = startPct;
+    dragInitialEndRef.current = endPct;
+
+    const onMove = (moveEvent: MouseEvent | TouchEvent) => {
+      if (!trackRef.current || !isDraggingRef.current) return;
+      const trackRect = trackRef.current.getBoundingClientRect();
+      if (trackRect.width <= 0) return;
+      const currentX = "touches" in moveEvent ? moveEvent.touches[0].clientX : moveEvent.clientX;
+      const deltaPx = currentX - dragStartMouseXRef.current;
+      const deltaPct = (deltaPx / trackRect.width) * 100;
+
+      const initStart = dragInitialStartRef.current;
+      const initEnd = dragInitialEndRef.current;
+      const minWindow = Math.min(12, Math.max(3, (2 / Math.max(totalCount, 2)) * 100));
+
+      if (isDraggingRef.current === "pan") {
+        const curWindowSize = initEnd - initStart;
+        let newStart = initStart + deltaPct;
+        let newEnd = initEnd + deltaPct;
+        if (newStart < 0) {
+          newStart = 0;
+          newEnd = curWindowSize;
+        }
+        if (newEnd > 100) {
+          newEnd = 100;
+          newStart = 100 - curWindowSize;
+        }
+        onChange(Math.max(0, Math.round(newStart)), Math.min(100, Math.round(newEnd)));
+      } else if (isDraggingRef.current === "start") {
+        const newStart = Math.max(0, Math.min(initEnd - minWindow, initStart + deltaPct));
+        onChange(Math.round(newStart), initEnd);
+      } else if (isDraggingRef.current === "end") {
+        const newEnd = Math.min(100, Math.max(initStart + minWindow, initEnd + deltaPct));
+        onChange(initStart, Math.round(newEnd));
+      }
+    };
+
+    const onUp = () => {
+      isDraggingRef.current = null;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onUp);
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove);
+    window.addEventListener("touchend", onUp);
+  };
+
+  const handleTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!trackRef.current) return;
+    const trackRect = trackRef.current.getBoundingClientRect();
+    const clickPct = ((e.clientX - trackRect.left) / trackRect.width) * 100;
+    let newStart = clickPct - windowSize / 2;
+    let newEnd = clickPct + windowSize / 2;
+    if (newStart < 0) {
+      newStart = 0;
+      newEnd = windowSize;
+    }
+    if (newEnd > 100) {
+      newEnd = 100;
+      newStart = 100 - windowSize;
+    }
+    onChange(Math.max(0, Math.round(newStart)), Math.min(100, Math.round(newEnd)));
+  };
+
+  const clampedStart = Math.max(0, Math.min(100, startPct));
+  const clampedEnd = Math.max(clampedStart + 2, Math.min(100, endPct));
+  const thumbWidth = Math.max(6, clampedEnd - clampedStart);
+
+  return (
+    <div className={`w-full flex items-center select-none py-1 ${className}`}>
+      {/* Outer rounded pill track container matching User Image 3 */}
+      <div className="w-full bg-[#f1f3f5] hover:bg-[#eaeef1] border border-neutral-300/70 rounded-full h-5 sm:h-6 flex items-center px-1.5 transition-colors shadow-inner relative">
+        {/* Left Arrow Button */}
+        <button
+          type="button"
+          onClick={handleNudgeLeft}
+          title="Scroll Earlier"
+          className="w-3.5 h-3.5 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer shrink-0 z-10 transition-transform active:scale-90"
+        >
+          <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24">
+            <path d="M16 4l-10 8 10 8z" />
+          </svg>
+        </button>
+
+        {/* Track */}
+        <div
+          ref={trackRef}
+          onClick={handleTrackClick}
+          className="flex-1 h-full mx-1.5 relative flex items-center cursor-pointer"
+        >
+          {/* Dark Grey Thumb / Pill matching Image 3 */}
+          <div
+            style={{
+              left: `${clampedStart}%`,
+              width: `${thumbWidth}%`,
+            }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              startDrag("pan", e.clientX);
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+              startDrag("pan", e.touches[0].clientX);
+            }}
+            className="absolute h-2.5 sm:h-3 bg-[#52525b] hover:bg-[#3f3f46] active:bg-[#27272a] rounded-full cursor-grab active:cursor-grabbing transition-colors shadow-xs flex items-center justify-between px-0.5 group"
+          >
+            {/* Left resize handle */}
+            <div
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                startDrag("start", e.clientX);
+              }}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                startDrag("start", e.touches[0].clientX);
+              }}
+              className="w-2 h-full cursor-ew-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
+              title="Drag to zoom range"
+            >
+              <div className="w-0.5 h-1.5 bg-white/70 rounded-full" />
+            </div>
+
+            {/* Right resize handle */}
+            <div
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                startDrag("end", e.clientX);
+              }}
+              onTouchStart={(e) => {
+                e.stopPropagation();
+                startDrag("end", e.touches[0].clientX);
+              }}
+              className="w-2 h-full cursor-ew-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
+              title="Drag to zoom range"
+            >
+              <div className="w-0.5 h-1.5 bg-white/70 rounded-full" />
+            </div>
+          </div>
+        </div>
+
+        {/* Right Arrow Button */}
+        <button
+          type="button"
+          onClick={handleNudgeRight}
+          title="Scroll Later"
+          className="w-3.5 h-3.5 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer shrink-0 z-10 transition-transform active:scale-90"
+        >
+          <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24">
+            <path d="M8 4l10 8-10 8z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function BeekeeperIoTPage() {
   const [hives, setHives] = useState<any[]>([]);
   const [selectedHiveCode, setSelectedHiveCode] = useState<string>(() => {
@@ -131,7 +335,9 @@ export default function BeekeeperIoTPage() {
   });
 
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "all">("today");
-  const [activeSensorTab, setActiveSensorTab] = useState<"all" | "temp" | "weight" | "humidity">("all");
+  const [activeSensorTab, setActiveSensorTab] = useState<"temp" | "weight" | "humidity">("temp");
+  const [scrubberStartPct, setScrubberStartPct] = useState<number>(0);
+  const [scrubberEndPct, setScrubberEndPct] = useState<number>(100);
   const [loading, setLoading] = useState(true);
   const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -263,6 +469,8 @@ export default function BeekeeperIoTPage() {
   // When selected hive or time range changes, load its telemetry
   const handleHiveChange = (newCode: string) => {
     setSelectedHiveCode(newCode);
+    setScrubberStartPct(0);
+    setScrubberEndPct(100);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", newCode);
     }
@@ -277,6 +485,8 @@ export default function BeekeeperIoTPage() {
 
   const handleRangeChange = (newRange: "today" | "7d" | "30d" | "all") => {
     setTimeRange(newRange);
+    setScrubberStartPct(0);
+    setScrubberEndPct(100);
     loadTelemetry(selectedHiveCode, newRange);
   };
 
@@ -414,6 +624,15 @@ export default function BeekeeperIoTPage() {
     : "Installation";
 
   const hiveHarvests = historyMeta.harvestEvents || [];
+
+  // Visible slice of history controlled by the sleek TimelineScrubber
+  const visibleHistory = (() => {
+    if (history.length <= 2) return history;
+    const startIdx = Math.max(0, Math.floor((scrubberStartPct / 100) * history.length));
+    const endIdx = Math.min(history.length, Math.ceil((scrubberEndPct / 100) * history.length));
+    const slice = history.slice(startIdx, Math.max(startIdx + 2, endIdx));
+    return slice.length > 0 ? slice : history;
+  })();
 
   return (
     <div className="space-y-6 page-enter">
@@ -790,13 +1009,12 @@ export default function BeekeeperIoTPage() {
           )}
         </div>
 
-        {/* Right: Sensor Filter Tabs */}
+        {/* Right: Sensor Filter Tabs (Temperature, Weight, Humidity) */}
         <div className="flex flex-wrap items-center gap-1.5 bg-amber-50/60 p-1.5 rounded-2xl border border-amber-200/80">
           {(
             [
-              { id: "all", label: "All Sensors" },
               { id: "temp", label: "🌡️ Temperature" },
-              { id: "weight", label: "⚖️ Weight" },
+              { id: "weight", label: "⚖️ Hive Weight" },
               { id: "humidity", label: "💧 Humidity" },
             ] as const
           ).map((tab) => (
@@ -804,10 +1022,10 @@ export default function BeekeeperIoTPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveSensorTab(tab.id)}
-              className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
+              className={`text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer ${
                 activeSensorTab === tab.id
-                  ? "bg-white text-amber-950 shadow-xs border border-amber-200 font-extrabold"
-                  : "text-amber-900/70 hover:text-amber-950"
+                  ? "bg-white text-amber-950 shadow-xs border border-amber-300 font-extrabold ring-1 ring-amber-300/40"
+                  : "text-amber-900/70 hover:text-amber-950 hover:bg-amber-100/40"
               }`}
             >
               {tab.label}
@@ -816,10 +1034,10 @@ export default function BeekeeperIoTPage() {
         </div>
       </div>
 
-      {/* ─── Simple Hive Health Monitor: Clean Sensor Graphs ───────────── */}
-      <div className={`grid gap-6 ${activeSensorTab === "all" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}>
+      {/* ─── Simple Hive Health Monitor: Focused Sensor Graph ───────────── */}
+      <div className="w-full">
         {/* 1. 🌡️ Hive Temperature Graph */}
-        {(activeSensorTab === "all" || activeSensorTab === "temp") && (
+        {activeSensorTab === "temp" && (
           <div className="bg-gradient-to-b from-white to-amber-50/25 rounded-3xl border border-amber-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
             {/* Current Value First Header */}
             <div className="p-6 pb-2">
@@ -867,7 +1085,7 @@ export default function BeekeeperIoTPage() {
             </div>
 
             {/* Clean Temperature Graph */}
-            <div className={`p-4 pt-2 w-full ${activeSensorTab === "temp" ? "h-80" : "h-64"}`}>
+            <div className="p-4 pt-2 w-full h-72 sm:h-84 lg:h-96">
               {telemetryLoading && history.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-amber-900/50 space-y-2">
                   <div className="w-8 h-8 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
@@ -875,7 +1093,7 @@ export default function BeekeeperIoTPage() {
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
+                  <AreaChart data={visibleHistory} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
                     <defs>
                       <linearGradient id="simpleTempGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
@@ -888,7 +1106,7 @@ export default function BeekeeperIoTPage() {
                       tick={{ fontSize: 11, fill: "#92400e" }}
                       axisLine={{ stroke: "#fde68a" }}
                       tickLine={false}
-                      minTickGap={40}
+                      minTickGap={45}
                     />
                     <YAxis
                       domain={[Math.floor(Math.min(minTemp - 0.5, 33)), Math.ceil(Math.max(maxTemp + 0.5, 37))]}
@@ -939,18 +1157,30 @@ export default function BeekeeperIoTPage() {
                       strokeWidth={2.5}
                       fill="url(#simpleTempGradient)"
                     />
-                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
-                      <Brush dataKey="timeLabel" height={24} stroke="#d97706" fill="#fffbeb" tickFormatter={() => ""} />
-                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               )}
             </div>
+
+            {/* Sleek Horizontal Timeline Scrubber (Matching User Image 3) */}
+            {history.length > 2 && (
+              <div className="px-6 pb-4 pt-1">
+                <TimelineScrubber
+                  totalCount={history.length}
+                  startPct={scrubberStartPct}
+                  endPct={scrubberEndPct}
+                  onChange={(newStart, newEnd) => {
+                    setScrubberStartPct(newStart);
+                    setScrubberEndPct(newEnd);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
 
         {/* 2. ⚖️ Hive Weight Graph */}
-        {(activeSensorTab === "all" || activeSensorTab === "weight") && (
+        {activeSensorTab === "weight" && (
           <div className="bg-gradient-to-b from-white to-emerald-50/25 rounded-3xl border border-emerald-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
             {/* Current Value First Header */}
             <div className="p-6 pb-2">
@@ -1011,7 +1241,7 @@ export default function BeekeeperIoTPage() {
             )}
 
             {/* Clean Weight Graph */}
-            <div className={`p-4 pt-2 w-full ${activeSensorTab === "weight" ? "h-80" : "h-64"}`}>
+            <div className="p-4 pt-2 w-full h-72 sm:h-84 lg:h-96">
               {telemetryLoading && history.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-emerald-900/50 space-y-2">
                   <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
@@ -1019,7 +1249,7 @@ export default function BeekeeperIoTPage() {
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
+                  <AreaChart data={visibleHistory} margin={{ top: 10, right: 15, left: -10, bottom: 0 }}>
                     <defs>
                       <linearGradient id="simpleWeightGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
@@ -1032,7 +1262,7 @@ export default function BeekeeperIoTPage() {
                       tick={{ fontSize: 11, fill: "#065f46" }}
                       axisLine={{ stroke: "#a7f3d0" }}
                       tickLine={false}
-                      minTickGap={40}
+                      minTickGap={45}
                     />
                     <YAxis
                       domain={[Math.floor(minWeight - 1), Math.ceil(maxWeight + 1)]}
@@ -1077,21 +1307,31 @@ export default function BeekeeperIoTPage() {
                       strokeWidth={2.5}
                       fill="url(#simpleWeightGradient)"
                     />
-                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
-                      <Brush dataKey="timeLabel" height={24} stroke="#059669" fill="#f0fdf4" tickFormatter={() => ""} />
-                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               )}
             </div>
+
+            {/* Sleek Horizontal Timeline Scrubber (Matching User Image 3) */}
+            {history.length > 2 && (
+              <div className="px-6 pb-4 pt-1">
+                <TimelineScrubber
+                  totalCount={history.length}
+                  startPct={scrubberStartPct}
+                  endPct={scrubberEndPct}
+                  onChange={(newStart, newEnd) => {
+                    setScrubberStartPct(newStart);
+                    setScrubberEndPct(newEnd);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
 
         {/* 3. 💧 Colony Humidity Graph */}
-        {(activeSensorTab === "all" || activeSensorTab === "humidity") && (
-          <div className={`bg-gradient-to-b from-white to-blue-50/25 rounded-3xl border border-blue-200/90 shadow-sm overflow-hidden flex flex-col justify-between ${
-            activeSensorTab === "all" ? "lg:col-span-2" : ""
-          }`}>
+        {activeSensorTab === "humidity" && (
+          <div className="bg-gradient-to-b from-white to-blue-50/25 rounded-3xl border border-blue-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
             {/* Current Value First Header */}
             <div className="p-6 pb-2">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -1136,7 +1376,7 @@ export default function BeekeeperIoTPage() {
             </div>
 
             {/* Clean Humidity Graph */}
-            <div className={`p-4 pt-2 w-full ${activeSensorTab === "humidity" ? "h-80" : "h-64"}`}>
+            <div className="p-4 pt-2 w-full h-72 sm:h-84 lg:h-96">
               {telemetryLoading && history.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-blue-900/50 space-y-2">
                   <div className="w-8 h-8 rounded-full border-2 border-blue-400 border-t-transparent animate-spin" />
@@ -1144,7 +1384,7 @@ export default function BeekeeperIoTPage() {
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={history} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
+                  <AreaChart data={visibleHistory} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
                     <defs>
                       <linearGradient id="simpleHumGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
@@ -1157,7 +1397,7 @@ export default function BeekeeperIoTPage() {
                       tick={{ fontSize: 11, fill: "#1e40af" }}
                       axisLine={{ stroke: "#bfdbfe" }}
                       tickLine={false}
-                      minTickGap={40}
+                      minTickGap={45}
                     />
                     <YAxis
                       domain={[Math.max(0, Math.floor(minHum - 5)), Math.min(100, Math.ceil(maxHum + 5))]}
@@ -1208,13 +1448,25 @@ export default function BeekeeperIoTPage() {
                       strokeWidth={2.5}
                       fill="url(#simpleHumGradient)"
                     />
-                    {(timeRange === "all" || timeRange === "30d") && history.length > 8 && (
-                      <Brush dataKey="timeLabel" height={24} stroke="#2563eb" fill="#eff6ff" tickFormatter={() => ""} />
-                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               )}
             </div>
+
+            {/* Sleek Horizontal Timeline Scrubber (Matching User Image 3) */}
+            {history.length > 2 && (
+              <div className="px-6 pb-4 pt-1">
+                <TimelineScrubber
+                  totalCount={history.length}
+                  startPct={scrubberStartPct}
+                  endPct={scrubberEndPct}
+                  onChange={(newStart, newEnd) => {
+                    setScrubberStartPct(newStart);
+                    setScrubberEndPct(newEnd);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
