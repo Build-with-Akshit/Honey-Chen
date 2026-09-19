@@ -205,33 +205,13 @@ export default function Home() {
             </span>
             <AppIcon name="next" size={20} ariaLabel="" className="shrink-0" />
           </Link>
-          <Link
-            href="/dashboard/beekeeper/ai"
-            className="card card-interactive flex min-h-[76px] items-center gap-3"
-          >
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center"
-              style={{ background: "var(--page)", borderRadius: "var(--radius-full)" }}
-              aria-hidden
-            >
-              <AppIcon name="ai" size={22} ariaLabel="" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold">{t("land.tile.ai")}</span>
-              <span className="block text-[15px]" style={{ color: "var(--ink-soft)" }}>
-                {t("land.tile.aiSub")}
-              </span>
-            </span>
-            <AppIcon name="next" size={20} ariaLabel="" className="shrink-0" />
-          </Link>
         </section>
 
         {/* Desktop: 3-up tiles */}
-        <section className="mt-14 hidden lg:grid lg:grid-cols-3 lg:gap-4">
+        <section className="mt-14 hidden lg:grid lg:grid-cols-2 lg:gap-4">
           {(
             [
               ["hives", "/login", "land.tile.beekeeper", "land.tile.beekeeperSub"],
-              ["ai", "/dashboard/beekeeper/ai", "land.tile.ai", "land.tile.aiSub"],
               ["store", "/marketplace", "land.marketplace", "land.sub"],
             ] as [IconKey, string, string, string][]
           ).map(([icon, href, titleKey, subKey]) => (
