@@ -77,19 +77,26 @@ export default function BeekeeperIoTPage() {
     return Array.from({ length: 12 }).map((_, i) => {
       const d = new Date(now - (11 - i) * 4000);
       const seq = 48280 + i;
-      const t = (34.2 + Math.random() * 0.1).toFixed(2);
-      const h = (64.8 + Math.random() * 0.4).toFixed(1);
-      const w = (38.42 + i * 0.001).toFixed(3);
-      const act = (0.87 + Math.random() * 0.02).toFixed(2);
+      const t = Number((34.2 + Math.random() * 0.1).toFixed(2));
+      const h = Number((64.8 + Math.random() * 0.4).toFixed(1));
+      const w = Number((38.42 + i * 0.001).toFixed(3));
+      const act = Number((0.87 + Math.random() * 0.02).toFixed(2));
       return {
         id: i,
         seq,
         timestamp:
           d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) +
           `.${(100 + i * 73) % 999}`,
-        nodeId: "ESP32-H001",
+        nodeId: "ESP32-Hive-001",
         rssi: -64 + (i % 3),
-        payload: JSON.stringify({ t: Number(t), h: Number(h), w: Number(w), act: Number(act), vbat: 4.12 }),
+        payload: JSON.stringify({
+          t,
+          h,
+          w,
+          act,
+          acoustic: "UrBAN_ML_HEALTHY",
+          vbat: 4.12,
+        }),
         crc: `0x${((seq * 31) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
         status: "OK",
       };
@@ -104,8 +111,16 @@ export default function BeekeeperIoTPage() {
       .getHives()
       .then((list) => {
         if (list && list.length > 0) {
+          const activeCode = list[0].hiveCode || "Hive-001";
           setHives(list);
-          setSelectedHiveCode(list[0].hiveCode || "H001");
+          setSelectedHiveCode(activeCode);
+          // Standardize initial packet logs node ID to the active hive
+          setPacketLogs((prev) =>
+            prev.map((pkt) => ({
+              ...pkt,
+              nodeId: `ESP32-${activeCode}`,
+            }))
+          );
         }
       })
       .catch((err) => console.error("Failed to load hives:", err))
@@ -197,7 +212,7 @@ export default function BeekeeperIoTPage() {
           id: Date.now(),
           seq: nextSeq,
           timestamp: timeMs,
-          nodeId: `ESP32-${selectedHiveCode || "H001"}`,
+          nodeId: `ESP32-${selectedHiveCode || "Hive-001"}`,
           rssi,
           payload: JSON.stringify({
             t: newT,
@@ -279,7 +294,16 @@ export default function BeekeeperIoTPage() {
               <span className="text-xs font-bold text-amber-900/60">Active Hive:</span>
               <select
                 value={selectedHiveCode}
-                onChange={(e) => setSelectedHiveCode(e.target.value)}
+                onChange={(e) => {
+                  const newCode = e.target.value;
+                  setSelectedHiveCode(newCode);
+                  setPacketLogs((prev) =>
+                    prev.map((pkt) => ({
+                      ...pkt,
+                      nodeId: `ESP32-${newCode}`,
+                    }))
+                  );
+                }}
                 className="text-xs font-extrabold text-amber-950 bg-transparent focus:outline-none cursor-pointer"
               >
                 {hives.length > 0 ? (
@@ -289,7 +313,7 @@ export default function BeekeeperIoTPage() {
                     </option>
                   ))
                 ) : (
-                  <option value="H001">H001 • Mustard Flower</option>
+                  <option value="Hive-001">Hive-001 • Mustard Flower</option>
                 )}
               </select>
             </div>
