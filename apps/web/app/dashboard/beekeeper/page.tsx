@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { honeyApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
@@ -10,189 +10,155 @@ import {
   ArrowRight, 
   CheckCircle2, 
   AlertTriangle, 
-  ExternalLink,
-  MapPin,
-  Droplets,
-  Thermometer,
-  Hexagon,
-  Cpu,
-  FileText,
-  Package,
+  MapPin, 
+  Droplets, 
+  Thermometer, 
+  Hexagon, 
+  Cpu, 
+  FileText, 
+  Package, 
+  PlusCircle 
 } from "lucide-react";
-
-// Baseline cached data for instant 0ms render (eliminates empty strips & layout jump)
-const DEFAULT_HIVES = [
-  {
-    id: 1,
-    hiveCode: "HIVE-007",
-    location: "Ganaur Field 4, Sonipat, Haryana",
-    healthScore: 95,
-    latestReading: { weight: 38.66, temperature: 34.7, humidity: 58.0 },
-  },
-  {
-    id: 16,
-    hiveCode: "HC-HIVE-06",
-    location: "Sonipat Apiary Node, Sector 3",
-    healthScore: 46,
-    latestReading: { weight: 26.84, temperature: 33.1, humidity: 70.7 },
-  },
-  {
-    id: 18,
-    hiveCode: "HC-HIVE-08",
-    location: "Sonipat Apiary Node, Sector 5",
-    healthScore: 72,
-    latestReading: { weight: 44.83, temperature: 35.7, humidity: 63.8 },
-  },
-  {
-    id: 2,
-    hiveCode: "HIVE-003",
-    location: "Sundarbans Bio-Reserve Node #1",
-    healthScore: 52,
-    latestReading: { weight: 31.46, temperature: 32.7, humidity: 68.0 },
-  },
-  {
-    id: 6,
-    hiveCode: "Hive-001",
-    location: "Kangra Valley Apiary Node #2",
-    healthScore: 98,
-    latestReading: { weight: 43.13, temperature: 35.0, humidity: 60.4 },
-  },
-];
-
-const DEFAULT_BATCHES = [
-  {
-    id: "HC-2026-963790",
-    batchId: "HC-2026-963790",
-    quantity: 18.5,
-    honeyType: "Mustard Flower Honey (Sarson)",
-    status: "HARVESTED",
-  },
-  {
-    id: "HC-2026-44518",
-    batchId: "HC-2026-44518",
-    quantity: 18.5,
-    honeyType: "Shimla Apple Blossom",
-    status: "HARVESTED",
-  },
-  {
-    id: "HC-2026-781204",
-    batchId: "HC-2026-781204",
-    quantity: 45.0,
-    honeyType: "Mustard Flower (Sarson)",
-    status: "RETAIL",
-  },
-  {
-    id: "HC-2026-559102",
-    batchId: "HC-2026-559102",
-    quantity: 32.0,
-    honeyType: "Apple Blossom (Shimla / Kashmir)",
-    status: "RETAIL",
-  },
-];
 
 export default function BeekeeperDashboard() {
   const { user } = useAuth();
-  const { language, t } = useLanguage();
-  const [hives, setHives] = useState<any[]>(DEFAULT_HIVES);
-  const [batches, setBatches] = useState<any[]>(DEFAULT_BATCHES);
+  const { language } = useLanguage();
+
+  const [hives, setHives] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("honeychain_cache_hives");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+
+  const [batches, setBatches] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("honeychain_cache_batches");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+    }
+    return [];
+  });
+
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      return !localStorage.getItem("honeychain_cache_hives");
+    }
+    return true;
+  });
   const [isRevalidating, setIsRevalidating] = useState(false);
 
   const isHi = language === "hi";
 
-  useEffect(() => {
-    // 1. Instant Cache Hydration from localStorage (0 millisecond render)
+  const syncData = useCallback(async (quiet = true) => {
+    if (!quiet) setIsRevalidating(true);
     try {
-      const cachedHives = localStorage.getItem("honeychain_cache_hives");
-      const cachedBatches = localStorage.getItem("honeychain_cache_batches");
-      const JUNK_NAMES = ["testing mor", "TESTER-HONEY", "Test-HIVE", "My Hive", "My hive", "New hive"];
-      if (cachedHives) {
-        const parsed = JSON.parse(cachedHives);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized = parsed.filter((h: any) => !JUNK_NAMES.includes(h.hiveCode));
-          if (sanitized.length > 0) setHives(sanitized);
-        }
-      }
-      if (cachedBatches) {
-        const parsed = JSON.parse(cachedBatches);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized = parsed.filter((b: any) => !b.batchId?.startsWith("test") && !b.honeyType?.includes("Diluted"));
-          if (sanitized.length > 0) setBatches(sanitized);
-        }
-      }
-    } catch (e) {}
+      const [hivesData, batchesData] = await Promise.all([
+        honeyApi.getHives(),
+        honeyApi.getBatches(),
+      ]);
 
-    // 2. Stale-While-Revalidate: Quiet background fetch without blocking UI or causing layout jump
-    setIsRevalidating(true);
-    Promise.all([honeyApi.getHives(), honeyApi.getBatches()])
-      .then(([hivesData, batchesData]) => {
-        if (hivesData && hivesData.length > 0) {
-          setHives(hivesData);
-          try {
-            localStorage.setItem("honeychain_cache_hives", JSON.stringify(hivesData));
-          } catch (e) {}
-        }
-        if (batchesData && batchesData.length > 0) {
-          setBatches(batchesData);
-          try {
-            localStorage.setItem("honeychain_cache_batches", JSON.stringify(batchesData));
-          } catch (e) {}
-        }
-      })
-      .catch((err) => {
-        console.warn("Background revalidation warning:", err);
-      })
-      .finally(() => {
-        setIsRevalidating(false);
-      });
+      if (Array.isArray(hivesData)) {
+        setHives(hivesData);
+        try {
+          localStorage.setItem("honeychain_cache_hives", JSON.stringify(hivesData));
+        } catch (e) {}
+      }
+
+      if (Array.isArray(batchesData)) {
+        setBatches(batchesData);
+        try {
+          localStorage.setItem("honeychain_cache_batches", JSON.stringify(batchesData));
+        } catch (e) {}
+      }
+    } catch (err) {
+      console.warn("Background revalidation warning:", err);
+    } finally {
+      setIsRevalidating(false);
+      setLoading(false);
+    }
   }, []);
 
-  const totalHives = hives.length || 6;
+  useEffect(() => {
+    // 1. Initial background fetch
+    syncData(hives.length > 0);
+
+    // 2. Real-time live polling (every 3.5s)
+    const interval = setInterval(() => {
+      syncData(true);
+    }, 3500);
+
+    // 3. Real-time sync on focus and custom app events
+    const handleFocusSync = () => syncData(true);
+    window.addEventListener("focus", handleFocusSync);
+    window.addEventListener("honeychain:data-sync", handleFocusSync);
+    document.addEventListener("visibilitychange", handleFocusSync);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocusSync);
+      window.removeEventListener("honeychain:data-sync", handleFocusSync);
+      document.removeEventListener("visibilitychange", handleFocusSync);
+    };
+  }, [syncData, hives.length]);
+
+  const totalHives = hives.length;
   const honeyProduced = batches.reduce(
     (acc, b) => acc + Number(b.quantity || b.quantityKg || 0),
     0
-  ) || 237.2;
+  );
 
-  // Predictive / condition checks
-  const harvestReadyHives = hives.filter((h) => (h.latestReading?.weight || 38.4) >= 38.0);
+  // Condition checks based on REAL telemetry
+  const harvestReadyHives = hives.filter((h) => (h.latestReading?.weight ?? 0) >= 38.0);
   const alertHives = hives.filter(
-    (h) => (h.latestReading?.temperature || 34.2) > 35.5 || (h.healthScore && h.healthScore < 80)
+    (h) => (h.latestReading?.temperature ?? 0) > 35.5 || (h.healthScore && h.healthScore < 80)
   );
   const healthyCount = Math.max(0, totalHives - alertHives.length);
 
-  // Curate the top 4 most important/actionable hives for clean dashboard overview:
-  // 1. Ready for harvest (ripe honey needing prompt extraction)
-  // 2. Alert / inspection required (temperature or health warnings)
-  // 3. Normal healthy hives
+  // Top priority hives
   const importantHives = [...hives]
     .sort((a, b) => {
-      const weightA = a.latestReading?.weight || 28.2;
-      const weightB = b.latestReading?.weight || 28.2;
+      const weightA = a.latestReading?.weight ?? 0;
+      const weightB = b.latestReading?.weight ?? 0;
       const isReadyA = weightA >= 38.0 ? 1 : 0;
       const isReadyB = weightB >= 38.0 ? 1 : 0;
-      if (isReadyA !== isReadyB) return isReadyB - isReadyA; // Ready hives first
+      if (isReadyA !== isReadyB) return isReadyB - isReadyA;
 
-      const tempA = a.latestReading?.temperature || 34.2;
-      const tempB = b.latestReading?.temperature || 34.2;
+      const tempA = a.latestReading?.temperature ?? 0;
+      const tempB = b.latestReading?.temperature ?? 0;
       const isAlertA = tempA > 35.5 || (a.healthScore && a.healthScore < 80) ? 1 : 0;
       const isAlertB = tempB > 35.5 || (b.healthScore && b.healthScore < 80) ? 1 : 0;
-      if (isAlertA !== isAlertB) return isAlertB - isAlertA; // Alerts second
+      if (isAlertA !== isAlertB) return isAlertB - isAlertA;
 
       return 0;
     })
     .slice(0, 4);
 
-  // Dynamic spoken audio script for non-literate beekeepers
+  // Spoken text for audio assistance
   const spokenText = isHi
-    ? harvestReadyHives.length > 0
-      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा नंबर ${harvestReadyHives[0]?.hiveCode?.replace("HC-HIVE-", "") || "6"} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
+    ? totalHives === 0
+      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके पास अभी कोई छत्ता नहीं जुड़ा है। नया छत्ता जोड़ने के लिए छत्ता जोड़ें बटन दबाएं।`
+      : harvestReadyHives.length > 0
+      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा नंबर ${harvestReadyHives[0]?.hiveCode?.replace("HC-HIVE-", "") || "1"} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
       : alertHives.length > 0
       ? `नमस्ते ${user?.name || "रमेश जी"}। आपके बक्से में तापमान अधिक है। कृपया छत्ते की जांच करें।`
       : `नमस्ते ${user?.name || "रमेश जी"}। आपके सभी ${totalHives} बक्से पूरी तरह स्वस्थ और सुरक्षित हैं। किसी भी बक्से में कोई परेशानी नहीं है।`
+    : totalHives === 0
+    ? `Welcome ${user?.name || "Ramesh"}. You currently have no hives registered. Please register your first hive to start monitoring.`
     : harvestReadyHives.length > 0
-    ? `Welcome ${user?.name || "Ramesh"}. You have ${totalHives} hives. Hive ${harvestReadyHives[0]?.hiveCode || "HC-06"} has ripe honey ready for harvest. All other hives are healthy and safe.`
+    ? `Welcome ${user?.name || "Ramesh"}. You have ${totalHives} hives. Hive ${harvestReadyHives[0]?.hiveCode || "1"} has ripe honey ready for harvest. All other hives are healthy and safe.`
     : `Welcome ${user?.name || "Ramesh"}. All your ${totalHives} hives are healthy and thriving today.`;
 
-  // Attach live audio narration to the dedicated top-bar voice AI
   useSetPageAudio(spokenText);
 
   return (
@@ -204,9 +170,20 @@ export default function BeekeeperDashboard() {
             {isHi ? "नमस्ते" : "Namaste"}, {user?.name || "Ramesh Kumar"}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-600 font-medium flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1"><MapPin size={13} className="text-amber-700 shrink-0" /> {hives[0]?.cluster?.name || hives[0]?.location || "KVIC Apiary Node"}</span>
+            <span className="inline-flex items-center gap-1">
+              <MapPin size={13} className="text-amber-700 shrink-0" /> 
+              {hives[0]?.cluster?.name || hives[0]?.location || "KVIC Apiary Node"}
+            </span>
             <span>·</span>
-            <span className="font-bold text-emerald-700 inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" /> {totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}</span>
+            <span className="font-bold text-emerald-700 inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" /> 
+              {totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}
+            </span>
+            <span>·</span>
+            <span className="font-bold text-amber-900 inline-flex items-center gap-1">
+              <Droplets size={13} className="text-amber-700" />
+              {honeyProduced.toFixed(1)} kg {isHi ? "कुल शहद" : "Honey Tracked"}
+            </span>
           </p>
         </div>
 
@@ -223,8 +200,34 @@ export default function BeekeeperDashboard() {
         </div>
       </section>
 
-      {/* ── Traffic Light Visual Condition Banner (Glance & Act) ── */}
-      {harvestReadyHives.length > 0 ? (
+      {/* ── Visual Condition Banner (Glance & Act) ── */}
+      {totalHives === 0 ? (
+        <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/20 via-amber-100/60 to-orange-500/15 border border-amber-300 text-amber-950 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 flex items-center justify-center shrink-0">
+              <Hexagon size={24} className="text-amber-800" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-amber-950">
+                {isHi ? "पहला छत्ता बक्सा पंजीकृत करें" : "Register Your First Beehive"}
+              </h2>
+              <p className="text-xs text-amber-800/90 mt-0.5">
+                {isHi 
+                  ? "KVIC स्मार्ट आईओटी सेंसर के साथ अपना पहला बक्सा जोड़ें और लाइव वजन, तापमान ट्रैक करें।" 
+                  : "Add your first hive with ESP32-WROOM sensor telemetry to start live tracking."}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard/beekeeper/hives"
+            className="shrink-0 bg-amber-800 hover:bg-amber-900 text-white font-bold text-xs sm:text-sm px-5 py-3 rounded-2xl transition-all shadow-sm flex items-center justify-center gap-2"
+          >
+            <PlusCircle size={16} />
+            <span>{isHi ? "छत्ता जोड़ें" : "Add Hive"}</span>
+            <ArrowRight size={14} />
+          </Link>
+        </section>
+      ) : harvestReadyHives.length > 0 ? (
         <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 shadow-inner">
@@ -236,13 +239,15 @@ export default function BeekeeperDashboard() {
                   {isHi ? "शहद तैयार" : "Harvest Ready"}
                 </span>
                 <span className="text-xs text-amber-100 font-medium">
-                  {isHi ? `वजन: ${harvestReadyHives[0]?.latestReading?.weight || "—"} kg` : `Weight: ${harvestReadyHives[0]?.latestReading?.weight || "—"} kg`}
+                  {isHi 
+                    ? `वजन: ${harvestReadyHives[0]?.latestReading?.weight ?? "—"} kg` 
+                    : `Weight: ${harvestReadyHives[0]?.latestReading?.weight ?? "—"} kg`}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold mt-0.5">
                 {isHi 
-                  ? `बक्सा ${harvestReadyHives[0]?.hiveCode || "HC-06"} में शहद पक चुका है — आज ही निकालें!` 
-                  : `Hive ${harvestReadyHives[0]?.hiveCode || "HC-06"} is ripe and ready for harvest!`}
+                  ? `बक्सा ${harvestReadyHives[0]?.hiveCode} में शहद पक चुका है — आज ही निकालें!` 
+                  : `Hive ${harvestReadyHives[0]?.hiveCode} is ripe and ready for harvest!`}
               </h2>
               <p className="text-xs text-amber-100/90 mt-0.5">
                 {isHi ? "निकासी के बाद तुरंत वजन दर्ज करें और डिजिटल रसीद पाएं।" : "Log the harvest to generate your blockchain batch slip."}
@@ -303,9 +308,7 @@ export default function BeekeeperDashboard() {
         </section>
       )}
 
-
-
-      {/* ── Visual Wooden Hive Cards (Top 4 Priority Boxes) ── */}
+      {/* ── Visual Wooden Hive Cards (Top Priority Boxes) ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
@@ -339,162 +342,199 @@ export default function BeekeeperDashboard() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {importantHives.map((hive, idx) => {
-            const originalIndex = hives.findIndex((h) => (h.id || h.hiveCode) === (hive.id || hive.hiveCode));
-            const displayIndex = originalIndex !== -1 ? originalIndex + 1 : idx + 1;
-            const rawWeight = hive.latestReading?.weight || (displayIndex === 1 ? 38.45 : 28.2);
-            const numWeight = typeof rawWeight === "number" ? rawWeight : parseFloat(String(rawWeight)) || 0;
-            const temp = hive.latestReading?.temperature || 34.2;
-            const hum = hive.latestReading?.humidity || 64.8;
-            const isReady = numWeight >= 38.0;
-            const isHealthy = (hive.healthScore || 85) >= 80;
+        {loading && hives.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="p-4 rounded-2xl border border-gray-100 bg-gray-50/50 animate-pulse h-48 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <div className="w-20 h-4 bg-gray-200 rounded"></div>
+                  <div className="w-12 h-4 bg-gray-200 rounded"></div>
+                </div>
+                <div className="space-y-2">
+                  <div className="w-full h-6 bg-gray-200 rounded"></div>
+                  <div className="w-full h-6 bg-gray-200 rounded"></div>
+                </div>
+                <div className="w-full h-8 bg-gray-200 rounded"></div>
+              </div>
+            ))}
+          </div>
+        ) : hives.length === 0 ? (
+          <div className="p-8 text-center rounded-2xl border border-dashed border-amber-200 bg-amber-50/30">
+            <Package size={36} className="mx-auto text-amber-700/60 mb-2" />
+            <h3 className="font-bold text-sm text-gray-900">
+              {isHi ? "कोई छत्ता बक्सा पंजीकृत नहीं है" : "No Hives Registered"}
+            </h3>
+            <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
+              {isHi 
+                ? "स्मार्ट आईओटी वजन व तापमान टेलीमेट्री शुरू करने के लिए अपना पहला छत्ता बक्सा जोड़ें।" 
+                : "Register your first beehive to begin tracking live harvest readiness and telemetry."}
+            </p>
+            <Link
+              href="/dashboard/beekeeper/hives"
+              className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-xl bg-amber-800 text-white font-bold text-xs hover:bg-amber-900 transition-colors shadow-xs"
+            >
+              <PlusCircle size={14} />
+              <span>{isHi ? "नया छत्ता जोड़ें" : "Add First Hive"}</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {importantHives.map((hive, idx) => {
+              const originalIndex = hives.findIndex((h) => (h.id || h.hiveCode) === (hive.id || hive.hiveCode));
+              const displayIndex = originalIndex !== -1 ? originalIndex + 1 : idx + 1;
+              const rawWeight = hive.latestReading?.weight ?? 0;
+              const numWeight = typeof rawWeight === "number" ? rawWeight : parseFloat(String(rawWeight)) || 0;
+              const temp = hive.latestReading?.temperature;
+              const hum = hive.latestReading?.humidity;
+              const isReady = numWeight >= 38.0;
+              const isHealthy = (hive.healthScore || 85) >= 80;
 
-            return (
-              <div
-                key={hive.id || hive.hiveCode}
-                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                  isReady
-                    ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
-                    : "bg-white border-gray-200 hover:border-amber-200"
-                }`}
-              >
-                <div>
-                  {/* Top Bar: Box Number & Ready Badge */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
-                        <Package size={16} />
+              return (
+                <div
+                  key={hive.id || hive.hiveCode}
+                  className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                    isReady
+                      ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
+                      : "bg-white border-gray-200 hover:border-amber-200"
+                  }`}
+                >
+                  <div>
+                    {/* Top Bar: Box Number & Ready Badge */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
+                          <Package size={16} />
+                        </div>
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <h4 className="font-extrabold text-sm text-gray-900 whitespace-nowrap">
+                            {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
+                          </h4>
+                          <span className="font-mono text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                            {hive.hiveCode}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <h4 className="font-extrabold text-sm text-gray-900 whitespace-nowrap">
-                          {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
-                        </h4>
-                        <span className="font-mono text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
-                          {hive.hiveCode}
+
+                      {isReady ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-bold shrink-0">
+                          <span>🍯</span>
+                          <span>{isHi ? "तैयार" : "Ready"}</span>
                         </span>
-                      </div>
+                      ) : isHealthy ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold shrink-0">
+                          <span>✓</span>
+                          <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold shrink-0">
+                          <AlertTriangle size={12} className="text-rose-600" />
+                          <span>{isHi ? "जांचें" : "Alert"}</span>
+                        </span>
+                      )}
                     </div>
 
+                    {/* Single Column Vertical Stack for Weight, Temperature, and Humidity */}
+                    <div className="mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-2 shadow-2xs divide-y divide-amber-100/80">
+                      {/* 1. Honey Weight */}
+                      <div
+                        className="flex items-center justify-between py-1.5 px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
+                        title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                          <span className="text-sm">🍯</span>
+                          <span>{isHi ? "शहद का वजन" : "Honey Weight"}</span>
+                        </div>
+                        <div className="flex items-baseline gap-0.5">
+                          <span className="text-sm sm:text-base font-black text-gray-950">
+                            {numWeight.toFixed(1)}
+                          </span>
+                          <span className="text-[11px] font-bold text-amber-800">kg</span>
+                        </div>
+
+                        {/* Tooltip */}
+                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/weight:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                            🍯 {isHi ? "शहद का कुल वजन" : "Total Honey Weight"}
+                          </div>
+                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        </div>
+                      </div>
+
+                      {/* 2. Temperature */}
+                      <div
+                        className="flex items-center justify-between py-1.5 px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
+                        title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                          <div className="w-5 h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
+                            <Thermometer size={12} />
+                          </div>
+                          <span>{isHi ? "तापमान" : "Temperature"}</span>
+                        </div>
+                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                          {temp != null ? `${Number(temp).toFixed(1)}°C` : "—"}
+                        </span>
+
+                        {/* Tooltip */}
+                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/temp:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                            🌡️ {isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
+                          </div>
+                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        </div>
+                      </div>
+
+                      {/* 3. Humidity */}
+                      <div
+                        className="flex items-center justify-between py-1.5 px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
+                        title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
+                          <div className="w-5 h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
+                            <Droplets size={12} />
+                          </div>
+                          <span>{isHi ? "नमी" : "Humidity"}</span>
+                        </div>
+                        <span className="text-xs sm:text-sm font-bold text-gray-900">
+                          {hum != null ? `${Math.round(Number(hum))}%` : "—"}
+                        </span>
+
+                        {/* Tooltip */}
+                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/hum:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
+                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
+                            💧 {isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
+                          </div>
+                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Action Button */}
+                  <div className="mt-3.5">
                     {isReady ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-bold shrink-0">
-                        <span>🍯</span>
-                        <span>{isHi ? "तैयार" : "Ready"}</span>
-                      </span>
-                    ) : isHealthy ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold shrink-0">
-                        <span>✓</span>
-                        <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
-                      </span>
+                      <Link
+                        href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
+                        className="btn-primary !min-h-[38px] w-full text-xs font-bold justify-center flex items-center gap-1.5 rounded-xl text-[#1C1308] shadow-xs"
+                      >
+                        <Droplets size={14} className="shrink-0" />
+                        <span>{isHi ? "शहद निकालें" : "Harvest"}</span>
+                      </Link>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold shrink-0">
-                        <AlertTriangle size={12} className="text-rose-600" />
-                        <span>{isHi ? "जांचें" : "Alert"}</span>
-                      </span>
+                      <Link
+                        href="/dashboard/beekeeper/iot"
+                        className="btn-ghost border border-gray-200 !min-h-[38px] w-full text-xs font-semibold justify-center hover:bg-gray-100 flex items-center gap-1.5 rounded-xl text-gray-700"
+                      >
+                        <Cpu size={14} className="text-amber-700 shrink-0" />
+                        <span>{isHi ? "सेंसर देखें" : "Sensors"}</span>
+                      </Link>
                     )}
                   </div>
-
-                  {/* Single Column Vertical Stack for Weight, Temperature, and Humidity */}
-                  <div className="mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-2 shadow-2xs divide-y divide-amber-100/80">
-                    {/* 1. Honey Weight */}
-                    <div
-                      className="flex items-center justify-between py-1.5 px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
-                      title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
-                    >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
-                        <span className="text-sm">🍯</span>
-                        <span>{isHi ? "शहद का वजन" : "Honey Weight"}</span>
-                      </div>
-                      <div className="flex items-baseline gap-0.5">
-                        <span className="text-sm sm:text-base font-black text-gray-950">
-                          {numWeight.toFixed(1)}
-                        </span>
-                        <span className="text-[11px] font-bold text-amber-800">kg</span>
-                      </div>
-
-                      {/* Tooltip */}
-                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/weight:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                          🍯 {isHi ? "शहद का कुल वजन" : "Total Honey Weight"}
-                        </div>
-                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                      </div>
-                    </div>
-
-                    {/* 2. Temperature */}
-                    <div
-                      className="flex items-center justify-between py-1.5 px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
-                      title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
-                    >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
-                        <div className="w-5 h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
-                          <Thermometer size={12} />
-                        </div>
-                        <span>{isHi ? "तापमान" : "Temperature"}</span>
-                      </div>
-                      <span className="text-xs sm:text-sm font-bold text-gray-900">
-                        {typeof temp === "number" ? temp.toFixed(1) : temp}°C
-                      </span>
-
-                      {/* Tooltip */}
-                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/temp:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                          🌡️ {isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
-                        </div>
-                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                      </div>
-                    </div>
-
-                    {/* 3. Humidity */}
-                    <div
-                      className="flex items-center justify-between py-1.5 px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
-                      title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
-                    >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
-                        <div className="w-5 h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
-                          <Droplets size={12} />
-                        </div>
-                        <span>{isHi ? "नमी" : "Humidity"}</span>
-                      </div>
-                      <span className="text-xs sm:text-sm font-bold text-gray-900">
-                        {typeof hum === "number" ? Math.round(hum) : hum}%
-                      </span>
-
-                      {/* Tooltip */}
-                      <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/hum:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                          💧 {isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
-                        </div>
-                        <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                      </div>
-                    </div>
-                  </div>
                 </div>
-
-                {/* Quick 1-Click Action Button */}
-                <div className="mt-3.5">
-                  {isReady ? (
-                    <Link
-                      href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
-                      className="btn-primary !min-h-[38px] w-full text-xs font-bold justify-center flex items-center gap-1.5 rounded-xl text-[#1C1308] shadow-xs"
-                    >
-                      <Droplets size={14} className="shrink-0" />
-                      <span>{isHi ? "शहद निकालें" : "Harvest"}</span>
-                    </Link>
-                  ) : (
-                    <Link
-                      href="/dashboard/beekeeper/iot"
-                      className="btn-ghost border border-gray-200 !min-h-[38px] w-full text-xs font-semibold justify-center hover:bg-gray-100 flex items-center gap-1.5 rounded-xl text-gray-700"
-                    >
-                      <Cpu size={14} className="text-amber-700 shrink-0" />
-                      <span>{isHi ? "सेंसर देखें" : "Sensors"}</span>
-                    </Link>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* ── Recent Honey Harvests (Simple Vernacular Receipt List) ── */}
@@ -518,37 +558,54 @@ export default function BeekeeperDashboard() {
           </Link>
         </div>
 
-        <div className="space-y-2">
-          {batches.slice(0, 3).map((b) => (
-            <Link
-              key={b.id || b.batchId}
-              href={`/verify/${b.batchId}`}
-              className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-200/80 hover:border-amber-400 hover:bg-amber-50/40 transition-all cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                  <Droplets size={18} className="fill-amber-500/20" />
+        {loading && batches.length === 0 ? (
+          <div className="space-y-2">
+            {[1, 2].map((i) => (
+              <div key={i} className="p-4 rounded-2xl border border-gray-100 bg-gray-50/50 animate-pulse h-16"></div>
+            ))}
+          </div>
+        ) : batches.length === 0 ? (
+          <div className="p-6 text-center rounded-2xl border border-dashed border-gray-200 bg-gray-50/50">
+            <Droplets size={28} className="mx-auto text-gray-400 mb-1.5" />
+            <h4 className="font-semibold text-xs text-gray-700">
+              {isHi ? "अभी तक कोई निकासी दर्ज नहीं है" : "No Harvest Records Yet"}
+            </h4>
+            <p className="text-[11px] text-gray-500 mt-0.5">
+              {isHi ? "तैयार छत्तों से शहद निकाल कर नया बैच दर्ज करें।" : "Harvest honey from ripe hives to generate your first batch receipt."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {batches.slice(0, 3).map((b) => (
+              <Link
+                key={b.id || b.batchId}
+                href={`/verify/${b.batchId}`}
+                className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-200/80 hover:border-amber-400 hover:bg-amber-50/40 transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <Droplets size={18} className="fill-amber-500/20" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-gray-900">
+                      {Number(b.quantity || b.quantityKg || 0).toFixed(1)} kg · {b.honeyType || (isHi ? "शुद्ध शहद" : "Pure Honey")}
+                    </h4>
+                    <span className="text-xs text-gray-500 font-mono">
+                      {b.batchId}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-sm text-gray-900">
-                    {b.quantity || b.quantityKg || 18.5} kg · {b.honeyType || (isHi ? "शुद्ध शहद" : "Pure Honey")}
-                  </h4>
-                  <span className="text-xs text-gray-500 font-mono">
-                    {b.batchId}
+                <div className="text-right">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                    <CheckCircle2 size={13} />
+                    <span>{isHi ? "दर्ज हुआ" : "Recorded"}</span>
                   </span>
                 </div>
-              </div>
-              <div className="text-right">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                  <CheckCircle2 size={13} />
-                  <span>{isHi ? "दर्ज हुआ" : "Recorded"}</span>
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
-
     </div>
   );
 }

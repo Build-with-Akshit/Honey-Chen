@@ -30,20 +30,8 @@ export default function BeekeeperBatchesPage() {
   const [selectedStage, setSelectedStage] = useState("1");
   const [transferring, setTransferring] = useState(false);
 
-  useEffect(() => {
-    // 1. Instant Cache Hydration (0ms render)
-    try {
-      const cached = localStorage.getItem("honeychain_cache_batches");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBatches(parsed);
-          setLoading(false);
-        }
-      }
-    } catch (e) {}
-
-    // 2. Stale-While-Revalidate in background
+  const loadBatches = (isBackground = false) => {
+    if (!isBackground) setLoading(true);
     honeyApi
       .getBatches()
       .then((data) => {
@@ -56,6 +44,37 @@ export default function BeekeeperBatchesPage() {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    // 1. Instant Cache Hydration (0ms render)
+    try {
+      const cached = localStorage.getItem("honeychain_cache_batches");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setBatches(parsed);
+          setLoading(false);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Fetch immediately
+    loadBatches(true);
+
+    // 3. Real-time live polling & sync
+    const interval = setInterval(() => loadBatches(true), 4000);
+    const handleSync = () => loadBatches(true);
+    window.addEventListener("focus", handleSync);
+    window.addEventListener("honeychain:data-sync", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleSync);
+      window.removeEventListener("honeychain:data-sync", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+    };
   }, []);
 
   useEffect(() => {

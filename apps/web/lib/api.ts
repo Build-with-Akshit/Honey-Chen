@@ -26,10 +26,20 @@ export async function fetchApi<T>(endpoint: string, options?: RequestInit): Prom
   }
 }
 
+function notifyDataChanged() {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem("honeychain_public_stats");
+      localStorage.setItem("honeychain_last_mutation", String(Date.now()));
+      window.dispatchEvent(new CustomEvent("honeychain:data-sync"));
+    } catch (e) {}
+  }
+}
+
 export const honeyApi = {
   getStatus: () => fetchApi<any>("/status"),
   getClusters: () => fetchApi<any[]>("/clusters"),
-  getHives: () => fetchApi<any[]>("/hives"),
+  getHives: () => fetchApi<any[]>(`/hives?t=${Date.now()}`),
   getHive: (id: string) => fetchApi<any>(`/hives/${id}`),
   getHiveTelemetry: (hiveCode: string, limit = 30, range?: string) => {
     const q = new URLSearchParams();
@@ -56,21 +66,37 @@ export const honeyApi = {
       serverTime: string;
     }>(`/iot?${q.toString()}`);
   },
-  deleteHive: (id: string | number) => fetchApi<any>(`/hives/${id}`, { method: "DELETE" }),
-  createHive: (data: any) =>
-    fetchApi<any>("/hives", { method: "POST", body: JSON.stringify(data) }),
+  deleteHive: async (id: string | number) => {
+    const res = await fetchApi<any>(`/hives/${id}`, { method: "DELETE" });
+    notifyDataChanged();
+    return res;
+  },
+  createHive: async (data: any) => {
+    const res = await fetchApi<any>("/hives", { method: "POST", body: JSON.stringify(data) });
+    notifyDataChanged();
+    return res;
+  },
   postReading: (data: any) =>
     fetchApi<any>("/iot/readings", { method: "POST", body: JSON.stringify(data) }),
   getBatches: () => fetchApi<any[]>(`/batches?t=${Date.now()}`),
   getBatch: (id: string) => fetchApi<any>(`/batches/${id}`),
-  createBatch: (data: any) =>
-    fetchApi<any>("/batches", { method: "POST", body: JSON.stringify(data) }),
-  transferBatch: (id: string, data: any) =>
-    fetchApi<any>(`/batches/${id}/transfer`, { method: "POST", body: JSON.stringify(data) }),
+  createBatch: async (data: any) => {
+    const res = await fetchApi<any>("/batches", { method: "POST", body: JSON.stringify(data) });
+    notifyDataChanged();
+    return res;
+  },
+  transferBatch: async (id: string, data: any) => {
+    const res = await fetchApi<any>(`/batches/${id}/transfer`, { method: "POST", body: JSON.stringify(data) });
+    notifyDataChanged();
+    return res;
+  },
   tamperBatch: (id: string, action: "tamper" | "restore" = "tamper") =>
     fetchApi<any>(`/batches/${id}/tamper`, { method: "POST", body: JSON.stringify({ action }) }),
-  recallBatch: (id: string, data: { action: "recall" | "restore"; reason?: string; authority?: string }) =>
-    fetchApi<any>(`/batches/${id}/recall`, { method: "POST", body: JSON.stringify(data) }),
+  recallBatch: async (id: string, data: { action: "recall" | "restore"; reason?: string; authority?: string }) => {
+    const res = await fetchApi<any>(`/batches/${id}/recall`, { method: "POST", body: JSON.stringify(data) });
+    notifyDataChanged();
+    return res;
+  },
   submitQualityTest: (data: any) =>
     fetchApi<any>("/quality/submit", { method: "POST", body: JSON.stringify(data) }),
   getHiveAI: (id: string, params?: { temp?: number; humidity?: number; weight?: number; activity?: number }) => {

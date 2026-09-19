@@ -123,15 +123,29 @@ export default function BeekeeperHivesPage() {
       const cached = localStorage.getItem("honeychain_cache_hives");
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           setHives(parsed);
           setLoading(false);
         }
       }
     } catch (e) {}
 
-    // 2. Stale-While-Revalidate in background
+    // 2. Fetch immediately
     loadHives(true);
+
+    // 3. Real-time polling & multi-tab/event sync
+    const interval = setInterval(() => loadHives(true), 4000);
+    const handleSync = () => loadHives(true);
+    window.addEventListener("focus", handleSync);
+    window.addEventListener("honeychain:data-sync", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleSync);
+      window.removeEventListener("honeychain:data-sync", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+    };
   }, []);
 
   const openRegistrationModal = () => {
