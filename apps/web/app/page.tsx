@@ -76,6 +76,16 @@ export default function Home() {
           <span>🔍</span>
           <span>{t("land.traceBoard") || "Trace Board"}</span>
         </Link>
+        {/* Language change button */}
+        <button
+          type="button"
+          onClick={() => cycleLanguage()}
+          className="nav-link !font-semibold"
+          aria-label={t("language")}
+        >
+          <AppIcon name="language" size={16} ariaLabel="" />
+          {t("lang.toggle")}
+        </button>
         {!isLoading && user ? (
           <>
             <Link href={dashboardFor(user.role)} className="nav-link">
@@ -96,15 +106,6 @@ export default function Home() {
             </Link>
           </>
         )}
-        <button
-          type="button"
-          onClick={() => cycleLanguage()}
-          className="nav-link !font-semibold"
-          aria-label={t("language")}
-        >
-          <AppIcon name="language" size={16} ariaLabel="" />
-          {t("lang.toggle")}
-        </button>
       </nav>
     </>
   );
@@ -211,7 +212,7 @@ export default function Home() {
         <section className="mt-14 hidden lg:grid lg:grid-cols-2 lg:gap-4">
           {(
             [
-              ["hives", "/login", "land.tile.beekeeper", "land.tile.beekeeperSub"],
+              ["hives", "/login", "I am beekeeper", "land.tile.beekeeperSub"],
               ["store", "/marketplace", "land.marketplace", "land.sub"],
             ] as [IconKey, string, string, string][]
           ).map(([icon, href, titleKey, subKey]) => (
