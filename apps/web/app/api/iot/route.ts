@@ -102,3 +102,57 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
+
+export async function GET(req: Request) {
+  try {
+    const url = new URL(req.url);
+    const hiveCode = url.searchParams.get("hiveCode");
+    const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get("limit") || "30", 10)));
+
+    if (!hiveCode) {
+      const recentReadings = await prisma.sensorReading.findMany({
+        take: limit,
+        orderBy: { timestamp: "desc" },
+        include: {
+          hive: {
+            select: { id: true, hiveCode: true, flowerSource: true, location: true },
+          },
+        },
+      });
+      return NextResponse.json({ readings: recentReadings });
+    }
+
+    const hive = await prisma.hive.findFirst({
+      where: { hiveCode: { equals: hiveCode, mode: "insensitive" } },
+      include: {
+        sensorReadings: {
+          orderBy: { timestamp: "desc" },
+          take: limit,
+        },
+        aiPredictions: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+
+    if (!hive) {
+      return NextResponse.json({ error: "Hive not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      hiveCode: hive.hiveCode,
+      hiveId: hive.id,
+      location: hive.location,
+      flowerSource: hive.flowerSource,
+      beeColonyType: hive.beeColonyType,
+      readings: hive.sensorReadings,
+      latestPrediction: hive.aiPredictions[0] || null,
+      serverTime: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    console.error("[iot-get] Error fetching telemetry:", error);
+    return NextResponse.json({ error: "Failed to fetch telemetry" }, { status: 500 });
+  }
+}
+

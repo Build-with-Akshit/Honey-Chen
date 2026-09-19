@@ -31,6 +31,17 @@ export const honeyApi = {
   getClusters: () => fetchApi<any[]>("/clusters"),
   getHives: () => fetchApi<any[]>("/hives"),
   getHive: (id: string) => fetchApi<any>(`/hives/${id}`),
+  getHiveTelemetry: (hiveCode: string, limit = 30) =>
+    fetchApi<{
+      hiveCode: string;
+      hiveId: number;
+      location?: string;
+      flowerSource?: string;
+      beeColonyType?: string;
+      readings: any[];
+      latestPrediction?: any;
+      serverTime: string;
+    }>(`/iot?hiveCode=${encodeURIComponent(hiveCode)}&limit=${limit}`),
   deleteHive: (id: string | number) => fetchApi<any>(`/hives/${id}`, { method: "DELETE" }),
   createHive: (data: any) =>
     fetchApi<any>("/hives", { method: "POST", body: JSON.stringify(data) }),

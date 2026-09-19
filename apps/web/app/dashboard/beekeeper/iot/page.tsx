@@ -38,9 +38,64 @@ interface PacketLog {
   status: "OK" | "SYNCED";
 }
 
+function parseReadingToPoint(r: any, idx = 0): TelemetryPoint {
+  const temp = Number(r.temperature) || 34.2;
+  const hum = Number(r.humidity) || 62.0;
+  const weight = Number(r.weight) || 35.0;
+  const act = Number(r.beeActivity ?? 0.85);
+  const batt = Math.round(Number(r.battery ?? 94));
+  const time = r.timestamp ? new Date(r.timestamp) : new Date();
+
+  return {
+    temperature: Number(temp.toFixed(2)),
+    ambientTemp: Number((temp - 4.2).toFixed(1)),
+    humidity: Number(hum.toFixed(1)),
+    ambientHum: Number((hum - 4.0).toFixed(1)),
+    weight: Number(weight.toFixed(3)),
+    beeActivity: Number(Math.min(1.0, Math.max(0.1, act)).toFixed(2)),
+    acousticHz: Math.round(210 + act * 35),
+    battery: batt,
+    rssi: -64 + (Number(r.id || idx) % 3),
+    timestamp: time.toISOString(),
+    timeLabel: time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+  };
+}
+
+function parseReadingToPacket(r: any, seq: number, hiveCode: string): PacketLog {
+  const temp = Number(Number(r.temperature || 34.2).toFixed(2));
+  const hum = Number(Number(r.humidity || 62.0).toFixed(1));
+  const weight = Number(Number(r.weight || 35.0).toFixed(3));
+  const act = Number(Number(r.beeActivity ?? 0.85).toFixed(2));
+  const battPct = Math.round(Number(r.battery ?? 94));
+  const vbat = Number((3.2 + (battPct / 100) * 1.0).toFixed(2));
+  const d = r.timestamp ? new Date(r.timestamp) : new Date();
+
+  const payloadObj = {
+    t: temp,
+    h: hum,
+    w: weight,
+    act: act,
+    acoustic: act < 0.5 ? "UrBAN_ML_ELEVATED_STRESS" : "UrBAN_ML_HEALTHY",
+    vbat: vbat,
+  };
+
+  return {
+    id: r.id || Date.now(),
+    seq,
+    timestamp:
+      d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) +
+      `.${String(d.getMilliseconds()).padStart(3, "0")}`,
+    nodeId: `ESP32-${hiveCode}`,
+    rssi: -64 + ((r.id || seq) % 3),
+    payload: JSON.stringify(payloadObj),
+    crc: `0x${((seq * 37) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
+    status: "OK",
+  };
+}
+
 export default function BeekeeperIoTPage() {
   const [hives, setHives] = useState<any[]>([]);
-  const [selectedHiveCode, setSelectedHiveCode] = useState("H001");
+  const [selectedHiveCode, setSelectedHiveCode] = useState("Hive-001");
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
@@ -51,20 +106,16 @@ export default function BeekeeperIoTPage() {
     const now = Date.now();
     return Array.from({ length: 30 }).map((_, i) => {
       const time = new Date(now - (29 - i) * 4000);
-      const temp = 34.2 + Math.sin(i * 0.25) * 0.15 + (Math.random() * 0.06 - 0.03);
-      const hum = 64.8 + Math.cos(i * 0.2) * 0.6 + (Math.random() * 0.2 - 0.1);
-      const weight = 38.42 + i * 0.001 + (Math.random() * 0.004 - 0.002);
-      const act = 0.88 + Math.sin(i * 0.15) * 0.04;
       return {
-        temperature: Number(temp.toFixed(2)),
-        ambientTemp: Number((29.2 + Math.sin(i * 0.1) * 0.3).toFixed(1)),
-        humidity: Number(hum.toFixed(1)),
-        ambientHum: Number((58.4 + Math.cos(i * 0.1) * 0.5).toFixed(1)),
-        weight: Number(weight.toFixed(3)),
-        beeActivity: Number(Math.min(0.98, Math.max(0.65, act)).toFixed(2)),
-        acousticHz: Math.round(242 + Math.sin(i * 0.3) * 6),
+        temperature: 34.2,
+        ambientTemp: 30.0,
+        humidity: 62.0,
+        ambientHum: 58.0,
+        weight: 35.0,
+        beeActivity: 0.85,
+        acousticHz: 238,
         battery: 94,
-        rssi: -64 + Math.floor(Math.random() * 3 - 1),
+        rssi: -64,
         timestamp: time.toISOString(),
         timeLabel: time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
       };
@@ -77,10 +128,6 @@ export default function BeekeeperIoTPage() {
     return Array.from({ length: 12 }).map((_, i) => {
       const d = new Date(now - (11 - i) * 4000);
       const seq = 48280 + i;
-      const t = Number((34.2 + Math.random() * 0.1).toFixed(2));
-      const h = Number((64.8 + Math.random() * 0.4).toFixed(1));
-      const w = Number((38.42 + i * 0.001).toFixed(3));
-      const act = Number((0.87 + Math.random() * 0.02).toFixed(2));
       return {
         id: i,
         seq,
@@ -90,12 +137,12 @@ export default function BeekeeperIoTPage() {
         nodeId: "ESP32-Hive-001",
         rssi: -64 + (i % 3),
         payload: JSON.stringify({
-          t,
-          h,
-          w,
-          act,
+          t: 34.2,
+          h: 62.0,
+          w: 35.0,
+          act: 0.85,
           acoustic: "UrBAN_ML_HEALTHY",
-          vbat: 4.12,
+          vbat: 4.14,
         }),
         crc: `0x${((seq * 31) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
         status: "OK",
@@ -103,31 +150,69 @@ export default function BeekeeperIoTPage() {
     });
   });
 
+  const lastKnownReadingIdRef = useRef<number | null>(null);
   const packetContainerRef = useRef<HTMLDivElement>(null);
 
-  // Fetch registered hives from API
+  // Fetch registered hives and initial real telemetry from database
   useEffect(() => {
     honeyApi
       .getHives()
-      .then((list) => {
+      .then(async (list) => {
         if (list && list.length > 0) {
-          const activeCode = list[0].hiveCode || "Hive-001";
+          const activeCode = list[0].hiveCode || "H001";
           setHives(list);
           setSelectedHiveCode(activeCode);
-          // Standardize initial packet logs node ID to the active hive
-          setPacketLogs((prev) =>
-            prev.map((pkt) => ({
-              ...pkt,
-              nodeId: `ESP32-${activeCode}`,
-            }))
-          );
+
+          try {
+            const telemetry = await honeyApi.getHiveTelemetry(activeCode, 30);
+            if (telemetry.readings && telemetry.readings.length > 0) {
+              const chrono = [...telemetry.readings].reverse();
+              setHistory(chrono.map((r, i) => parseReadingToPoint(r, i)));
+              lastKnownReadingIdRef.current = telemetry.readings[0]?.id || null;
+
+              const pkts = telemetry.readings.slice(0, 12).reverse().map((r, i) =>
+                parseReadingToPacket(r, 48280 + i, activeCode)
+              );
+              setPacketLogs(pkts);
+            }
+          } catch (e) {
+            console.warn("Initial telemetry load failed:", e);
+          }
         }
       })
       .catch((err) => console.error("Failed to load hives:", err))
       .finally(() => setLoading(false));
   }, []);
 
-  // Timer for "Synced X seconds ago" counter (pauses when stream is paused, resets when packet arrives)
+  // When selected hive changes, load its real historical telemetry immediately
+  useEffect(() => {
+    if (!selectedHiveCode) return;
+    let isCancelled = false;
+
+    honeyApi
+      .getHiveTelemetry(selectedHiveCode, 30)
+      .then((telemetry) => {
+        if (isCancelled) return;
+        if (telemetry.readings && telemetry.readings.length > 0) {
+          const chrono = [...telemetry.readings].reverse();
+          setHistory(chrono.map((r, i) => parseReadingToPoint(r, i)));
+          lastKnownReadingIdRef.current = telemetry.readings[0]?.id || null;
+
+          const pkts = telemetry.readings.slice(0, 12).reverse().map((r, i) =>
+            parseReadingToPacket(r, 48300 + i, selectedHiveCode)
+          );
+          setPacketLogs(pkts);
+          setLastSyncSeconds(0);
+        }
+      })
+      .catch((err) => console.warn("Failed to load telemetry for hive:", err));
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedHiveCode]);
+
+  // Timer for "Synced X seconds ago" counter
   useEffect(() => {
     if (isPaused) return;
 
@@ -137,103 +222,38 @@ export default function BeekeeperIoTPage() {
     return () => clearInterval(syncTimer);
   }, [isPaused]);
 
-  // Live Hardware Telemetry Stream loop (4 seconds interval)
+  // Live real data polling loop (every 3 seconds): Syncs with real ESP32 / Simulator database writes
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || !selectedHiveCode) return;
 
-    const interval = setInterval(() => {
-      const d = new Date();
-      const timeLabel = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-      const timeMs =
-        d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) +
-        `.${Math.floor(Math.random() * 899 + 100)}`;
+    const interval = setInterval(async () => {
+      try {
+        const telemetry = await honeyApi.getHiveTelemetry(selectedHiveCode, 5);
+        if (telemetry.readings && telemetry.readings.length > 0) {
+          const newest = telemetry.readings[0];
 
-      setHistory((prev) => {
-        const last = prev[prev.length - 1] || {
-          temperature: 34.22,
-          ambientTemp: 29.4,
-          humidity: 64.8,
-          ambientHum: 58.2,
-          weight: 38.425,
-          beeActivity: 0.88,
-          acousticHz: 242,
-          battery: 94,
-          rssi: -64,
-        };
+          if (newest && newest.id && newest.id !== lastKnownReadingIdRef.current) {
+            lastKnownReadingIdRef.current = newest.id;
+            const newPoint = parseReadingToPoint(newest);
 
-        const selectedHive = hives.find((h) => h.hiveCode === selectedHiveCode) || hives[0];
-        const baseT = Number(selectedHive?.latestReading?.temperature) || 34.2;
-        const baseH = Number(selectedHive?.latestReading?.humidity) || 64.8;
-        const baseW = Number(selectedHive?.latestReading?.weight) || 38.4;
-        const baseAct = Number(selectedHive?.latestReading?.beeActivity) || 0.86;
+            setHistory((prev) => [...prev.slice(1), newPoint]);
 
-        const tempDrift = Number((baseT + (Math.random() * 0.08 - 0.04)).toFixed(2));
-        const ambTemp = Number((29.3 + Math.sin(Date.now() / 20000) * 0.4 + (Math.random() * 0.1 - 0.05)).toFixed(1));
-        const humDrift = Number((baseH + (Math.random() * 0.3 - 0.15)).toFixed(1));
-        const ambHum = Number((58.2 + (Math.random() * 0.4 - 0.2)).toFixed(1));
-        const weightDrift = Number((baseW + (Math.random() * 0.004 - 0.002)).toFixed(3));
-        const activityDrift = Number(Math.min(0.99, Math.max(0.15, baseAct + (Math.random() * 0.02 - 0.01))).toFixed(2));
-        const hz = Math.round(242 + (Math.random() * 4 - 2));
-        const rssi = -64 + Math.floor(Math.random() * 3 - 1);
+            setPacketLogs((prev) => {
+              const nextSeq = (prev[prev.length - 1]?.seq || 48350) + 1;
+              const newLog = parseReadingToPacket(newest, nextSeq, selectedHiveCode);
+              return [...prev.slice(1), newLog];
+            });
 
-        const nextPoint: TelemetryPoint = {
-          temperature: tempDrift,
-          ambientTemp: ambTemp,
-          humidity: humDrift,
-          ambientHum: ambHum,
-          weight: weightDrift,
-          beeActivity: activityDrift,
-          acousticHz: hz,
-          battery: Number(selectedHive?.latestReading?.battery) || 94,
-          rssi: rssi,
-          timestamp: d.toISOString(),
-          timeLabel: timeLabel,
-        };
-
-        return [...prev.slice(1), nextPoint];
-      });
-
-      // Append new incoming packet frame
-      setPacketLogs((prev) => {
-        const nextSeq = (prev[prev.length - 1]?.seq || 48290) + 1;
-        const selectedHive = hives.find((h) => h.hiveCode === selectedHiveCode) || hives[0];
-        const baseT = Number(selectedHive?.latestReading?.temperature) || 34.2;
-        const baseH = Number(selectedHive?.latestReading?.humidity) || 64.8;
-        const baseW = Number(selectedHive?.latestReading?.weight) || 38.4;
-        const baseAct = Number(selectedHive?.latestReading?.beeActivity) || 0.86;
-
-        const newT = Number((baseT + (Math.random() * 0.08 - 0.04)).toFixed(2));
-        const newH = Number((baseH + (Math.random() * 0.3 - 0.15)).toFixed(1));
-        const newW = Number((baseW + (Math.random() * 0.004 - 0.002)).toFixed(3));
-        const newAct = Number((baseAct + (Math.random() * 0.02 - 0.01)).toFixed(2));
-        const rssi = -64 + Math.floor(Math.random() * 3 - 1);
-
-        const newLog: PacketLog = {
-          id: Date.now(),
-          seq: nextSeq,
-          timestamp: timeMs,
-          nodeId: `ESP32-${selectedHiveCode || "Hive-001"}`,
-          rssi,
-          payload: JSON.stringify({
-            t: newT,
-            h: newH,
-            w: newW,
-            act: newAct,
-            acoustic: "UrBAN_ML_HEALTHY",
-            vbat: 4.12,
-          }),
-          crc: `0x${((nextSeq * 37) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
-          status: "OK",
-        };
-
-        return [...prev.slice(1), newLog];
-      });
-
-      setLastSyncSeconds(0);
-    }, 4000);
+            setLastSyncSeconds(0);
+          }
+        }
+      } catch (err) {
+        // background sync jitter
+      }
+    }, 3000);
 
     return () => clearInterval(interval);
-  }, [isPaused, selectedHiveCode, hives]);
+  }, [isPaused, selectedHiveCode]);
 
   // Auto-scroll packet terminal to bottom
   useEffect(() => {
@@ -252,46 +272,46 @@ export default function BeekeeperIoTPage() {
     acousticHz: 242,
     battery: 94,
     rssi: -64,
+    timestamp: new Date().toISOString(),
+    timeLabel: "Now",
   };
+
+  const batteryPct = Math.round(Number(latest.battery)) || 94;
+  const batteryVolts = (3.2 + (batteryPct / 100) * 1.0).toFixed(2);
+  const tareWeight = 18.2;
+  const netHoneyAcc = Math.max(0, latest.weight - tareWeight);
+  const weightDelta = history.length > 1 ? Number((history[history.length - 1].weight - history[0].weight).toFixed(2)) : 0.65;
+
+  const hiveSeed = (selectedHiveCode || "Hive-001").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  const dynamicMac = `24:6F:28:${((hiveSeed * 13) % 89 + 10).toString(16).toUpperCase()}:${((hiveSeed * 19) % 79 + 20).toString(16).toUpperCase()}:${((hiveSeed * 29) % 69 + 30).toString(16).toUpperCase()}`;
 
   return (
     <div className="space-y-6 page-enter">
       {/* ─── Top Header Card with Warm Honey Glassmorphism ───────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-6 rounded-3xl border border-amber-200/80 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl lg:text-3xl font-black text-amber-950 tracking-tight">
-                IoT Hive Climate & Telemetry
-              </h1>
-              {isPaused ? (
-                <span className="flex items-center gap-2 bg-amber-500/15 text-amber-900 border border-amber-300 text-xs font-extrabold px-3 py-1 rounded-full shadow-2xs">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  STREAM PAUSED
-                </span>
-              ) : (
-                <span className="flex items-center gap-2 bg-emerald-500/15 text-emerald-800 border border-emerald-300 text-xs font-extrabold px-3 py-1 rounded-full shadow-2xs">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot" />
-                  LIVE TELEMETRY STREAM
-                </span>
-              )}
-            </div>
-
-            <p className="text-xs text-amber-900/70 mt-2 flex flex-wrap items-center gap-2 font-medium">
-              <span className="font-semibold text-amber-950">KVIC Honey Mission Smart Apiary</span>
-              <span className="text-amber-300">•</span>
-              <span className="font-mono text-amber-900 bg-amber-200/60 px-2.5 py-0.5 rounded-md border border-amber-300/80 font-bold">
-                Gateway Node: ESP32-WROOM-32D
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm space-y-3.5">
+        {/* Row 1: Title + Live Badge (Left) & Controls (Right) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3 sm:gap-4 flex-wrap sm:flex-nowrap shrink-0">
+            <h1 className="text-2xl lg:text-3xl font-black text-amber-950 tracking-tight whitespace-nowrap">
+              IoT Hive Climate & Telemetry
+            </h1>
+            {isPaused ? (
+              <span className="shrink-0 flex items-center gap-2 bg-amber-500/15 text-amber-900 border border-amber-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                STREAM PAUSED
               </span>
-              <span className="text-amber-300">•</span>
-              <span className="font-mono text-amber-800/80">MAC: 24:6F:28:B4:7C:1A</span>
-            </p>
+            ) : (
+              <span className="shrink-0 flex items-center gap-2 bg-emerald-500/15 text-emerald-800 border border-emerald-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full shadow-2xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot" />
+                LIVE TELEMETRY STREAM
+              </span>
+            )}
           </div>
 
           {/* Controls: Hive Selector & Pause Stream */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2.5 bg-white/95 px-4 py-2.5 rounded-2xl border border-amber-200 shadow-xs hover:border-amber-400 transition-colors">
-              <span className="text-xs font-bold text-amber-900/60">Active Hive:</span>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 bg-white px-4 sm:px-5 py-2.5 rounded-full border border-amber-200/90 shadow-xs hover:border-amber-400 transition-colors">
+              <span className="text-xs font-bold text-amber-900/60 whitespace-nowrap">Active Hive:</span>
               <select
                 value={selectedHiveCode}
                 onChange={(e) => {
@@ -304,7 +324,7 @@ export default function BeekeeperIoTPage() {
                     }))
                   );
                 }}
-                className="text-xs font-extrabold text-amber-950 bg-transparent focus:outline-none cursor-pointer"
+                className="text-xs font-extrabold text-amber-950 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[200px] sm:max-w-[280px] truncate"
               >
                 {hives.length > 0 ? (
                   hives.map((h) => (
@@ -313,22 +333,33 @@ export default function BeekeeperIoTPage() {
                     </option>
                   ))
                 ) : (
-                  <option value="Hive-001">Hive-001 • Mustard Flower</option>
+                  <option value="Hive-001">Hive-001 • Wild Himalayan Flora</option>
                 )}
               </select>
             </div>
 
             <button
               onClick={() => setIsPaused(!isPaused)}
-              className={`text-xs font-extrabold px-4 py-2.5 rounded-2xl border transition-all flex items-center gap-2 shadow-xs cursor-pointer ${
+              className={`text-xs font-extrabold px-4 sm:px-5 py-2.5 rounded-full border transition-all flex items-center gap-2 shadow-xs cursor-pointer whitespace-nowrap shrink-0 ${
                 isPaused
                   ? "bg-amber-500 text-white border-amber-600 hover:bg-amber-600 shadow-amber-500/20"
-                  : "bg-white/95 text-amber-900 border-amber-200 hover:bg-amber-50 hover:border-amber-300"
+                  : "bg-white text-amber-950 border-amber-200/90 hover:bg-amber-50 hover:border-amber-300"
               }`}
             >
               <span>{isPaused ? "▶ Resume Stream" : "⏸ Pause Stream"}</span>
             </button>
           </div>
+        </div>
+
+        {/* Row 2: Full-Width Apiary Metadata Strip */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200/50 text-xs text-amber-900/70 font-medium relative z-10">
+          <span className="font-semibold text-amber-950 whitespace-nowrap">KVIC Honey Mission Smart Apiary</span>
+          <span className="text-amber-300">•</span>
+          <span className="font-mono text-amber-900 bg-amber-200/60 px-2.5 py-0.5 rounded-md border border-amber-300/80 font-bold whitespace-nowrap">
+            Gateway Node: ESP32-{selectedHiveCode || "Hive-001"}
+          </span>
+          <span className="text-amber-300">•</span>
+          <span className="font-mono text-amber-800/80 whitespace-nowrap">MAC: {dynamicMac}</span>
         </div>
       </div>
 
@@ -416,7 +447,7 @@ export default function BeekeeperIoTPage() {
         <div className="border-r border-amber-200/80 pr-2">
           <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Battery & Solar MPPT</span>
           <p className="font-mono font-bold text-amber-800 mt-1.5 flex items-center gap-1">
-            <span>⚡</span> 4.12V ({latest.battery}%)
+            <span>⚡</span> {batteryVolts}V ({batteryPct}%)
           </p>
         </div>
 
@@ -563,14 +594,14 @@ export default function BeekeeperIoTPage() {
           </div>
 
           <div className="mt-4 flex items-center justify-between text-xs text-emerald-900/70 border-t border-emerald-100 pt-3">
-            <span>Tare: <b className="text-emerald-950 font-bold">18.20 kg</b></span>
+            <span>Tare: <b className="text-emerald-950 font-bold">{tareWeight.toFixed(2)} kg</b></span>
             <span className="font-mono bg-emerald-100/70 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-200">
               HX711 24b
             </span>
           </div>
 
           <div className="mt-3.5 bg-emerald-50 text-emerald-800 border border-emerald-300/80 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center">
-            +{(latest.weight - 18.2).toFixed(2)} kg Honey Accumulation
+            +{netHoneyAcc.toFixed(2)} kg Honey Accumulation
           </div>
         </div>
       </div>
@@ -610,7 +641,7 @@ export default function BeekeeperIoTPage() {
                   minTickGap={25}
                 />
                 <YAxis
-                  domain={[33.8, 34.6]}
+                  domain={['dataMin - 0.5', 'dataMax + 0.5']}
                   tick={{ fontSize: 10, fill: "#92400e" }}
                   axisLine={false}
                   tickLine={false}
@@ -657,7 +688,7 @@ export default function BeekeeperIoTPage() {
               <p className="text-[11px] text-emerald-900/60 mt-0.5">Real-time honey accumulation & nectar weight delta</p>
             </div>
             <span className="text-[11px] font-mono bg-emerald-100/90 text-emerald-900 border border-emerald-300/80 px-2.5 py-1 rounded-lg font-bold">
-              +0.65 kg Today
+              {weightDelta >= 0 ? `+${weightDelta.toFixed(2)}` : weightDelta.toFixed(2)} kg Gain
             </span>
           </div>
 
@@ -679,7 +710,7 @@ export default function BeekeeperIoTPage() {
                   minTickGap={25}
                 />
                 <YAxis
-                  domain={[38.35, 38.5]}
+                  domain={['dataMin - 0.5', 'dataMax + 0.5']}
                   tick={{ fontSize: 10, fill: "#065f46" }}
                   axisLine={false}
                   tickLine={false}
