@@ -189,7 +189,7 @@ export const translations = {
     "land.nav.marketplace": "Marketplace",
     "land.nav.advice": "Advice",
     "land.nav.login": "Log in",
-    "land.nav.register": "Get started",
+    "land.nav.register": "Register",
     "land.cta.manual": "No camera? Type the batch ID",
     "land.foot.rights": "Blockchain honey traceability for the KVIC Honey Mission",
 

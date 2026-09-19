@@ -947,8 +947,9 @@ textarea:focus {
   .nav-link {
     display: inline-flex;
     align-items: center;
+    border: solid 1px;
     gap: 6px;
-    min-height: 44px;
+    min-height: 40px;
     padding: 0 14px;
     font-size: 15px;
     font-weight: 500;

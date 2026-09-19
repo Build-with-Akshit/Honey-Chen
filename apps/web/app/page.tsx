@@ -67,12 +67,12 @@ export default function Home() {
 
       <nav
         aria-label={t("app.name")}
-        className="hidden items-center gap-1 lg:flex"
+        className="hidden items-center gap-3 lg:flex"
       >
-        <Link href="/marketplace" className="nav-link">
+        <Link href="/marketplace" className="nav-link !border-0">
           {t("land.nav.marketplace")}
         </Link>
-        <Link href="/trace" className="nav-link inline-flex items-center gap-1">
+        <Link href="/trace" className="nav-link !border-0 inline-flex items-center gap-1">
           <span>🔍</span>
           <span>{t("land.traceBoard") || "Trace Board"}</span>
         </Link>
@@ -91,7 +91,7 @@ export default function Home() {
             <Link href="/login" className="nav-link">
               {t("land.nav.login")}
             </Link>
-            <Link href="/register" className="btn-primary !min-h-[44px] !px-5 !text-[14px]">
+            <Link href="/register" className="nav-link border !font-semibold !py-1 !px-5 !text-[14px]">
               {t("land.nav.register")}
             </Link>
           </>
