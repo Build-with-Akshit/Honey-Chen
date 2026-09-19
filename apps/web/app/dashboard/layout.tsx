@@ -135,8 +135,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const pathname = usePathname();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Desktop sidebar: open/expanded by default on laptop
+  const [desktopExpanded, setDesktopExpanded] = useState(true);
+  // Mobile drawer: collapsed/hidden by default on mobile
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (!mobile) {
+        setMobileOpen(false);
+      }
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  const isExpanded = isMobile ? mobileOpen : desktopExpanded;
 
   // Clear optimistic nav state once pathname matches
   useEffect(() => {
@@ -205,7 +224,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.altKey && !e.getModifierState?.("AltGraph") && e.key === "\\") {
         e.preventDefault();
-        setSidebarOpen((prev) => !prev);
+        if (typeof window !== "undefined" && window.innerWidth < 768) {
+          setMobileOpen((prev) => !prev);
+        } else {
+          setDesktopExpanded((prev) => !prev);
+        }
         return;
       }
 
@@ -284,22 +307,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Workspace Row: Sidebar + Main Content */}
       <div className="flex flex-1 w-full min-w-0 print:block">
         {/* Sidebar Overlay (Mobile) */}
-        {sidebarOpen && (
-          <div className="fixed inset-0 z-30 bg-black/20 md:hidden no-print print:hidden" onClick={() => setSidebarOpen(false)} />
+        {mobileOpen && (
+          <div className="fixed inset-0 z-30 bg-black/25 backdrop-blur-xs md:hidden no-print print:hidden" onClick={() => setMobileOpen(false)} />
         )}
 
         {/* Sidebar */}
         <aside
-          className={`${sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full w-64 md:translate-x-0 md:w-[72px]"
-            } sidebar no-print print:hidden fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen md:self-start flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
+          className={`${
+            mobileOpen ? "translate-x-0" : "-translate-x-full"
+          } md:translate-x-0 ${
+            desktopExpanded ? "md:w-64" : "md:w-[72px]"
+          } w-64 sidebar no-print print:hidden fixed inset-y-0 left-0 z-40 md:sticky md:top-0 md:h-screen md:self-start flex min-w-0 shrink-0 flex-col transition-[transform,width] duration-300`}
         >
         {/* Logo & Sidebar Toggle Header */}
         <div
           className="group flex items-center gap-3 border-b p-4 transition-colors hover:bg-amber-500/5 select-none"
           style={{ borderColor: "var(--line)", cursor: "pointer" }}
-          onClick={() => setSidebarOpen((prev) => !prev)}
+          onClick={() => {
+            if (isMobile) {
+              setMobileOpen(false);
+            } else {
+              setDesktopExpanded((prev) => !prev);
+            }
+          }}
           title={
-            sidebarOpen
+            isExpanded
               ? language === "hi"
                 ? "साइडबार छुपाएं (Ctrl + \\)"
                 : "Collapse Sidebar (Ctrl + \\)"
@@ -325,7 +357,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               />
             </div>
 
-            {/* Hover State: 3-Bar Toggle Icon (exact replica of user's image) */}
+            {/* Hover State: 3-Bar Toggle Icon */}
             <div className="absolute inset-0 flex items-center justify-center opacity-0 scale-75 transition-all duration-200 group-hover:opacity-100 group-hover:scale-100 pointer-events-none text-[#6c3e1e]">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="2.5" y="4" width="15" height="2.5" rx="1.25" fill="currentColor" />
@@ -335,7 +367,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           </div>
 
-          {sidebarOpen && (
+          {isExpanded && (
             <div className="min-w-0 flex-1">
               <h1 className="text-lg font-bold leading-tight text-[var(--ink)]">{t("app.name")}</h1>
               <p className="-mt-0.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--ink-mute)" }}>
@@ -354,16 +386,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               if (pathname !== "/dashboard/profile") {
                 setNavigatingTo("/dashboard/profile");
               }
+              if (isMobile) {
+                setMobileOpen(false);
+              }
             }}
             title={
-              sidebarOpen
+              isExpanded
                 ? language === "hi"
                   ? "सेटिंग्स व प्रोफ़ाइल (Alt + 0)"
                   : "Settings & Profile (Alt + 0)"
                 : `${user.name} - ${language === "hi" ? "सेटिंग्स व प्रोफ़ाइल (Alt + 0)" : "Settings & Profile (Alt + 0)"}`
             }
             className={`group flex items-center gap-2.5 rounded-xl p-1.5 transition-all duration-200 cursor-pointer ${
-              sidebarOpen ? "w-full hover:bg-[var(--bg-muted)]" : "justify-center w-full hover:bg-[var(--bg-muted)]"
+              isExpanded ? "w-full hover:bg-[var(--bg-muted)]" : "justify-center w-full hover:bg-[var(--bg-muted)]"
             } ${
               (navigatingTo ? navigatingTo === "/dashboard/profile" : pathname === "/dashboard/profile")
                 ? "bg-amber-100/80 border border-amber-300/80 shadow-2xs"
@@ -379,7 +414,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 borderRadius: "var(--radius-md)",
               }}
             >
-              {/* Normal State: User Initial (e.g. 'R') */}
+              {/* Normal State: User Initial */}
               <span className="relative flex items-center justify-center transition-all duration-200 group-hover:opacity-0 group-hover:scale-75 select-none">
                 {user.name.charAt(0).toUpperCase()}
               </span>
@@ -390,7 +425,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            {sidebarOpen && (
+            {isExpanded && (
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <p className="truncate text-xs font-bold text-[var(--ink)] leading-tight group-hover:text-amber-900 transition-colors">
@@ -441,8 +476,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   if (item.path !== pathname) {
                     setNavigatingTo(item.path);
                   }
+                  if (isMobile) {
+                    setMobileOpen(false);
+                  }
                 }}
-                title={!sidebarOpen ? label : undefined}
+                title={!isExpanded ? label : undefined}
                 className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-100 ${
                   item.hideOnDesktop ? "md:hidden" : ""
                 } ${
@@ -461,7 +499,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   }`}
                   aria-hidden="true"
                 />
-                {sidebarOpen && <span className="truncate">{label}</span>}
+                {isExpanded && <span className="truncate">{label}</span>}
               </Link>
             );
           })}
@@ -469,7 +507,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Footer controls */}
         <div className="border-t p-3" style={{ borderColor: "var(--line)" }}>
-          {sidebarOpen ? (
+          {isExpanded ? (
             <div className="flex items-center gap-2">
               <Link
                 href="/"
@@ -495,7 +533,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex flex-col items-center gap-2">
               <button
                 type="button"
-                onClick={() => setSidebarOpen(true)}
+                onClick={() => setDesktopExpanded(true)}
                 className="group flex h-10 w-10 items-center justify-center rounded-xl border bg-white shadow-2xs hover:bg-[var(--bg-muted)] hover:border-amber-400 text-[var(--ink-soft)] hover:text-amber-700 transition-all cursor-pointer"
                 style={{ borderColor: "var(--line)" }}
                 title={language === "hi" ? "साइडबार खोलें (Ctrl + \\)" : "Expand Sidebar (Ctrl + \\)"}
@@ -538,12 +576,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="flex h-16 items-center justify-between px-3 sm:px-6 lg:px-8 w-full min-w-0">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
+              onClick={() => setMobileOpen(!mobileOpen)}
               className="rounded-lg p-2 transition-colors hover:bg-gray-100 md:hidden shrink-0"
               style={{ color: "var(--ink-soft)" }}
               aria-label="Toggle sidebar"
             >
-              {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
+              {mobileOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
 
             <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate hidden sm:block">

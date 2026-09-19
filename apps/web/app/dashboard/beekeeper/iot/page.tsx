@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { honeyApi } from "@/lib/api";
 import {
   AreaChart,
@@ -22,6 +23,8 @@ import {
   AlertTriangle,
   Calendar,
   Sparkles,
+  Cpu,
+  PlusCircle,
 } from "lucide-react";
 
 interface TelemetryPoint {
@@ -625,6 +628,46 @@ export default function BeekeeperIoTPage() {
 
   const hiveHarvests = historyMeta.harvestEvents || [];
 
+  if (!loading && hives.length === 0) {
+    return (
+      <div className="space-y-6 page-enter pb-12 w-full max-w-5xl mx-auto min-w-0">
+        <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl lg:text-3xl font-black text-amber-950 tracking-tight">
+              IoT Hive Climate & Telemetry
+            </h1>
+            <p className="text-xs text-amber-900/70 mt-1">
+              KVIC Honey Mission Smart Apiary Telemetry
+            </p>
+          </div>
+          <span className="flex items-center gap-1.5 bg-amber-500/15 text-amber-900 border border-amber-300 text-xs font-bold px-3 py-1.5 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            No Nodes
+          </span>
+        </div>
+
+        <div className="p-8 sm:p-14 text-center rounded-3xl border border-dashed border-amber-300 bg-white/90 shadow-xs max-w-lg mx-auto my-8">
+          <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto mb-4 border border-amber-200 shadow-2xs">
+            <Cpu size={32} />
+          </div>
+          <h3 className="font-extrabold text-lg text-amber-950">
+            No Beehives Connected
+          </h3>
+          <p className="text-xs sm:text-sm text-amber-900/70 mt-1.5 max-w-sm mx-auto leading-relaxed">
+            You do not have any smart hives registered yet. Register your first hive to connect ESP32 microclimate telemetry sensors.
+          </p>
+          <Link
+            href="/dashboard/beekeeper/hives"
+            className="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-2xl bg-amber-800 text-white font-bold text-xs sm:text-sm hover:bg-amber-900 transition-all shadow-sm"
+          >
+            <PlusCircle size={16} />
+            <span>Register First Hive</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   // Visible slice of history controlled by the sleek TimelineScrubber
   const visibleHistory = (() => {
     if (history.length <= 2) return history;
@@ -711,70 +754,6 @@ export default function BeekeeperIoTPage() {
           <span className="font-mono text-amber-800/80 whitespace-nowrap">MAC: {dynamicMac}</span>
         </div>
       </div>
-
-      {/* ─── Real-time Colony Health & Edge AI Diagnostic Banner (UrBAN Dataset & ESP32 Inference) ─── */}
-      <div className="bg-gradient-to-r from-amber-500/10 via-amber-100/50 to-orange-500/10 p-5 rounded-3xl border border-amber-300 shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-300 flex items-center justify-center text-xl shrink-0">
-              🎙️
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                  Real-time Colony Acoustic & Microclimate Telemetry
-                </h2>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                  ESP32 UrBAN TinyML Active
-                </span>
-              </div>
-              <p className="text-[11px] text-amber-800/80 mt-0.5">
-                Edge acoustic inference running on ESP32 microcontroller with sensors connected via Wi-Fi HTTP API.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-white border border-amber-300 text-amber-950 shadow-2xs">
-              Node: <span className="text-amber-700">ESP32-{selectedHiveCode || "H001"}</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Dynamic AI Diagnostic Advisory based on live latest data */}
-        <div className={`p-4 rounded-2xl border flex items-start gap-3.5 text-xs transition-colors shadow-2xs ${
-          latest.temperature < 32
-            ? "bg-sky-50/90 border-sky-300 text-sky-950"
-            : latest.temperature > 37.5
-            ? "bg-rose-50/90 border-rose-300 text-rose-950"
-            : "bg-emerald-50/90 border-emerald-300 text-emerald-950"
-        }`}>
-          <span className="text-2xl mt-0.5 shrink-0">
-            {latest.temperature < 32 ? "❄️" : latest.temperature > 37.5 ? "🔥" : "🐝"}
-          </span>
-          <div className="flex-1 space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-black text-sm">
-                {latest.temperature < 32
-                  ? `Edge Advisory: Brood Chilling Risk Detected (${latest.temperature.toFixed(1)}°C < 32.0°C)`
-                  : latest.temperature > 37.5
-                  ? `Edge Advisory: Core Hyperthermia Warning (${latest.temperature.toFixed(1)}°C > 37.5°C)`
-                  : `Colony Status: Optimal Microclimate Homeostasis (${latest.temperature.toFixed(1)}°C • ${latest.humidity.toFixed(1)}% RH)`}
-              </p>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white/90 border border-amber-300 text-amber-900 shadow-2xs">
-                Acoustic Frequency: {latest.acousticHz} Hz
-              </span>
-            </div>
-            <p className="opacity-90 text-xs leading-relaxed font-medium">
-              {latest.temperature < 32
-                ? "Core brood nest temperature is below biological optimum. Acoustic telemetry indicates cluster shivering thermogenesis. Recommended: reduce entrance airflow and verify comb insulation."
-                : latest.temperature > 37.5
-                ? "High hive temperature detected. Edge audio sensing registers elevated fanning vibration. Recommended: verify shade cover and water availability for evaporative hive cooling."
-                : `Internal brood temperature (${latest.temperature.toFixed(1)}°C) and relative humidity (${latest.humidity.toFixed(1)}%) are within standard biological corridor (33–36°C). On-device acoustic inference indicates normal queen-right queen buzzing and steady comb activity.`}
-            </p>
-          </div>
-        </div>
-      </div>
-
 
       {/* ─── Hardware Gateway Health Strip (Light Theme) ─────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 bg-gradient-to-r from-amber-50/70 via-white to-amber-50/50 text-amber-950 p-4.5 rounded-2xl shadow-sm border border-amber-200 text-xs">
