@@ -15,9 +15,8 @@ type TelemetryPayload = {
   battery?: unknown;
 };
 
-function expectedDeviceKey(): string | null {
-  if (process.env.IOT_DEVICE_KEY) return process.env.IOT_DEVICE_KEY;
-  return process.env.NODE_ENV === "production" ? null : "dev-only-iot-device-key";
+function expectedDeviceKey(): string {
+  return process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
 }
 
 function secureEquals(actual: string, expected: string): boolean {

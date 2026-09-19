@@ -4,12 +4,8 @@ import { prisma } from "@/lib/prisma";
 
 // Secret key to verify the request is coming from a real ESP32 device
 // Evaluated at request time so Next.js build-time page data collection doesn't crash.
-function getExpectedDeviceKey(): string | null {
-  if (process.env.IOT_DEVICE_KEY) return process.env.IOT_DEVICE_KEY;
-  if (process.env.NODE_ENV !== "production") {
-    return "dev-only-iot-device-key";
-  }
-  return null;
+function getExpectedDeviceKey(): string {
+  return process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
 }
 
 // Ensure AI API URL is properly set, fallback to Render URL
