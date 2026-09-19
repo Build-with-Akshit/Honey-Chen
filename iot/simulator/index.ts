@@ -1,3 +1,5 @@
+import http from "node:http";
+
 /**
  * 🐝 HoneyChain IoT Multi-Hive Telemetry & Edge AI/ML Simulator
  * 
@@ -110,8 +112,121 @@ interface HiveSimulationProfile {
   behaviorType: "HARVEST_PLATEAU" | "VARROA_STRESSED" | "SPRING_FORAGING" | "QUEENLESS_DISTRESS" | "SWARM_PREPARATION";
 }
 
+// ── Deterministic Hash for Unique Realistic Sensor Baselines ───────────────
+function hashString(str: string): number {
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash);
+}
+
+/**
+ * Dynamically derives a unique, physically realistic sensor profile for ANY hive
+ * registered in the HoneyChain database (across ANY beekeeper).
+ * Ensures every hive gets distinct microclimate, weight, and acoustic signatures.
+ */
+function deriveHiveProfile(hive: {
+  hiveCode: string;
+  location?: string;
+  flowerSource?: string;
+  beeColonyType?: string;
+  beekeeper?: { name?: string };
+}): HiveSimulationProfile {
+  const seed = hashString(hive.hiveCode);
+  const seedMod = seed % 100;
+
+  // 1. Biological Behavior Category
+  // 45% Harvest Plateau (ready), 35% Spring Foraging (growing), 10% Varroa Stressed, 10% Swarm/Distress
+  let behaviorType: HiveSimulationProfile["behaviorType"] = "HARVEST_PLATEAU";
+  let scenarioName = "Harvest Ready (Weight Plateau Reached + 88% Capping)";
+
+  if (seedMod < 35) {
+    behaviorType = "SPRING_FORAGING";
+    scenarioName = `Active Nectar Inflow (${hive.flowerSource || "Floral"} Foraging)`;
+  } else if (seedMod < 75) {
+    behaviorType = "HARVEST_PLATEAU";
+    scenarioName = "Optimal Homeostasis & Capped Honey Plateau";
+  } else if (seedMod < 85) {
+    behaviorType = "VARROA_STRESSED";
+    scenarioName = "Varroa Mite Stress (Elevated Acoustic Spectral Entropy)";
+  } else if (seedMod < 92) {
+    behaviorType = "QUEENLESS_DISTRESS";
+    scenarioName = "Queenless Colony Distress Piping (400-600Hz)";
+  } else {
+    behaviorType = "SWARM_PREPARATION";
+    scenarioName = "Pre-Swarm Acoustic Surge & Cluster Heat";
+  }
+
+  // 2. Base Microclimate: Unique per hive (33.8°C to 35.5°C, 58% to 68% RH)
+  const tempOffset = ((seed % 15) - 7) * 0.08;
+  const baseTemp =
+    behaviorType === "VARROA_STRESSED"
+      ? Number((32.8 + ((seed % 5) * 0.1)).toFixed(2))
+      : behaviorType === "SWARM_PREPARATION"
+      ? Number((35.8 + ((seed % 4) * 0.1)).toFixed(2))
+      : Number((34.6 + tempOffset).toFixed(2));
+
+  const humOffset = ((seed % 17) - 8) * 0.7;
+  const baseHum = Number((63.0 + humOffset).toFixed(1));
+
+  // 3. Base Weight: Distinct for every hive!
+  // Harvest Plateau: 38.8 to 44.8 kg (above 38 kg threshold)
+  // Foraging: 33.5 to 41.0 kg
+  // Stressed/Maturing: 26.5 to 32.5 kg
+  let baseWeight = 38.5;
+  if (behaviorType === "HARVEST_PLATEAU") {
+    baseWeight = Number((38.8 + ((seed % 60) * 0.1)).toFixed(2));
+  } else if (behaviorType === "SPRING_FORAGING") {
+    baseWeight = Number((33.5 + ((seed % 75) * 0.1)).toFixed(2));
+  } else if (behaviorType === "SWARM_PREPARATION") {
+    baseWeight = Number((42.0 + ((seed % 40) * 0.1)).toFixed(2));
+  } else {
+    baseWeight = Number((26.5 + ((seed % 55) * 0.1)).toFixed(2));
+  }
+
+  // 4. Bioacoustics: Different Hz and spectral entropy based on UrBAN acoustic research
+  let baseDominantHz = 230.0 + ((seed % 25) - 12);
+  let baseEntropy = 0.30 + ((seed % 10) * 0.01);
+
+  if (behaviorType === "HARVEST_PLATEAU") {
+    baseDominantHz = 182.0 + ((seed % 16) - 8); // 174-190 Hz fanning
+    baseEntropy = 0.28 + ((seed % 6) * 0.01);
+  } else if (behaviorType === "VARROA_STRESSED") {
+    baseDominantHz = 238.0;
+    baseEntropy = 0.84 + ((seed % 10) * 0.01);
+  } else if (behaviorType === "QUEENLESS_DISTRESS") {
+    baseDominantHz = 460.0 + ((seed % 20) - 10);
+    baseEntropy = 0.65;
+  } else if (behaviorType === "SWARM_PREPARATION") {
+    baseDominantHz = 358.0 + ((seed % 14) - 7);
+    baseEntropy = 0.56;
+  }
+
+  // 5. Battery and Hardware
+  const baseBatteryV = Number((4.02 + ((seed % 18) * 0.01)).toFixed(2));
+  const loc = hive.location || "Apiary Node";
+  const beekeeperInfo = hive.beekeeper?.name ? ` [${hive.beekeeper.name}]` : "";
+
+  return {
+    hiveCode: hive.hiveCode,
+    locationName: `${loc}${beekeeperInfo}`,
+    scenarioName,
+    baseTemp,
+    baseHum,
+    baseWeight,
+    basePressure: Number((1012.5 + ((seed % 10) * 0.2)).toFixed(1)),
+    baseDominantHz,
+    baseEntropy,
+    baseBatteryV,
+    beeColonyType: hive.beeColonyType || "Apis mellifera",
+    behaviorType,
+  };
+}
+
 // ── Target Hive Scenarios Aligned with Database & Research ────────────────
-const SIMULATED_HIVES: HiveSimulationProfile[] = [
+const FALLBACK_HIVES: HiveSimulationProfile[] = [
   {
     hiveCode: "HIVE-007",
     locationName: "Ganaur Field 4, Sonipat (Haryana)",
@@ -120,8 +235,8 @@ const SIMULATED_HIVES: HiveSimulationProfile[] = [
     baseHum: 58.2,
     baseWeight: 38.6,
     basePressure: 1013.2,
-    baseDominantHz: 186.0, // Fanning / dehydrating honey
-    baseEntropy: 0.32,      // Low entropy, clean harmonic order
+    baseDominantHz: 186.0,
+    baseEntropy: 0.32,
     baseBatteryV: 4.12,
     beeColonyType: "Apis cerana indica",
     behaviorType: "HARVEST_PLATEAU",
@@ -130,12 +245,12 @@ const SIMULATED_HIVES: HiveSimulationProfile[] = [
     hiveCode: "HIVE-003",
     locationName: "Sundarbans Bio-Reserve Apiary Node #1",
     scenarioName: "Varroa Mite Infestation (High Acoustic Entropy >= 3% PVMI)",
-    baseTemp: 32.8,        // Brood chilling risk
+    baseTemp: 32.8,
     baseHum: 68.5,
     baseWeight: 31.4,
     basePressure: 1011.8,
     baseDominantHz: 238.0,
-    baseEntropy: 0.86,      // Very high entropy (chaotic DWV stress sound)
+    baseEntropy: 0.86,
     baseBatteryV: 3.92,
     beeColonyType: "Apis cerana indica",
     behaviorType: "VARROA_STRESSED",
@@ -144,12 +259,12 @@ const SIMULATED_HIVES: HiveSimulationProfile[] = [
     hiveCode: "Hive-001",
     locationName: "Kangra Valley Apiary Node #2 (Himachal Pradesh)",
     scenarioName: "Peak Spring Nectar Flow (Active Foraging + Weight Gain)",
-    baseTemp: 35.1,        // Ideal brood thermoregulation
+    baseTemp: 35.1,
     baseHum: 61.0,
-    baseWeight: 42.4,      // Growing +0.8kg/day
+    baseWeight: 42.4,
     basePressure: 1014.0,
-    baseDominantHz: 224.0, // Normal Queenright drone
-    baseEntropy: 0.28,      // Perfectly harmonic
+    baseDominantHz: 224.0,
+    baseEntropy: 0.28,
     baseBatteryV: 4.18,
     beeColonyType: "Apis mellifera",
     behaviorType: "SPRING_FORAGING",
@@ -162,7 +277,7 @@ const SIMULATED_HIVES: HiveSimulationProfile[] = [
     baseHum: 71.0,
     baseWeight: 26.8,
     basePressure: 1012.5,
-    baseDominantHz: 465.0, // Queenless harmonic distress piping
+    baseDominantHz: 465.0,
     baseEntropy: 0.65,
     baseBatteryV: 3.88,
     beeColonyType: "Apis cerana indica",
@@ -172,22 +287,77 @@ const SIMULATED_HIVES: HiveSimulationProfile[] = [
     hiveCode: "HC-HIVE-08",
     locationName: "Sonipat Apiary Node, Sector 5 (Haryana)",
     scenarioName: "Pre-Swarm Acoustic Surge (365Hz Scout Piping -> Absconding)",
-    baseTemp: 35.8,        // Congested cluster heat
+    baseTemp: 35.8,
     baseHum: 64.0,
-    baseWeight: 44.8,      // Drops -2.8kg during departure
-    basePressure: 1010.5,  // Slight pressure dip
-    baseDominantHz: 362.0, // Pre-swarm buzz frequency
+    baseWeight: 44.8,
+    basePressure: 1010.5,
+    baseDominantHz: 362.0,
     baseEntropy: 0.58,
     baseBatteryV: 4.05,
     beeColonyType: "Apis mellifera",
     behaviorType: "SWARM_PREPARATION",
   },
+  {
+    hiveCode: "HC-HIVE-7776",
+    locationName: "Shahi Litchi Orchards, Muzaffarpur (Bihar)",
+    scenarioName: "High Surplus Accumulation (Litchi Honey Flow + Harvest Ready)",
+    baseTemp: 34.6,
+    baseHum: 62.0,
+    baseWeight: 42.5,
+    basePressure: 1013.8,
+    baseDominantHz: 215.0,
+    baseEntropy: 0.29,
+    baseBatteryV: 4.15,
+    beeColonyType: "Apis cerana indica",
+    behaviorType: "HARVEST_PLATEAU",
+  },
+  {
+    hiveCode: "HC-HIVE-07",
+    locationName: "Rai Agro Zone, Sonipat (Haryana)",
+    scenarioName: "Multi-Flora Forest Flow (Optimal Maturation)",
+    baseTemp: 34.5,
+    baseHum: 62.0,
+    baseWeight: 39.2,
+    basePressure: 1013.0,
+    baseDominantHz: 232.0,
+    baseEntropy: 0.33,
+    baseBatteryV: 4.10,
+    beeColonyType: "Apis cerana indica",
+    behaviorType: "HARVEST_PLATEAU",
+  },
 ];
 
 // Configuration
-const DEFAULT_ENDPOINT = process.env.API_ENDPOINT || "http://localhost:3000/api/iot/readings";
+const DEFAULT_ENDPOINT =
+  process.env.API_ENDPOINT ||
+  (process.env.NODE_ENV === "production"
+    ? "https://honey-chan.vercel.app/api/iot/readings"
+    : "http://localhost:3000/api/iot/readings");
 const IOT_DEVICE_KEY = process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
-const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || "5000", 10);
+const INTERVAL_MS = parseInt(process.env.INTERVAL_MS || "30000", 10);
+const PORT = parseInt(process.env.PORT || "8080", 10);
+
+/**
+ * Dynamically queries the backend to discover all registered hives across all beekeepers.
+ */
+async function fetchActiveHivesFromApi(targetUrl: string): Promise<HiveSimulationProfile[] | null> {
+  try {
+    const res = await fetch(targetUrl, {
+      method: "GET",
+      headers: {
+        "x-device-key": IOT_DEVICE_KEY,
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { hives?: any[] };
+    if (Array.isArray(data.hives) && data.hives.length > 0) {
+      return data.hives.map((h) => deriveHiveProfile(h));
+    }
+  } catch (err: any) {
+    // network or dev fallback
+  }
+  return null;
+}
 
 // ANSI Terminal Colors
 const C = {
@@ -537,16 +707,31 @@ async function transmitTelemetry(profile: HiveSimulationProfile, targetUrl: stri
 }
 
 /**
- * Main Simulator Runner
+ * Main Simulator Runner: Multi-Beekeeper Dynamic Staggered Fleet
  */
 async function main() {
   const args = process.argv.slice(2);
   const isBurstMode = args.includes("--burst") || args.includes("-b");
   const targetHiveArg = args.find((a) => a.startsWith("--hive="))?.split("=")[1];
 
-  let hivesToRun = SIMULATED_HIVES;
+  console.log(`\n${C.bright}${C.yellow}══════════════════════════════════════════════════════════════════════════════${C.reset}`);
+  console.log(`${C.bright}${C.green}🐝 HoneyChain Dynamic Multi-Beekeeper IoT Fleet Simulator (v2.5)${C.reset}`);
+  console.log(`${C.dim}Sensors: BME280 + Load Cell HX711 + INMP441 MEMS Mic + TP4056 Solar BMS + UrBAN TinyML${C.reset}`);
+  console.log(`${C.yellow}══════════════════════════════════════════════════════════════════════════════${C.reset}`);
+  console.log(`📡 Ingestion Target : ${C.cyan}${DEFAULT_ENDPOINT}${C.reset}`);
+  console.log(`🔐 Device API Key   : ${C.dim}${IOT_DEVICE_KEY}${C.reset}`);
+
+  // Fetch initial fleet of hives from database across all beekeepers!
+  let hivesToRun = await fetchActiveHivesFromApi(DEFAULT_ENDPOINT);
+  if (!hivesToRun || hivesToRun.length === 0) {
+    console.log(`${C.yellow}⚠️ Could not connect to API or no hives returned. Using default apiary profiles.${C.reset}`);
+    hivesToRun = FALLBACK_HIVES;
+  } else {
+    console.log(`${C.bright}${C.green}✅ Discovered ${hivesToRun.length} live registered hives across all beekeeper accounts!${C.reset}`);
+  }
+
   if (targetHiveArg) {
-    hivesToRun = SIMULATED_HIVES.filter(
+    hivesToRun = hivesToRun.filter(
       (h) => h.hiveCode.toLowerCase() === targetHiveArg.toLowerCase()
     );
     if (hivesToRun.length === 0) {
@@ -555,16 +740,10 @@ async function main() {
     }
   }
 
-  console.log(`\n${C.bright}${C.yellow}══════════════════════════════════════════════════════════════════════════════${C.reset}`);
-  console.log(`${C.bright}${C.green}🐝 HoneyChain IoT Telemetry & Edge AI/ML Multi-Hive Simulator (v2.4)${C.reset}`);
-  console.log(`${C.dim}BOM: BME280 + Load Cell HX711 + INMP441 MEMS Mic + TP4056 Solar BMS + ESP32-S3 INT8 TinyML${C.reset}`);
-  console.log(`${C.yellow}══════════════════════════════════════════════════════════════════════════════${C.reset}`);
-  console.log(`📡 Ingestion Target : ${C.cyan}${DEFAULT_ENDPOINT}${C.reset}`);
-  console.log(`🔐 Device API Key   : ${C.dim}${IOT_DEVICE_KEY}${C.reset}`);
-  console.log(`⏱️ Loop Interval    : ${INTERVAL_MS}ms ${isBurstMode ? "(Single Burst Mode)" : "(Continuous Daemon)"}`);
-  console.log(`🏠 Active Hives (${hivesToRun.length}):`);
+  console.log(`⏱️ Base Interval    : ${INTERVAL_MS}ms (Staggered independent transmissions per node)`);
+  console.log(`🏠 Active Fleet (${hivesToRun.length} Hives across apiaries):`);
   hivesToRun.forEach((h) => {
-    console.log(`   • ${C.bright}${h.hiveCode.padEnd(11)}${C.reset} | ${h.locationName} -> ${C.cyan}${h.scenarioName}${C.reset}`);
+    console.log(`   • ${C.bright}${h.hiveCode.padEnd(14)}${C.reset} | ${h.locationName} -> ${C.cyan}${h.scenarioName}${C.reset} [Base Wt: ${h.baseWeight}kg]`);
   });
   console.log(`──────────────────────────────────────────────────────────────────────────────\n`);
 
@@ -577,17 +756,84 @@ async function main() {
     process.exit(0);
   }
 
-  // Continuous streaming daemon
-  const cycle = async () => {
-    globalTick++;
-    for (const hive of hivesToRun) {
-      await transmitTelemetry(hive, DEFAULT_ENDPOINT);
-    }
-  };
+  // ── Start HTTP Health & Status Web Service (Render Free Tier Web Service Binding) ──
+  let lastTransmittedHive = "";
+  const healthServer = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify(
+        {
+          status: "ONLINE",
+          service: "HoneyChain 24/7 Virtual ESP32 Fleet Gateway",
+          version: "2.5.0",
+          uptimeSeconds: Math.floor(process.uptime()),
+          globalTick,
+          intervalMs: INTERVAL_MS,
+          targetEndpoint: DEFAULT_ENDPOINT,
+          activeHivesCount: hivesToRun.length,
+          lastTransmittedHive,
+          hives: hivesToRun.map((h) => ({
+            code: h.hiveCode,
+            location: h.locationName,
+            scenario: h.scenarioName,
+            behavior: h.behaviorType,
+            baseWeightKg: h.baseWeight,
+            baseTempC: h.baseTemp,
+          })),
+          timestamp: new Date().toISOString(),
+        },
+        null,
+        2
+      )
+    );
+  });
 
-  // Run immediate first cycle, then interval
-  await cycle();
-  setInterval(cycle, INTERVAL_MS);
+  healthServer.listen(PORT, "0.0.0.0", () => {
+    console.log(
+      `${C.bright}${C.green}🌐 Cloud Health Server listening on http://0.0.0.0:${PORT} (Render Free Tier Ready)${C.reset}`
+    );
+  });
+
+  // Continuous Staggered Multi-Beekeeper Streaming Loop
+  // Each hive transmits at its own distinct timestamp with natural network jitter
+  let discoveryCounter = 0;
+
+  while (true) {
+    globalTick++;
+    discoveryCounter++;
+
+    // Every 5 cycles (~3-5 minutes), refresh hive list from DB to pick up any newly registered hives!
+    if (discoveryCounter >= 5) {
+      discoveryCounter = 0;
+      const refreshed = await fetchActiveHivesFromApi(DEFAULT_ENDPOINT);
+      if (refreshed && refreshed.length > 0) {
+        if (targetHiveArg) {
+          hivesToRun = refreshed.filter((h) => h.hiveCode.toLowerCase() === targetHiveArg.toLowerCase());
+        } else {
+          hivesToRun = refreshed;
+        }
+      }
+    }
+
+    // Staggered interval between each hive transmission (e.g. 3.5 to 8 seconds)
+    // Avoids sending all hives at the same time and simulates individual real ESP32 boards!
+    const delayPerHive = Math.max(3500, Math.min(10000, Math.floor(INTERVAL_MS / Math.max(1, hivesToRun.length))));
+
+    for (let i = 0; i < hivesToRun.length; i++) {
+      const hive = hivesToRun[i];
+      lastTransmittedHive = hive.hiveCode;
+      await transmitTelemetry(hive, DEFAULT_ENDPOINT);
+
+      // Realistic physical network jitter between individual ESP32s
+      if (i < hivesToRun.length - 1) {
+        const jitter = Math.floor(Math.random() * 800 - 400); // +/- 400ms jitter
+        await new Promise((r) => setTimeout(r, Math.max(2000, delayPerHive + jitter)));
+      }
+    }
+
+    // Small breather between full fleet cycles
+    await new Promise((r) => setTimeout(r, Math.max(3000, delayPerHive)));
+  }
 }
 
 main().catch((e) => {

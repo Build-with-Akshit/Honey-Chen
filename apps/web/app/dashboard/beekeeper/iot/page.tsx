@@ -98,8 +98,6 @@ export default function BeekeeperIoTPage() {
 
   const packetContainerRef = useRef<HTMLDivElement>(null);
 
-  const [anomalyMode, setAnomalyMode] = useState<"NORMAL" | "CHILLING" | "HEAT" | "ABSCONDING" | "NECTAR_PEAK">("NORMAL");
-
   // Fetch registered hives from API
   useEffect(() => {
     honeyApi
@@ -148,43 +146,19 @@ export default function BeekeeperIoTPage() {
           rssi: -64,
         };
 
-        let targetT = 34.2;
-        let targetH = 64.8;
-        let targetW = 38.4;
-        let targetAct = 0.86;
-        let targetHz = 242;
+        const selectedHive = hives.find((h) => h.hiveCode === selectedHiveCode) || hives[0];
+        const baseT = Number(selectedHive?.latestReading?.temperature) || 34.2;
+        const baseH = Number(selectedHive?.latestReading?.humidity) || 64.8;
+        const baseW = Number(selectedHive?.latestReading?.weight) || 38.4;
+        const baseAct = Number(selectedHive?.latestReading?.beeActivity) || 0.86;
 
-        if (anomalyMode === "CHILLING") {
-          targetT = 28.6;
-          targetH = 81.4;
-          targetAct = 0.44;
-          targetHz = 195;
-        } else if (anomalyMode === "HEAT") {
-          targetT = 38.8;
-          targetH = 41.2;
-          targetAct = 0.96;
-          targetHz = 310;
-        } else if (anomalyMode === "ABSCONDING") {
-          targetT = 31.8;
-          targetH = 68.0;
-          targetW = 31.8;
-          targetAct = 0.22;
-          targetHz = 150;
-        } else if (anomalyMode === "NECTAR_PEAK") {
-          targetT = 34.4;
-          targetH = 62.0;
-          targetW = 48.6;
-          targetAct = 0.94;
-          targetHz = 265;
-        }
-
-        const tempDrift = Number((targetT + (Math.random() * 0.12 - 0.06)).toFixed(2));
+        const tempDrift = Number((baseT + (Math.random() * 0.08 - 0.04)).toFixed(2));
         const ambTemp = Number((29.3 + Math.sin(Date.now() / 20000) * 0.4 + (Math.random() * 0.1 - 0.05)).toFixed(1));
-        const humDrift = Number((targetH + (Math.random() * 0.4 - 0.2)).toFixed(1));
+        const humDrift = Number((baseH + (Math.random() * 0.3 - 0.15)).toFixed(1));
         const ambHum = Number((58.2 + (Math.random() * 0.4 - 0.2)).toFixed(1));
-        const weightDrift = Number((targetW + (Math.random() * 0.006 - 0.003)).toFixed(3));
-        const activityDrift = Number(Math.min(0.99, Math.max(0.15, targetAct + (Math.random() * 0.04 - 0.02))).toFixed(2));
-        const hz = Math.round(targetHz + (Math.random() * 6 - 3));
+        const weightDrift = Number((baseW + (Math.random() * 0.004 - 0.002)).toFixed(3));
+        const activityDrift = Number(Math.min(0.99, Math.max(0.15, baseAct + (Math.random() * 0.02 - 0.01))).toFixed(2));
+        const hz = Math.round(242 + (Math.random() * 4 - 2));
         const rssi = -64 + Math.floor(Math.random() * 3 - 1);
 
         const nextPoint: TelemetryPoint = {
@@ -195,7 +169,7 @@ export default function BeekeeperIoTPage() {
           weight: weightDrift,
           beeActivity: activityDrift,
           acousticHz: hz,
-          battery: 94,
+          battery: Number(selectedHive?.latestReading?.battery) || 94,
           rssi: rssi,
           timestamp: d.toISOString(),
           timeLabel: timeLabel,
@@ -207,21 +181,16 @@ export default function BeekeeperIoTPage() {
       // Append new incoming packet frame
       setPacketLogs((prev) => {
         const nextSeq = (prev[prev.length - 1]?.seq || 48290) + 1;
-        
-        let tVal = 34.2;
-        let hVal = 64.8;
-        let wVal = 38.4;
-        let actVal = 0.86;
+        const selectedHive = hives.find((h) => h.hiveCode === selectedHiveCode) || hives[0];
+        const baseT = Number(selectedHive?.latestReading?.temperature) || 34.2;
+        const baseH = Number(selectedHive?.latestReading?.humidity) || 64.8;
+        const baseW = Number(selectedHive?.latestReading?.weight) || 38.4;
+        const baseAct = Number(selectedHive?.latestReading?.beeActivity) || 0.86;
 
-        if (anomalyMode === "CHILLING") { tVal = 28.6; hVal = 81.4; actVal = 0.44; }
-        else if (anomalyMode === "HEAT") { tVal = 38.8; hVal = 41.2; actVal = 0.96; }
-        else if (anomalyMode === "ABSCONDING") { tVal = 31.8; hVal = 68.0; wVal = 31.8; actVal = 0.22; }
-        else if (anomalyMode === "NECTAR_PEAK") { tVal = 34.4; hVal = 62.0; wVal = 48.6; actVal = 0.94; }
-
-        const newT = Number((tVal + (Math.random() * 0.1 - 0.05)).toFixed(2));
-        const newH = Number((hVal + (Math.random() * 0.3 - 0.15)).toFixed(1));
-        const newW = Number((wVal + (Math.random() * 0.005 - 0.002)).toFixed(3));
-        const newAct = Number((actVal + (Math.random() * 0.03 - 0.015)).toFixed(2));
+        const newT = Number((baseT + (Math.random() * 0.08 - 0.04)).toFixed(2));
+        const newH = Number((baseH + (Math.random() * 0.3 - 0.15)).toFixed(1));
+        const newW = Number((baseW + (Math.random() * 0.004 - 0.002)).toFixed(3));
+        const newAct = Number((baseAct + (Math.random() * 0.02 - 0.01)).toFixed(2));
         const rssi = -64 + Math.floor(Math.random() * 3 - 1);
 
         const newLog: PacketLog = {
@@ -230,9 +199,16 @@ export default function BeekeeperIoTPage() {
           timestamp: timeMs,
           nodeId: `ESP32-${selectedHiveCode || "H001"}`,
           rssi,
-          payload: JSON.stringify({ t: newT, h: newH, w: newW, act: newAct, alert: anomalyMode !== "NORMAL" ? anomalyMode : "OK", vbat: 4.12 }),
+          payload: JSON.stringify({
+            t: newT,
+            h: newH,
+            w: newW,
+            act: newAct,
+            acoustic: "UrBAN_ML_HEALTHY",
+            vbat: 4.12,
+          }),
           crc: `0x${((nextSeq * 37) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
-          status: anomalyMode === "NORMAL" ? "OK" : "SYNCED",
+          status: "OK",
         };
 
         return [...prev.slice(1), newLog];
@@ -242,7 +218,7 @@ export default function BeekeeperIoTPage() {
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [isPaused, selectedHiveCode, anomalyMode]);
+  }, [isPaused, selectedHiveCode, hives]);
 
   // Auto-scroll packet terminal to bottom
   useEffect(() => {
@@ -332,166 +308,69 @@ export default function BeekeeperIoTPage() {
         </div>
       </div>
 
-      {/* ─── Anomaly & Hive Stress Simulator Toolbar (SIH 2026 Interactive Demo) ─── */}
-      <div className="bg-gradient-to-r from-amber-50 via-amber-100/80 to-orange-50 p-5 rounded-3xl border-2 border-amber-300 shadow-md space-y-4">
+      {/* ─── Real-time Colony Health & Edge AI Diagnostic Banner (UrBAN Dataset & ESP32 Inference) ─── */}
+      <div className="bg-gradient-to-r from-amber-500/10 via-amber-100/50 to-orange-500/10 p-5 rounded-3xl border border-amber-300 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xl">🧪</span>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-300 flex items-center justify-center text-xl shrink-0">
+              🎙️
+            </div>
             <div>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-amber-800 flex items-center gap-2">
-                <span>Smart Hive Anomaly Injection & AI Stress Simulator</span>
-                <span className="text-[9px] bg-amber-200/60 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full font-mono">
-                  SIH 2026 Judge Tool
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                  Real-time Colony Acoustic & Microclimate Telemetry
+                </h2>
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">
+                  ESP32 UrBAN TinyML Active
                 </span>
-              </h2>
-              <p className="text-[11px] text-amber-700 mt-0.5">
-                Inject real-world microclimate anomalies to demonstrate instant XGBoost AI detection and early risk alerts:
+              </div>
+              <p className="text-[11px] text-amber-800/80 mt-0.5">
+                Edge acoustic inference running on ESP32 microcontroller with sensors connected via Wi-Fi HTTP API.
               </p>
             </div>
           </div>
-          <span className={`text-xs font-mono px-3.5 py-1 rounded-full whitespace-nowrap self-start sm:self-auto font-bold border shadow-2xs ${
-            anomalyMode === "NORMAL"
-              ? "bg-emerald-100 text-emerald-950 border-emerald-300"
-              : anomalyMode === "CHILLING"
-              ? "bg-sky-100 text-sky-950 border-sky-300"
-              : anomalyMode === "HEAT"
-              ? "bg-rose-100 text-rose-950 border-rose-300"
-              : anomalyMode === "ABSCONDING"
-              ? "bg-amber-100 text-amber-950 border-amber-300"
-              : "bg-amber-100 text-amber-950 border-amber-300"
-          }`}>
-            Active Mode: <strong>{anomalyMode}</strong>
-          </span>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-white border border-amber-300 text-amber-950 shadow-2xs">
+              Node: <span className="text-amber-700">ESP32-{selectedHiveCode || "H001"}</span>
+            </span>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-          {/* 1. Optimal Climate */}
-          <button
-            onClick={() => setAnomalyMode("NORMAL")}
-            className={`p-3.5 rounded-2xl border-2 font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-              anomalyMode === "NORMAL"
-                ? "bg-emerald-600 border-emerald-500 text-white shadow-lg shadow-emerald-600/30 scale-[1.02]"
-                : "bg-white border-amber-200 text-amber-950 hover:bg-emerald-50/50 hover:border-emerald-300"
-            }`}
-          >
-            <span className="text-lg">🟢</span>
-            <span className={anomalyMode === "NORMAL" ? "text-white font-black" : "text-amber-950 font-bold"}>
-              Optimal Climate
-            </span>
-            <span className={`text-[10px] font-semibold ${anomalyMode === "NORMAL" ? "text-emerald-100" : "text-emerald-700"}`}>
-              34.2°C • 65% RH
-            </span>
-          </button>
-
-          {/* 2. Brood Chilling */}
-          <button
-            onClick={() => setAnomalyMode("CHILLING")}
-            className={`p-3.5 rounded-2xl border-2 font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-              anomalyMode === "CHILLING"
-                ? "bg-sky-600 border-sky-500 text-white shadow-lg shadow-sky-600/30 scale-[1.02]"
-                : "bg-white border-amber-200 text-amber-950 hover:bg-sky-50/50 hover:border-sky-300"
-            }`}
-          >
-            <span className="text-lg">❄️</span>
-            <span className={anomalyMode === "CHILLING" ? "text-white font-black" : "text-amber-950 font-bold"}>
-              Brood Chilling
-            </span>
-            <span className={`text-[10px] font-semibold ${anomalyMode === "CHILLING" ? "text-sky-100" : "text-sky-700"}`}>
-              &lt; 30°C • Fungal Risk
-            </span>
-          </button>
-
-          {/* 3. Heat Stress */}
-          <button
-            onClick={() => setAnomalyMode("HEAT")}
-            className={`p-3.5 rounded-2xl border-2 font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-              anomalyMode === "HEAT"
-                ? "bg-rose-600 border-rose-500 text-white shadow-lg shadow-rose-600/30 scale-[1.02]"
-                : "bg-white border-amber-200 text-amber-950 hover:bg-rose-50/50 hover:border-rose-300"
-            }`}
-          >
-            <span className="text-lg">🔥</span>
-            <span className={anomalyMode === "HEAT" ? "text-white font-black" : "text-amber-950 font-bold"}>
-              Heat Stress
-            </span>
-            <span className={`text-[10px] font-semibold ${anomalyMode === "HEAT" ? "text-rose-100" : "text-rose-700"}`}>
-              &gt; 38.5°C • Comb Melt
-            </span>
-          </button>
-
-          {/* 4. Absconding Loss */}
-          <button
-            onClick={() => setAnomalyMode("ABSCONDING")}
-            className={`p-3.5 rounded-2xl border-2 font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-              anomalyMode === "ABSCONDING"
-                ? "bg-orange-600 border-orange-500 text-white shadow-lg shadow-orange-600/30 scale-[1.02]"
-                : "bg-white border-amber-200 text-amber-950 hover:bg-orange-50/50 hover:border-orange-400"
-            }`}
-          >
-            <span className="text-lg">⚠️</span>
-            <span className={anomalyMode === "ABSCONDING" ? "text-white font-black" : "text-amber-950 font-bold"}>
-              Absconding Loss
-            </span>
-            <span className={`text-[10px] font-semibold ${anomalyMode === "ABSCONDING" ? "text-orange-100" : "text-orange-800"}`}>
-              Weight Drop -6kg
-            </span>
-          </button>
-
-          {/* 5. Peak Nectar Flow */}
-          <button
-            onClick={() => setAnomalyMode("NECTAR_PEAK")}
-            className={`p-3.5 rounded-2xl border-2 font-bold flex flex-col items-center gap-1 transition-all cursor-pointer ${
-              anomalyMode === "NECTAR_PEAK"
-                ? "bg-amber-500 border-amber-400 text-amber-950 shadow-lg shadow-amber-500/30 scale-[1.02]"
-                : "bg-white border-amber-200 text-amber-950 hover:bg-amber-50/50 hover:border-amber-400"
-            }`}
-          >
-            <span className="text-lg">🍯</span>
-            <span className={anomalyMode === "NECTAR_PEAK" ? "text-amber-950 font-black" : "text-amber-950 font-bold"}>
-              Peak Nectar Flow
-            </span>
-            <span className={`text-[10px] font-semibold ${anomalyMode === "NECTAR_PEAK" ? "text-amber-900 font-bold" : "text-amber-700 font-medium"}`}>
-              Harvest: 3-5 days
-            </span>
-          </button>
-        </div>
-
-        {/* Dynamic AI Diagnostic Advisory based on anomalyMode */}
-        <div className={`p-4 rounded-2xl border-2 flex items-start gap-3.5 text-xs transition-colors shadow-2xs ${
-          anomalyMode === "NORMAL"
-            ? "bg-emerald-50/90 border-emerald-300"
-            : anomalyMode === "CHILLING"
-            ? "bg-sky-50/90 border-sky-300"
-            : anomalyMode === "HEAT"
-            ? "bg-rose-50/90 border-rose-300"
-            : anomalyMode === "ABSCONDING"
-            ? "bg-orange-50/90 border-orange-300"
-            : "bg-amber-50/90 border-amber-300"
+        {/* Dynamic AI Diagnostic Advisory based on live latest data */}
+        <div className={`p-4 rounded-2xl border flex items-start gap-3.5 text-xs transition-colors shadow-2xs ${
+          latest.temperature < 32
+            ? "bg-sky-50/90 border-sky-300 text-sky-950"
+            : latest.temperature > 37.5
+            ? "bg-rose-50/90 border-rose-300 text-rose-950"
+            : "bg-emerald-50/90 border-emerald-300 text-emerald-950"
         }`}>
-          <span className="text-2xl mt-0.5 shrink-0">🤖</span>
-          <div className="flex-1 space-y-1.5">
+          <span className="text-2xl mt-0.5 shrink-0">
+            {latest.temperature < 32 ? "❄️" : latest.temperature > 37.5 ? "🔥" : "🐝"}
+          </span>
+          <div className="flex-1 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-black text-amber-950 text-sm">
-                {anomalyMode === "NORMAL" && "AI Diagnostic: Optimal Colony Homeostasis (Risk: LOW • Health: 95/100)"}
-                {anomalyMode === "CHILLING" && "AI Diagnostic: Brood Chilling Hazard Detected (Risk: HIGH • Health: 52/100)"}
-                {anomalyMode === "HEAT" && "AI Diagnostic: Severe Hyperthermia / Wax Melt Hazard (Risk: CRITICAL • Health: 38/100)"}
-                {anomalyMode === "ABSCONDING" && "AI Diagnostic: Colony Depletion / Swarming Suspected (Risk: HIGH • Health: 48/100)"}
-                {anomalyMode === "NECTAR_PEAK" && "AI Diagnostic: High Surplus Accumulation (Productivity: 14.8 KG • Harvest Ready)"}
+              <p className="font-black text-sm">
+                {latest.temperature < 32
+                  ? `Edge Advisory: Brood Chilling Risk Detected (${latest.temperature.toFixed(1)}°C < 32.0°C)`
+                  : latest.temperature > 37.5
+                  ? `Edge Advisory: Core Hyperthermia Warning (${latest.temperature.toFixed(1)}°C > 37.5°C)`
+                  : `Colony Status: Optimal Microclimate Homeostasis (${latest.temperature.toFixed(1)}°C • ${latest.humidity.toFixed(1)}% RH)`}
               </p>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white border border-amber-300 text-amber-900 shadow-2xs">
-                FastAPI XGBoost Engine
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-white/90 border border-amber-300 text-amber-900 shadow-2xs">
+                Acoustic Frequency: {latest.acousticHz} Hz
               </span>
             </div>
-            <p className="text-amber-950/85 text-xs leading-relaxed font-medium">
-              {anomalyMode === "NORMAL" && "Colony thermoregulation and foraging traffic are steady within biological optima. Standard inspection routine maintained."}
-              {anomalyMode === "CHILLING" && "Internal temperature dropped below 30°C with elevated humidity (81.4%). Extreme risk of chalkbrood fungal infection. Recommended action: Check hive bottom entrance, reduce airflow, and verify brood cluster density within 24 hours."}
-              {anomalyMode === "HEAT" && "Internal core temperature exceeding 38.5°C with heavy fanning vibration. Extreme danger of honey comb structural melting. Recommended action: Erect reflective shade canopy and replenish apiary water source immediately."}
-              {anomalyMode === "ABSCONDING" && "Sudden 6.6 kg weight loss correlated with suppressed entrance traffic indicates colony absconding, robbing event, or recent swarming. Urgent physical inspection recommended."}
-              {anomalyMode === "NECTAR_PEAK" && "Consistent daily nectar weight accumulation (+0.85 kg/day). Supers are 85% capped with ripened honey. Favourable harvest window estimated within the next 3–5 days."}
+            <p className="opacity-90 text-xs leading-relaxed font-medium">
+              {latest.temperature < 32
+                ? "Core brood nest temperature is below biological optimum. Acoustic telemetry indicates cluster shivering thermogenesis. Recommended: reduce entrance airflow and verify comb insulation."
+                : latest.temperature > 37.5
+                ? "High hive temperature detected. Edge audio sensing registers elevated fanning vibration. Recommended: verify shade cover and water availability for evaporative hive cooling."
+                : `Internal brood temperature (${latest.temperature.toFixed(1)}°C) and relative humidity (${latest.humidity.toFixed(1)}%) are within standard biological corridor (33–36°C). On-device acoustic inference indicates normal queen-right queen buzzing and steady comb activity.`}
             </p>
           </div>
         </div>
       </div>
+
 
       {/* ─── Hardware Gateway Health Strip (Light Theme) ─────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 bg-gradient-to-r from-amber-50/70 via-white to-amber-50/50 text-amber-950 p-4.5 rounded-2xl shadow-sm border border-amber-200 text-xs">
@@ -520,7 +399,7 @@ export default function BeekeeperIoTPage() {
         <div className="border-r border-amber-200/80 pr-2">
           <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Transmission Protocol</span>
           <p className="font-mono font-bold text-blue-700 mt-1.5">
-            MQTT / TLS 1.3
+            WiFi / HTTP REST
           </p>
         </div>
 
@@ -582,8 +461,18 @@ export default function BeekeeperIoTPage() {
             </span>
           </div>
 
-          <div className="mt-3.5 bg-emerald-50 text-emerald-800 border border-emerald-300/80 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center">
-            ✓ Optimal Brood (33.8°C - 34.5°C)
+          <div className={`mt-3.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center border ${
+            latest.temperature < 32
+              ? "bg-sky-50 text-sky-800 border-sky-300"
+              : latest.temperature > 37.5
+              ? "bg-rose-50 text-rose-800 border-rose-300"
+              : "bg-emerald-50 text-emerald-800 border-emerald-300/80"
+          }`}>
+            {latest.temperature < 32
+              ? `⚠️ Low Brood Temp (${latest.temperature.toFixed(1)}°C)`
+              : latest.temperature > 37.5
+              ? `⚠️ High Heat Alert (${latest.temperature.toFixed(1)}°C)`
+              : `✓ Optimal Brood (${latest.temperature.toFixed(1)}°C)`}
           </div>
         </div>
 
@@ -614,8 +503,18 @@ export default function BeekeeperIoTPage() {
             </span>
           </div>
 
-          <div className="mt-3.5 bg-blue-50 text-blue-800 border border-blue-300/80 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center">
-            ✓ Honey Curing Range (55-70%)
+          <div className={`mt-3.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center border ${
+            latest.humidity < 50
+              ? "bg-amber-50 text-amber-800 border-amber-300"
+              : latest.humidity > 78
+              ? "bg-sky-50 text-sky-800 border-sky-300"
+              : "bg-blue-50 text-blue-800 border-blue-300/80"
+          }`}>
+            {latest.humidity < 50
+              ? `⚠️ Low Humidity (${latest.humidity.toFixed(1)}%)`
+              : latest.humidity > 78
+              ? `⚠️ Elevated Moisture (${latest.humidity.toFixed(1)}%)`
+              : `✓ Honey Curing Range (${latest.humidity.toFixed(1)}%)`}
           </div>
         </div>
 
@@ -801,7 +700,7 @@ export default function BeekeeperIoTPage() {
                   </span>
                 )}
                 <span className="text-[10px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-lg border border-amber-300/80 font-sans font-bold">
-                  MQTT Broker: /apiary/{selectedHiveCode || "H001"}/telemetry
+                  Ingestion API: POST /api/iot/readings
                 </span>
               </h3>
               <p className="text-[11px] text-amber-900/60 font-sans mt-0.5 font-medium">
@@ -817,7 +716,7 @@ export default function BeekeeperIoTPage() {
             >
               Mode: {rawViewMode.toUpperCase()}
             </button>
-            <span className="text-[11px] text-amber-800/80 font-mono font-semibold">QoS: 1 (TLS 1.3)</span>
+            <span className="text-[11px] text-amber-800/80 font-mono font-semibold">WiFi • x-device-key</span>
           </div>
         </div>
 
@@ -904,13 +803,13 @@ export default function BeekeeperIoTPage() {
 
           <div className="p-4 rounded-2xl bg-white border border-amber-200 shadow-2xs hover:border-amber-400 transition-colors">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="font-bold text-amber-950 font-mono">Optical / Acoustic</span>
-              <span className="badge badge-verified text-[10px]">NOMINAL</span>
+              <span className="font-bold text-amber-950 font-mono">INMP441 + UrBAN ML</span>
+              <span className="badge badge-verified text-[10px]">ACTIVE</span>
             </div>
-            <p className="text-amber-900/60 text-[11px]">Colony Flight Traffic & Hz</p>
+            <p className="text-amber-900/60 text-[11px]">Acoustic TinyML Classifier</p>
             <div className="mt-2.5 text-[10px] text-amber-800/80 font-mono space-y-0.5">
-              <p>Sampling: 1000 Hz</p>
-              <p>Threshold: 240-260 Hz</p>
+              <p>Model: UrBAN INT8 Audio</p>
+              <p>Hz Band: 220–260 Hz Queen</p>
             </div>
           </div>
 

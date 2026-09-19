@@ -50,6 +50,43 @@ function validateTelemetry(body: TelemetryPayload) {
   return { hiveCode, temperature, humidity, weight, beeActivity, battery };
 }
 
+export async function GET(req: Request) {
+  try {
+    const key = expectedDeviceKey();
+    if (!key) {
+      return NextResponse.json({ error: "Telemetry ingestion is not configured." }, { status: 503 });
+    }
+    const presentedKey = req.headers.get("x-device-key");
+    if (!presentedKey || !secureEquals(presentedKey, key)) {
+      return NextResponse.json({ error: "Unauthorized IoT Gateway device." }, { status: 401 });
+    }
+
+    const hives = await prisma.hive.findMany({
+      where: { status: { not: "DELETED" } },
+      select: {
+        id: true,
+        hiveCode: true,
+        location: true,
+        flowerSource: true,
+        beeColonyType: true,
+        createdAt: true,
+        beekeeper: {
+          select: { id: true, name: true, email: true },
+        },
+        cluster: {
+          select: { id: true, name: true, district: true, state: true },
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+
+    return NextResponse.json({ hives });
+  } catch (error) {
+    console.error("[iot] Failed to fetch active hives list", error);
+    return NextResponse.json({ error: "Failed to fetch active hives." }, { status: 500 });
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const key = expectedDeviceKey();
