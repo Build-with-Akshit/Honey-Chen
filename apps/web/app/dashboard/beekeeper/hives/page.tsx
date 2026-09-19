@@ -225,6 +225,13 @@ export default function BeekeeperHivesPage() {
       setShowAddModal(false);
       setFormError("");
       loadHives();
+      if (typeof window !== "undefined") {
+        localStorage.setItem("honeychain_active_hive", cleaned);
+        window.dispatchEvent(new CustomEvent("honeychain:data-sync"));
+        window.dispatchEvent(
+          new CustomEvent("honeychain:active-hive-change", { detail: { hiveCode: cleaned } })
+        );
+      }
     } catch (err: any) {
       setFormError(err.message || "Failed to register hive");
     } finally {
@@ -237,6 +244,13 @@ export default function BeekeeperHivesPage() {
     try {
       await honeyApi.deleteHive(id);
       loadHives();
+      if (typeof window !== "undefined") {
+        const active = localStorage.getItem("honeychain_active_hive");
+        if (active === code) {
+          localStorage.removeItem("honeychain_active_hive");
+        }
+        window.dispatchEvent(new CustomEvent("honeychain:data-sync"));
+      }
     } catch (err: any) {
       alert("Failed to delete hive: " + err.message);
     }

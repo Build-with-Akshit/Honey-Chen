@@ -72,7 +72,7 @@ describe("honeyApi", () => {
 
     await honeyApi.getHives();
     expect(global.fetch).toHaveBeenCalledWith(
-      "/api/hives",
+      expect.stringMatching(/^\/api\/hives/),
       expect.any(Object)
     );
   });

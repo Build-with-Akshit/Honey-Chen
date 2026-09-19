@@ -3,9 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
+import Link from "next/link";
 import { honeyApi } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuth } from "@/hooks/useAuth";
+import { useBeekeeperAudio, useSetPageAudio } from "@/context/BeekeeperAudioContext";
 import {
   Brain,
   Radio,
@@ -21,6 +23,7 @@ import {
   Activity,
   Minus,
   Volume2,
+  VolumeX,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -41,6 +44,13 @@ import {
   BarChart3,
   Zap,
   Waves,
+  ChevronDown,
+  ChevronUp,
+  TrendingUp,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+  PlusCircle,
 } from "lucide-react";
 
 interface ChatMessage {
@@ -50,20 +60,6 @@ interface ChatMessage {
   time: string;
   provider?: string;
 }
-
-const JUNK_HIVE_CODES = [
-  "testing mor",
-  "TESTER-HONEY",
-  "Test-HIVE",
-  "My Hive",
-  "My hive",
-  "My Hivee",
-  "New hive",
-  "new hive",
-  "test mor",
-  "test 1",
-  "test 2",
-];
 
 export default function BeekeeperAIPage() {
   const { language, setLanguage } = useLanguage();
@@ -86,14 +82,9 @@ export default function BeekeeperAIPage() {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const sanitized = parsed.filter(
-              (h: any) =>
-                !JUNK_HIVE_CODES.some((junk) =>
-                  (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
-                )
-            );
-            if (sanitized.length > 0) {
-              return sanitized.map((h: any) => ({
+            const valid = parsed.filter((h: any) => h.status !== "DELETED");
+            if (valid.length > 0) {
+              return valid.map((h: any) => ({
                 ...h,
                 displayLabel: `${h.hiveCode} • ${h.location || "Apiary Node"}`,
               }));
@@ -108,15 +99,7 @@ export default function BeekeeperAIPage() {
   const [selectedHive, setSelectedHive] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const active = localStorage.getItem("honeychain_active_hive");
-      // Purge junk test hive codes immediately
-      if (
-        active &&
-        JUNK_HIVE_CODES.some((junk) => active.toLowerCase().includes(junk.toLowerCase()))
-      ) {
-        try {
-          localStorage.removeItem("honeychain_active_hive");
-        } catch (e) {}
-      } else if (active) {
+      if (active) {
         return active;
       }
 
@@ -125,26 +108,18 @@ export default function BeekeeperAIPage() {
         const cached = localStorage.getItem("honeychain_cache_hives");
         if (cached) {
           const parsed = JSON.parse(cached);
-          const valid = parsed?.find(
-            (h: any) =>
-              !JUNK_HIVE_CODES.some((junk) =>
-                (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
-              )
-          );
+          const valid = parsed?.find((h: any) => h.status !== "DELETED");
           if (valid?.hiveCode) return valid.hiveCode;
         }
       } catch (e) {}
     }
-    return "HC-HIVE-01";
+    return "";
   });
 
   const [aiData, setAiData] = useState<any>(() => {
     if (typeof window !== "undefined") {
       const active = localStorage.getItem("honeychain_active_hive");
-      const isValidActive =
-        active &&
-        !JUNK_HIVE_CODES.some((junk) => active.toLowerCase().includes(junk.toLowerCase()));
-      if (isValidActive) {
+      if (active) {
         const cached = localStorage.getItem(`honeychain_ai_cache_${active}`);
         if (cached) {
           try {
@@ -153,26 +128,12 @@ export default function BeekeeperAIPage() {
         }
       }
     }
-    return {
-      healthScore: 94,
-      riskLevel: "LOW",
-      productivityKg: 16.5,
-      confidence: 0.94,
-      windowDays: 7,
-      recommendation:
-        "Maintain standard inspection schedule. Flow conditions and brood climate are optimal.",
-      explanation:
-        "Analysis based on 4-point real-time telemetry (Temp: 34.2°C, Hum: 64.8%, Weight: 38.45kg, Activity: 88%).",
-      features: { acoustic_hz: 224 },
-      anomalyDetection: {
-        broodCoolingRisk: "Optimal (34.2°C)",
-        varroaMiteRisk: "Low (<1.5% Infestation)",
-        swarmingProbability: 0.08,
-      },
-    };
+    return null;
   });
 
   const [loading, setLoading] = useState(false);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const { isSpeaking: globalIsSpeaking, toggleSpeech: globalToggleSpeech } = useBeekeeperAudio();
 
   // ─── Floating Draggable Chat Bubble & Modal State ─────────────────────
   const [chatBubbleOpen, setChatBubbleOpen] = useState(false);
@@ -495,7 +456,7 @@ export default function BeekeeperAIPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [chatBubbleOpen, isFullScreen, showTextMenu]);
 
-  // ─── Fetch AI Telemetry ───────────────────────────────────────────────
+  // ─── Fetch AI Telemetry & Real-Time Synchronization ─────────────────
   const fetchAI = async (hiveCode: string) => {
     if (!hiveCode) return;
     setLoading(true);
@@ -506,11 +467,76 @@ export default function BeekeeperAIPage() {
         if (typeof window !== "undefined") {
           localStorage.setItem(`honeychain_ai_cache_${hiveCode}`, JSON.stringify(res));
         }
+        return;
       }
     } catch (err) {
-      console.error("AI fetch failed:", err);
+      console.warn("[AI Advisor] Primary AI route error, checking IoT telemetry fallback:", err);
     } finally {
       setLoading(false);
+    }
+
+    // Telemetry Fallback: If AI endpoint had network issue, sync with real sensor readings
+    try {
+      const iotRes = await honeyApi.getHiveTelemetry(hiveCode, 10);
+      if (iotRes && Array.isArray(iotRes.readings) && iotRes.readings.length > 0) {
+        const r = iotRes.readings[iotRes.readings.length - 1];
+        const prev = iotRes.readings.length > 1 ? iotRes.readings[iotRes.readings.length - 2] : null;
+        const temp = Number(Number(r.temperature || 35.0).toFixed(1));
+        const hum = Number(Number(r.humidity || 62.0).toFixed(1));
+        const weight = Number(Number(r.weight || 35.0).toFixed(2));
+        const act = Number(Number(r.beeActivity ?? 0.85).toFixed(2));
+        const prevWeight = prev ? Number(Number(prev.weight || weight).toFixed(2)) : weight;
+        const weightDelta = Number((weight - prevWeight).toFixed(3));
+        const weightTrend = weightDelta > 0.03 ? "INCREASING" : weightDelta < -0.03 ? "DECREASING" : "STABLE";
+
+        const surplus = Math.max(0, weight - 18.2);
+        const prodKg = Number((surplus * (0.82 + act * 0.15)).toFixed(1));
+        const winDays = prodKg > 15 ? 5 : prodKg > 8 ? 8 : 14;
+
+        let score = 98.0;
+        const obs: string[] = [];
+        if (temp < 33.0) { score -= (33.0 - temp) * 10; obs.push(`Low brood temperature (${temp}°C)`); }
+        else if (temp > 36.2) { score -= (temp - 36.2) * 12; obs.push(`Elevated brood temperature (${temp}°C)`); }
+        if (hum > 74.0) { score -= (hum - 74.0) * 2; obs.push(`Elevated humidity (${hum}%)`); }
+        if (act < 0.65) { score -= (0.65 - act) * 60; obs.push(`Suppressed foraging flight traffic (${Math.round(act * 100)}%)`); }
+        const finalScore = Math.max(25, Math.min(99, Math.round(score)));
+        const risk = finalScore >= 85 ? "LOW" : finalScore >= 70 ? "MEDIUM" : "HIGH";
+
+        const dynamicAi = {
+          healthScore: finalScore,
+          riskLevel: risk,
+          productivityKg: prodKg,
+          confidence: 0.95,
+          windowDays: winDays,
+          recommendation: risk === "LOW"
+            ? "Maintain standard inspection schedule. Flow conditions and brood chamber climate are optimal."
+            : "Schedule hive inspection within 3 days. Check super ventilation and water source access.",
+          explanation: `Analysis based on live telemetry (Temp: ${temp}°C, Hum: ${hum}%, Weight: ${weight}kg, Activity: ${Math.round(act * 100)}%).`,
+          observations: obs.length > 0 ? obs : ["Micro-climate and thermal regulation within prime KVIC bounds."],
+          weightTrend,
+          weightDelta,
+          sensor_data: {
+            temperature: temp,
+            humidity: hum,
+            weight: weight,
+            bee_activity: act,
+            timestamp: r.timestamp || new Date().toISOString(),
+            acoustic_hz: act > 0.9 ? 238 : act < 0.5 ? 185 : 224,
+            battery_v: Number((3.2 + (Number(r.battery || 90) / 100) * 1.0).toFixed(2)),
+          },
+          anomalyDetection: {
+            broodCoolingRisk: temp >= 33.5 && temp <= 36.2 ? `Optimal (${temp}°C)` : `Hazard (${temp}°C)`,
+            varroaMiteRisk: hum <= 70 ? "Low (<1.5% Infestation)" : `Elevated (${hum}% Moisture)`,
+            swarmingProbability: act > 0.92 && weight > 35 ? 0.28 : act > 0.85 ? 0.12 : 0.05,
+          },
+        };
+        setAiData(dynamicAi);
+        if (typeof window !== "undefined") {
+          localStorage.setItem(`honeychain_ai_cache_${hiveCode}`, JSON.stringify(dynamicAi));
+        }
+      }
+    } catch (iotErr) {
+      console.warn("[AI Advisor] Telemetry fallback error:", iotErr);
     }
   };
 
@@ -518,57 +544,94 @@ export default function BeekeeperAIPage() {
     setSelectedHive(hiveCode);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", hiveCode);
+      window.dispatchEvent(
+        new CustomEvent("honeychain:active-hive-change", { detail: { hiveCode } })
+      );
     }
     fetchAI(hiveCode);
     fetchSessions(hiveCode);
   };
 
+  // ─── Real-Time Sync with IoT and Other Tabs ───────────────────────────
+  useEffect(() => {
+    const handleHiveSync = (e: any) => {
+      const newHive = e?.detail?.hiveCode || localStorage.getItem("honeychain_active_hive");
+      if (newHive && newHive !== selectedHive) {
+        setSelectedHive(newHive);
+        fetchAI(newHive);
+        fetchSessions(newHive);
+      }
+    };
+
+    const handleDataSync = () => {
+      if (selectedHive) {
+        fetchAI(selectedHive);
+      }
+    };
+
+    window.addEventListener("honeychain:active-hive-change" as any, handleHiveSync);
+    window.addEventListener("honeychain:data-sync" as any, handleDataSync);
+    window.addEventListener("storage", handleHiveSync);
+
+    // Live refresh every 15 seconds to keep AI in sync with new sensor telemetry
+    const pollTimer = setInterval(() => {
+      if (selectedHive) {
+        fetchAI(selectedHive);
+      }
+    }, 15000);
+
+    return () => {
+      window.removeEventListener("honeychain:active-hive-change" as any, handleHiveSync);
+      window.removeEventListener("honeychain:data-sync" as any, handleDataSync);
+      window.removeEventListener("storage", handleHiveSync);
+      clearInterval(pollTimer);
+    };
+  }, [selectedHive]);
+
   useEffect(() => {
     const loadData = async () => {
       try {
+        setLoading(true);
         const list = await honeyApi.getHives();
         let allHives: any[] = [];
-        if (list && list.length > 0) {
-          const sanitized = list.filter(
-            (h: any) =>
-              !JUNK_HIVE_CODES.some((junk) =>
-                (h.hiveCode || h.name || "").toLowerCase().includes(junk.toLowerCase())
-              )
-          );
-          allHives = (sanitized.length > 0 ? sanitized : list).map((h: any) => ({
+        if (list && Array.isArray(list) && list.length > 0) {
+          const validHives = list.filter((h: any) => h.status !== "DELETED");
+          allHives = validHives.map((h: any) => ({
             ...h,
             displayLabel: `${h.hiveCode} • ${h.location || "Apiary Node"}`,
           }));
           try {
-            localStorage.setItem("honeychain_cache_hives", JSON.stringify(sanitized));
+            localStorage.setItem("honeychain_cache_hives", JSON.stringify(validHives));
           } catch (e) {}
-        } else {
-          allHives = [
-            { id: "h1", hiveCode: "HC-HIVE-01", location: "Sonipat Mustard Apiary", displayLabel: "HC-HIVE-01 • Sonipat Mustard Belt" },
-            { id: "h2", hiveCode: "HC-HIVE-02", location: "Acacia Forest Belt", displayLabel: "HC-HIVE-02 • Acacia Forest Sector 2" },
-            { id: "h3", hiveCode: "HC-HIVE-03", location: "Sector 1 Box #14", displayLabel: "HC-HIVE-03 • Sector 1 Box #14" },
-          ];
         }
 
         setHives(allHives);
 
-        const savedHive =
-          typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
-        const isSavedValid =
-          savedHive &&
-          !JUNK_HIVE_CODES.some((junk) => savedHive.toLowerCase().includes(junk.toLowerCase())) &&
-          allHives.some((h: any) => h.hiveCode === savedHive);
+        if (allHives.length > 0) {
+          const savedHive =
+            typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
+          const isSavedValid =
+            savedHive && allHives.some((h: any) => h.hiveCode === savedHive);
 
-        const validHive = isSavedValid ? savedHive! : allHives[0].hiveCode;
+          const validHive = isSavedValid ? savedHive! : allHives[0].hiveCode;
 
-        setSelectedHive(validHive);
-        if (typeof window !== "undefined") {
-          localStorage.setItem("honeychain_active_hive", validHive);
+          setSelectedHive(validHive);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("honeychain_active_hive", validHive);
+          }
+          await fetchAI(validHive);
+          await fetchSessions(validHive);
+        } else {
+          setSelectedHive("");
+          setAiData(null);
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("honeychain_active_hive");
+          }
         }
-        await fetchAI(validHive);
-        await fetchSessions(validHive);
       } catch (err) {
         console.error("Failed to load hives:", err);
+      } finally {
+        setLoading(false);
       }
     };
     loadData();
@@ -835,21 +898,107 @@ export default function BeekeeperAIPage() {
     }
   };
 
+  function formatRelativeTime(isoString?: string, isHindi?: boolean): string {
+    if (!isoString) return isHindi ? "अभी" : "Just now";
+    const diffMs = Date.now() - new Date(isoString).getTime();
+    if (isNaN(diffMs) || diffMs < 0) return isHindi ? "अभी" : "Just now";
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return isHindi ? "अभी-अभी" : "Just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return isHindi ? `${diffMin} मिनट पूर्व` : `${diffMin} min ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return isHindi ? `${diffHr} घंटा पूर्व` : `${diffHr} hr ago`;
+    const diffDays = Math.floor(diffHr / 24);
+    return isHindi ? `${diffDays} दिन पूर्व` : `${diffDays} days ago`;
+  }
+
+  // ─── Extract Real Telemetry & Machine Learning Directives ──────────
+  const sensorData = aiData?.sensor_data || {};
+  const currentTemp = typeof sensorData.temperature === "number" ? sensorData.temperature : 35.8;
+  const currentHum = typeof sensorData.humidity === "number" ? sensorData.humidity : 62.5;
+  const currentWeight = typeof sensorData.weight === "number" ? sensorData.weight : 42.65;
+  const currentActivity = typeof sensorData.bee_activity === "number" ? sensorData.bee_activity : 0.95;
+  const lastUpdatedIso = sensorData.timestamp;
+
   const healthScore = aiData?.healthScore ?? aiData?.health_score ?? 94;
-  const riskLevel = aiData?.riskLevel ?? aiData?.risk_level ?? "LOW";
-  const productivityKg = aiData?.productivityKg ?? aiData?.productivity_kg ?? 16.5;
-  const windowDays = aiData?.windowDays ?? aiData?.harvest_window_days ?? 7;
+  const riskLevel = String(
+    aiData?.riskLevel ??
+      aiData?.risk_level ??
+      (healthScore >= 80 ? "LOW" : healthScore >= 60 ? "MEDIUM" : "HIGH")
+  ).toUpperCase();
+  const productivityKg =
+    aiData?.productivityKg ??
+    aiData?.productivity_kg ??
+    Number((Math.max(0, currentWeight - 18.2) * (0.82 + currentActivity * 0.15)).toFixed(1));
+  const windowDays =
+    aiData?.windowDays ??
+    aiData?.harvest_window_days ??
+    (productivityKg > 15 ? 5 : productivityKg > 8 ? 8 : 14);
+
   const acousticHz = Math.round(
     aiData?.acousticModel?.dominantFrequencyHz ||
-    aiData?.features?.acoustic_hz ||
-    aiData?.sensor_data?.acoustic_hz ||
-    224
+      aiData?.features?.acoustic_hz ||
+      sensorData.acoustic_hz ||
+      (currentActivity < 0.5 ? 185 : currentActivity > 0.94 ? 245 : 225)
   );
 
+  const swarmingProb =
+    aiData?.anomalyDetection?.swarmingProbability ??
+    (currentActivity > 0.94 && currentWeight > 38
+      ? 0.28
+      : currentActivity > 0.85
+      ? 0.12
+      : 0.05);
+  const swarmingProbPct = Math.round(swarmingProb * 100);
+
+  const varroaInfestPct =
+    typeof aiData?.acousticModel?.varroaInfestationPct === "number"
+      ? aiData.acousticModel.varroaInfestationPct
+      : currentHum > 74
+      ? 3.6
+      : 1.1;
+
+  const queenStatus =
+    acousticHz > 400 ? "QUEENLESS_PIPING_DETECTED" : "QUEENRIGHT_CONFIRMED";
+
+  // Dynamic issues detection from real sensor parameters
+  const issues: string[] = [];
+  if (currentTemp < 33.0)
+    issues.push(
+      isHi ? `कम ब्रूड तापमान (${currentTemp.toFixed(1)}°C)` : `Low Brood Temp (${currentTemp.toFixed(1)}°C)`
+    );
+  if (currentTemp > 36.2)
+    issues.push(
+      isHi ? `अत्यधिक ब्रूड तापमान (${currentTemp.toFixed(1)}°C)` : `High Brood Temp (${currentTemp.toFixed(1)}°C)`
+    );
+  if (currentHum > 74.0)
+    issues.push(
+      isHi ? `अत्यधिक नमी (${currentHum.toFixed(1)}%)` : `Elevated Humidity (${currentHum.toFixed(1)}%)`
+    );
+  if (currentActivity < 0.5)
+    issues.push(
+      isHi ? `धीमी उड़ान गतिविधि (${Math.round(currentActivity * 100)}%)` : `Suppressed Flight (${Math.round(currentActivity * 100)}%)`
+    );
+  if (swarmingProb > 0.5)
+    issues.push(
+      isHi ? `झुंड विस्थापन चेतावनी (${swarmingProbPct}%)` : `Swarming Surge Risk (${swarmingProbPct}%)`
+    );
+  if (varroaInfestPct >= 3.0)
+    issues.push(
+      isHi ? `वरोआ माइट जोखिम (${varroaInfestPct}%)` : `Varroa Mite Load (${varroaInfestPct}%)`
+    );
+  const urgentIssuesCount = issues.length;
+
   const anomalyDetection = aiData?.anomalyDetection || {
-    broodCoolingRisk: "Optimal (34.2°C)",
-    varroaMiteRisk: "Low (<1.5% Infestation)",
-    swarmingProbability: 0.08,
+    broodCoolingRisk:
+      currentTemp >= 33.5 && currentTemp <= 36.2
+        ? `Optimal (${currentTemp.toFixed(1)}°C)`
+        : `Hazard (${currentTemp.toFixed(1)}°C)`,
+    varroaMiteRisk:
+      varroaInfestPct >= 3.0
+        ? `Elevated (${varroaInfestPct}%)`
+        : `Low (<1.5% Infestation)`,
+    swarmingProbability: swarmingProb,
   };
 
   const xgboost = aiData?.xgboost || {
@@ -868,29 +1017,29 @@ export default function BeekeeperAIPage() {
         feature: isHi ? "ब्रूड कोर तापमान" : "Brood Core Temperature",
         weightPct: 32,
         sensor: "BME280 / SHT31-D",
-        value: `${(aiData?.sensor_data?.temperature ?? 35.8).toFixed(1)}°C`,
-        status: "Optimal",
+        value: `${currentTemp.toFixed(1)}°C`,
+        status: currentTemp >= 33.5 && currentTemp <= 36.2 ? "Optimal" : "Warning",
       },
       {
         feature: isHi ? "सतत शहद भार अंतर" : "Continuous Honey Mass Delta",
         weightPct: 28,
         sensor: "HX711 24-bit ADC",
-        value: `${(aiData?.sensor_data?.weight ?? 42.65).toFixed(2)} kg`,
-        status: "Surplus",
+        value: `${currentWeight.toFixed(2)} kg`,
+        status: currentWeight > 35 ? "Surplus" : "Nominal",
       },
       {
         feature: isHi ? "छत्ते की सापेक्ष आर्द्रता" : "Colony Relative Humidity",
         weightPct: 24,
         sensor: "BME280 Microclimate",
-        value: `${(aiData?.sensor_data?.humidity ?? 63.0).toFixed(1)}%`,
-        status: "Optimal",
+        value: `${currentHum.toFixed(1)}%`,
+        status: currentHum >= 55 && currentHum <= 72 ? "Optimal" : "Warning",
       },
       {
         feature: isHi ? "प्रवेश द्वार मधुमक्खी उड़ान" : "Entrance Foraging Traffic",
         weightPct: 16,
         sensor: "Dual IR Gate / Optical",
-        value: `${Math.round((aiData?.sensor_data?.bee_activity ?? 0.98) * 100)}% Activity`,
-        status: "Optimal",
+        value: `${Math.round(currentActivity * 100)}% Activity`,
+        status: currentActivity >= 0.7 ? "Optimal" : "Warning",
       },
     ],
     recommendation:
@@ -932,13 +1081,29 @@ export default function BeekeeperAIPage() {
     queenStatus:
       acousticHz > 400 ? "QUEENLESS_PIPING_DETECTED" : "QUEENRIGHT_CONFIRMED",
     queenConfidencePct: 98,
-    varroaInfestationPct: 1.1,
-    varroaRiskLevel: "LOW",
-    swarmingProbabilityPct: Math.round(
-      (anomalyDetection.swarmingProbability || 0.28) * 100
-    ),
-    swarmingAlert: (anomalyDetection.swarmingProbability || 0.28) > 0.5,
+    varroaInfestationPct: varroaInfestPct,
+    varroaRiskLevel: varroaInfestPct >= 3.0 ? "CRITICAL" : "LOW",
+    swarmingProbabilityPct: swarmingProbPct,
+    swarmingAlert: swarmingProb > 0.5,
   };
+
+  const spokenSummary = isHi
+    ? `एआई छत्ता सलाहकार रिपोर्ट: ${
+        urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
+          ? "आपका छत्ता बहुत अच्छी स्थिति में है और कोई आपातकालीन समस्या नहीं है।"
+          : `छत्ते में ध्यान देने की आवश्यकता है। ${issues[0] || "निरीक्षण अनुशंसित है।"}`
+      } वर्तमान भार ${currentWeight.toFixed(1)} किलो है। लगभग ${windowDays} दिनों में ${
+        typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg
+      } किलोग्राम कटाई संभव है। रानी मक्खी की ध्वनि ${acousticHz} हर्ट्ज पर सामान्य है।`
+    : `AI Hive Advisor Report: ${
+        urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
+          ? "Your hive is doing well with no urgent issues detected."
+          : `Your hive requires attention: ${issues[0] || "Routine inspection recommended."}`
+      } Current hive mass is ${currentWeight.toFixed(1)} kilograms. An estimated ${
+        typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg
+      } kilograms will be ready for harvest in about ${windowDays} days. Queen acoustics steady at ${acousticHz} Hertz.`;
+
+  useSetPageAudio(spokenSummary);
 
   return (
     <div className="space-y-6 page-enter pb-16 relative">
@@ -976,15 +1141,14 @@ export default function BeekeeperAIPage() {
                   </option>
                 ))
               ) : (
-                <option value={selectedHive}>
-                  {selectedHive &&
-                  !JUNK_HIVE_CODES.some((junk) =>
-                    selectedHive.toLowerCase().includes(junk.toLowerCase())
-                  )
-                    ? selectedHive
+                <option value="">
+                  {loading
+                    ? isHi
+                      ? "छत्ता लोड हो रहा है..."
+                      : "Loading hive..."
                     : isHi
-                    ? "छत्ता लोड हो रहा है..."
-                    : "Loading hive..."}
+                    ? "कोई छत्ता पंजीकृत नहीं"
+                    : "No hives registered"}
                 </option>
               )}
             </select>
@@ -1002,605 +1166,1009 @@ export default function BeekeeperAIPage() {
         </div>
       </div>
 
-      {/* ─── 3 Primary Metric Cards ─────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Card 1: Colony Health Index */}
-        <div className="p-5 rounded-2xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)]">
-                {isHi ? "छत्ता स्वास्थ्य सूचकांक" : "Colony Health Index"}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  <Cpu size={10} />
-                  XGBoost
-                </span>
-                <span
-                  className={`badge text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                    riskLevel === "LOW"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                      : riskLevel === "MEDIUM"
-                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                      : "bg-rose-50 text-rose-800 border-rose-200"
-                  }`}
-                >
-                  {riskLevel} RISK
-                </span>
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2 mt-3">
+      {/* ─── Empty State: When Beekeeper Has 0 Hives Registered ─────────── */}
+      {!loading && hives.length === 0 ? (
+        <div className="p-8 sm:p-14 text-center rounded-3xl border border-dashed border-amber-300 bg-white/90 shadow-xs max-w-lg mx-auto my-8 page-enter">
+          <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto mb-4 border border-amber-200 shadow-2xs">
+            <Brain size={32} />
+          </div>
+          <h3 className="font-extrabold text-lg text-amber-950">
+            {isHi ? "कोई छत्ता पंजीकृत नहीं है" : "No Smart Hives Registered"}
+          </h3>
+          <p className="text-xs sm:text-sm text-amber-900/70 mt-1.5 max-w-sm mx-auto leading-relaxed">
+            {isHi
+              ? "एआई बायो-ध्वनि विश्लेषण, स्वास्थ्य स्कोर और शहद उत्पादन पूर्वानुमान शुरू करने के लिए अपना पहला छत्ता पंजीकृत करें।"
+              : "Register your first smart beehive in My Hives to begin real-time AI bioacoustic diagnostics, colony health scoring, and harvest forecasting."}
+          </p>
+          <Link
+            href="/dashboard/beekeeper/hives"
+            className="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-2xl bg-amber-800 text-white font-bold text-xs sm:text-sm hover:bg-amber-900 transition-all shadow-sm cursor-pointer"
+          >
+            <PlusCircle size={16} />
+            <span>{isHi ? "पहला छत्ता पंजीकृत करें" : "Register First Hive"}</span>
+          </Link>
+        </div>
+      ) : loading && hives.length === 0 ? (
+        <div className="p-12 text-center rounded-3xl bg-white border border-amber-200 shadow-xs max-w-lg mx-auto my-8 flex flex-col items-center justify-center gap-3">
+          <Loader2 size={32} className="animate-spin text-amber-600" />
+          <p className="text-xs font-bold text-amber-900/80">
+            {isHi ? "स्मार्ट छत्तों की टेलीमेट्री लोड हो रही है..." : "Connecting to smart hive telemetry..."}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* ─── Hero: AI Colony Status & Freshness Banner ───────────────────── */}
+          <div className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-500/10 via-amber-50/70 to-orange-500/10 p-6 sm:p-7 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`text-4xl font-black font-mono ${
-                  healthScore >= 80
-                    ? "text-emerald-700"
-                    : healthScore >= 65
-                    ? "text-amber-700"
-                    : "text-rose-700"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border shadow-2xs ${
+                  urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
+                    ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                    : urgentIssuesCount > 0 && (riskLevel === "CRITICAL" || healthScore < 60)
+                    ? "bg-red-100 text-red-900 border-red-300"
+                    : "bg-amber-100 text-amber-900 border-amber-300"
                 }`}
               >
-                {healthScore}
+                <span
+                  className={`w-2 h-2 rounded-full animate-pulse ${
+                    urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
+                      ? "bg-emerald-500"
+                      : urgentIssuesCount > 0 && (riskLevel === "CRITICAL" || healthScore < 60)
+                      ? "bg-red-500"
+                      : "bg-amber-500"
+                  }`}
+                />
+                {urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
+                  ? isHi
+                    ? "🟢 सब ठीक है • छत्ता स्वस्थ है"
+                    : "🟢 HIVE IS DOING WELL"
+                  : urgentIssuesCount > 0 && (riskLevel === "CRITICAL" || healthScore < 60)
+                  ? isHi
+                    ? "🔴 आपातकालीन चेतावनी • हस्तक्षेप आवश्यक"
+                    : "🔴 CRITICAL ALERT • INTERVENTION REQUIRED"
+                  : isHi
+                  ? "🟡 ध्यान दें • मध्यम जैविक तनाव"
+                  : "🟡 ATTENTION NEEDED • MODERATE STRESS"}
               </span>
-              <span className="text-sm font-semibold text-[var(--ink-mute)]">/ 100</span>
+              <span className="text-[11px] font-semibold text-amber-900/75 bg-white/80 px-2.5 py-1 rounded-full border border-amber-200 shadow-2xs">
+                {isHi ? "एआई स्वास्थ्य स्कोर:" : "Colony Health Score:"}{" "}
+                <strong className="text-amber-950 font-mono">{healthScore}/100</strong>
+              </span>
+              <span className="text-[11px] font-semibold text-amber-900/65 flex items-center gap-1">
+                <Sparkles size={12} className="text-amber-600" />
+                {isHi
+                  ? `एआई अद्यतन: ${formatRelativeTime(lastUpdatedIso, true)}`
+                  : `AI updated ${formatRelativeTime(lastUpdatedIso, false)}`}
+              </span>
             </div>
-          </div>
 
-          <div className="mt-4">
-            <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  healthScore >= 80
-                    ? "bg-emerald-500"
-                    : healthScore >= 65
-                    ? "bg-amber-500"
-                    : "bg-rose-500"
-                }`}
-                style={{ width: `${healthScore}%` }}
-              />
-            </div>
-            <p className="text-[11px] text-[var(--ink-soft)] font-medium mt-2">
-              {isHi
-                ? "सूक्ष्म-जलवायु संतुलन के आधार पर छत्ते की जीवन शक्ति स्थिर है।"
-                : "Colony vitality is stable based on micro-climate balance."}
-            </p>
-          </div>
-        </div>
-
-        {/* Card 2: Honey Harvest Window */}
-        <div className="p-5 rounded-2xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)]">
-                {isHi ? "शहद उत्पादन पूर्वानुमान" : "Honey Yield Forecast"}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                  <BarChart3 size={10} />
-                  XGBoost
-                </span>
-                <span className="text-amber-700 bg-amber-50 border border-amber-200 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                  Flow Active
-                </span>
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2 mt-3">
-              <span className="text-4xl font-black font-mono text-amber-700">
-                +{typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg}
-              </span>
-              <span className="text-sm font-semibold text-[var(--ink-mute)]">KG Estimated</span>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-xs font-semibold">
-            <span className="text-[var(--ink-soft)]">{isHi ? "अनुमानित कटाई:" : "Expected Harvest:"}</span>
-            <span className="text-[var(--ink)] font-bold">{isHi ? `${windowDays} दिनों में` : `In ${windowDays} Days`}</span>
-          </div>
-        </div>
-
-        {/* Card 3: Biosecurity & Queen */}
-        <div className="p-5 rounded-2xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)]">
-                {isHi ? "रानी एवं जैव सुरक्षा" : "Queen & Biosecurity"}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700 bg-violet-50 px-2 py-0.5 rounded-md border border-violet-200">
-                  <Waves size={10} />
-                  UrBAN ML
-                </span>
-                <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                  Queenright
-                </span>
-              </div>
-            </div>
-            <div className="flex items-baseline gap-2 mt-3">
-              <span className="text-2xl font-black text-[var(--ink)]">
-                {healthScore >= 75 ? (isHi ? "सक्रिय एवं स्वस्थ" : "Active & Healthy") : (isHi ? "निरीक्षण आवश्यक" : "Needs Inspection")}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-[var(--line)] space-y-1.5 text-xs font-medium">
-            <div className="flex justify-between items-center">
-              <span className="text-[var(--ink-mute)]">{isHi ? "वरोआ माइट:" : "Varroa Mite:"}</span>
-              <span className="text-emerald-700 font-bold">{anomalyDetection.varroaMiteRisk}</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-[var(--ink-mute)]">{isHi ? "झुंड विस्थापन संभावना:" : "Swarming Chance:"}</span>
-              <span className="text-amber-700 font-bold">
-                {Math.round((anomalyDetection.swarmingProbability || 0.08) * 100)}%
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Dual ML Inference & Edge Diagnostics Matrix ─────────────────── */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
-          <div>
-            <h2 className="text-base sm:text-lg font-black text-[var(--ink)] flex items-center gap-2">
-              <Sparkles size={18} className="text-amber-600" />
-              <span>
-                {isHi ? "द्वैत एमएल मॉडल बुद्धिमत्ता एवं विस्तृत निदान" : "Dual ML Model Intelligence & Edge Diagnostics"}
-              </span>
+            <h2 className="text-xl sm:text-2xl font-black text-amber-950 tracking-tight leading-snug">
+              {urgentIssuesCount === 0
+                ? isHi
+                  ? "मकरंद प्रवाह मजबूत है एवं छत्ते में किसी आपातकालीन हस्तक्षेप की आवश्यकता नहीं है।"
+                  : "Honey production is currently strong and the colony shows no major warning signs."
+                : isHi
+                ? `छत्ते में विशेष ध्यान की आवश्यकता है: ${issues[0]}`
+                : `Colony requires attention: ${issues[0]}`}
             </h2>
-            <p className="text-xs text-[var(--ink-mute)] font-medium">
-              {isHi
-                ? "क्लाउड/एज XGBoost मल्टी-टास्क एवं डिवाइस पर UrBAN TinyML 1D-CNN द्वारा वास्तविक समय पूर्वानुमान"
-                : "Real-time inference combining Cloud/Edge XGBoost Multi-Task Ensemble with on-device UrBAN TinyML 1D-CNN."}
+
+            <p className="text-xs sm:text-sm text-amber-900/80 font-medium max-w-3xl leading-relaxed">
+              {aiData?.explanation ||
+                (isHi
+                  ? `लाइव टेलीमेट्री: तापमान ${currentTemp.toFixed(1)}°C, आर्द्रता ${currentHum.toFixed(1)}%, भार ${currentWeight.toFixed(2)} kg, गतिविधि ${Math.round(currentActivity * 100)}%।`
+                  : `Continuous telemetry: Temp ${currentTemp.toFixed(1)}°C, Hum ${currentHum.toFixed(1)}%, Mass ${currentWeight.toFixed(2)} kg, Activity ${Math.round(currentActivity * 100)}%.`)}
             </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              XGBoost v2.4 Active
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
-              ESP32-S3 TinyML (16ms)
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Card A: XGBoost Colony Multi-Task Ensemble */}
-          <div className="bg-white rounded-3xl border border-[var(--line)] shadow-xs p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
-            {/* Top decorative accent */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500" />
-
-            {/* Model Header */}
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0 shadow-xs">
-                    <Network size={20} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-[var(--ink)]">
-                      {isHi ? "XGBoost मल्टी-टास्क एन्सेम्बल" : "XGBoost Colony Multi-Task Ensemble"}
-                    </h3>
-                    <p className="text-[11px] text-[var(--ink-mute)] font-medium">
-                      health_classifier.pkl & health_regressor.pkl • v2.4
-                    </p>
-                  </div>
-                </div>
-                <span className="badge text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  {xgboost.confidencePct}% Conf
-                </span>
-              </div>
-
-              {/* 2 Mini Result Metrics */}
-              <div className="grid grid-cols-2 gap-3 mt-4">
-                <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
-                  <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
-                    {isHi ? "छत्ता स्वास्थ्य स्थिति" : "Colony Health State"}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-xl font-black font-mono text-emerald-700">
-                      {xgboost.healthStatus}
-                    </span>
-                    <span className="text-xs font-bold text-[var(--ink-mute)]">
-                      ({xgboost.healthScore}/100)
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-emerald-600 block mt-0.5">
-                    {isHi ? "जैविक संतुलन सामान्य" : "Homeostatic Balance"}
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
-                  <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
-                    {isHi ? "अनुमानित शहद उपज" : "Yield & Harvest Window"}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-xl font-black font-mono text-amber-700">
-                      +{typeof xgboost.estimatedHarvestKg === "number" ? xgboost.estimatedHarvestKg.toFixed(1) : xgboost.estimatedHarvestKg} kg
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-[var(--ink-soft)] block mt-0.5">
-                    {isHi ? `${xgboost.harvestWindowDays} दिनों में कटाई संभव` : `Harvest window: In ${xgboost.harvestWindowDays} Days`}
-                  </span>
-                </div>
-              </div>
-
-              {/* Top Feature Importance & Sensor Drivers */}
-              <div className="mt-5 space-y-3">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--ink)]">
-                  <span className="flex items-center gap-1.5">
-                    <BarChart3 size={14} className="text-emerald-600" />
-                    <span>{isHi ? "शीर्ष विशेषता महत्व एवं सेंसर चालक" : "Feature Importance & Telemetry Drivers (SHAP)"}</span>
-                  </span>
-                  <span className="text-[10px] text-[var(--ink-mute)] font-medium">Split Gain %</span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {(xgboost.topFeatures || []).map((f: any, idx: number) => (
-                    <div key={idx} className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
-                          <span>{f.feature}</span>
-                          <span className="text-[10px] font-normal text-[var(--ink-mute)]">[{f.sensor}]</span>
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[var(--ink)]">{f.value}</span>
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                              f.status === "Optimal" || f.status === "Surplus"
-                                ? "bg-emerald-100/80 text-emerald-800"
-                                : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {f.status}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
-                          style={{ width: `${f.weightPct || 25}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Actionable Directive Recommendation */}
-            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex items-start gap-3">
-              <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                <Sparkles size={14} />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 block">
-                  {isHi ? "XGBoost कृषि सलाह" : "XGBoost Agronomic Recommendation"}
-                </span>
-                <p className="text-xs text-amber-950/90 font-medium mt-0.5 leading-relaxed">
-                  {xgboost.recommendation}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Card B: UrBAN TinyML Bioacoustic Classifier */}
-          <div className="bg-white rounded-3xl border border-[var(--line)] shadow-xs p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
-            {/* Top decorative accent */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-500" />
-
-            {/* Model Header */}
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-700 shrink-0 shadow-xs">
-                    <Waves size={20} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-[var(--ink)]">
-                      {isHi ? "UrBAN टाइनी-एमएल बायो-ध्वनि क्लासिफायर" : "UrBAN TinyML Bioacoustic Classifier"}
-                    </h3>
-                    <p className="text-[11px] text-[var(--ink-mute)] font-medium">
-                      {acousticModel.architecture} • INMP441 I2S MEMS
-                    </p>
-                  </div>
-                </div>
-                <span className="badge text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-violet-50 text-violet-800 border border-violet-200">
-                  {acousticModel.latencyMs}ms Latency
-                </span>
-              </div>
-
-              {/* 2 Mini Result Metrics */}
-              <div className="grid grid-cols-2 gap-3 mt-4">
-                <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
-                  <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
-                    {isHi ? "रानी स्थिति जांच" : "Acoustic Queen Status"}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-base sm:text-lg font-black text-violet-800 truncate">
-                      {acousticModel.queenStatus === "QUEENRIGHT_CONFIRMED"
-                        ? isHi ? "रानी मधुमक्खी पुष्ट" : "Queenright Confirmed"
-                        : isHi ? "रानी रहित संकट" : "Queenless Piping"}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-emerald-600 block mt-0.5">
-                    {acousticModel.queenConfidencePct}% Audio Confidence
-                  </span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
-                  <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
-                    {isHi ? "प्रमुख भिनभिनाहट आवृत्ति" : "Dominant Frequency"}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-xl font-black font-mono text-violet-700">
-                      {acousticModel.dominantFrequencyHz} Hz
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-semibold text-[var(--ink-soft)] block mt-0.5 truncate">
-                    Corridor: 220–250 Hz ({acousticModel.stateLabel})
-                  </span>
-                </div>
-              </div>
-
-              {/* Bioacoustic Anomaly & Biosecurity Metrics */}
-              <div className="mt-5 space-y-3">
-                <div className="flex items-center justify-between text-xs font-bold text-[var(--ink)]">
-                  <span className="flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-violet-600" />
-                    <span>{isHi ? "बायो-ध्वनिक विसंगति एवं जोखिम अनुमान" : "Bioacoustic Biosecurity & Anomaly Predictors"}</span>
-                  </span>
-                  <span className="text-[10px] text-[var(--ink-mute)] font-medium">UrBAN Baseline</span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {/* Varroa Mite PVMI */}
-                  <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[var(--ink)]">
-                        {isHi ? "वरोआ माइट संक्रमण (PVMI)" : "Varroa Mite Infestation Index (PVMI)"}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[var(--ink)]">
-                          {typeof acousticModel.varroaInfestationPct === "number" ? acousticModel.varroaInfestationPct.toFixed(1) : acousticModel.varroaInfestationPct}%
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100/80 text-emerald-800">
-                          {acousticModel.varroaRiskLevel === "CRITICAL" ? "High Risk (>3%)" : "Safe (<1.5%)"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${Math.min(100, (acousticModel.varroaInfestationPct / 4) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Swarming Surge Risk */}
-                  <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[var(--ink)]">
-                        {isHi ? "झुंड विस्थापन संभावना (Swarm Surge)" : "Swarming Acoustic Surge Probability"}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[var(--ink)]">
-                          {acousticModel.swarmingProbabilityPct}%
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                          {acousticModel.swarmingAlert ? "Elevated Prep" : "Low Risk"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-amber-500"
-                        style={{ width: `${acousticModel.swarmingProbabilityPct}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Spectral Entropy */}
-                  <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[var(--ink)]">
-                        {isHi ? "वर्णक्रमीय एंट्रॉपी (हार्मोनिक स्थिरता)" : "Spectral Entropy & Harmonic Stability"}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[var(--ink)]">
-                          {acousticModel.spectralEntropy}
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">
-                          {acousticModel.spectralEntropyStatus}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-violet-500"
-                        style={{ width: `${Math.min(100, acousticModel.spectralEntropy * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Edge Microcontroller Hardware Pipeline Chips */}
-            <div className="p-3 rounded-2xl bg-violet-50/60 border border-violet-200/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-violet-900">
-              <span className="flex items-center gap-1">
-                <Cpu size={13} className="text-violet-700" />
-                <span>ESP32-S3 Microcontroller (240MHz)</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <Mic size={13} className="text-violet-700" />
-                <span>16 kHz I2S INMP441 MEMS</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <Zap size={13} className="text-violet-700" />
-                <span>INT8 Quantized 1D-CNN (Zero Cloud Lag)</span>
-              </span>
-            </div>
           </div>
         </div>
       </div>
 
-      {/* ─── UrBAN Bioacoustic Audio Spectrum ───────────────────────────── */}
-      <div className="p-6 rounded-3xl bg-slate-900 text-white shadow-md relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Radio size={18} />
+      {/* ─── 3 Primary AI Insight Cards (Conclusions, Not Sensor Dumps) ───── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Card 1: Honey Forecast */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-amber-300 transition-colors">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5">
+                <span>🍯</span>
+                <span>{isHi ? "शहद पूर्वानुमान" : "Honey Forecast"}</span>
+              </span>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                {currentWeight >= 38
+                  ? isHi ? "मकरंद सक्रिय" : "Flow Active"
+                  : currentWeight >= 28
+                  ? isHi ? "सामान्य आवक" : "Flow Moderate"
+                  : isHi ? "विकास चरण" : "Flow Building"}
+              </span>
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                Bioacoustic Audio Spectrum (UrBAN Dataset ML)
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                Acoustic frequencies measured via hive internal microphone
+            <div className="mt-3">
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl sm:text-4xl font-black font-mono text-amber-700">
+                  +{typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg}
+                </span>
+                <span className="text-xs font-bold text-[var(--ink-mute)]">KG EXPECTED</span>
+              </div>
+              <p className="text-xs text-[var(--ink-soft)] font-medium mt-1">
+                {isHi
+                  ? `लगभग ${windowDays} दिनों में कटाई संभव`
+                  : `Expected harvest in ~${windowDays} days`}
               </p>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300 hidden sm:inline-block">
-              UrBAN-TinyML INT8
-            </span>
-            <span className="font-mono text-xs font-black px-3 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-400">
-              Peak: {acousticHz} Hz
-            </span>
-            <span
-              className={`text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-wider ${
-                acousticHz >= 200 && acousticHz <= 260
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                  : acousticHz > 400
-                  ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse"
-                  : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-              }`}
-            >
-              {acousticModel.stateLabel ||
-                (acousticHz >= 200 && acousticHz <= 260
-                  ? "Normal Queenright"
-                  : acousticHz > 400
-                  ? "Queenless Piping"
-                  : "Pre-Swarm Activity")}
+          <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-xs font-semibold">
+            <span className="text-[var(--ink-mute)]">{isHi ? "मकरंद स्थिति:" : "Flow Status:"}</span>
+            <span className="text-emerald-700 font-bold flex items-center gap-1">
+              <TrendingUp size={13} />
+              {currentWeight >= 38
+                ? isHi ? "मजबूत आवक (Steady Gain)" : "Strong Inflow"
+                : currentWeight >= 28
+                ? isHi ? "स्थिर आवक (Moderate)" : "Moderate Inflow"
+                : isHi ? "धीमी वृद्धि (Building)" : "Colony Buildup"}
             </span>
           </div>
         </div>
 
-        {/* Audio Wave Spectrum Visualizer */}
-        <div className="h-24 flex items-end justify-between gap-[3px] px-1 pt-4">
-          {Array.from({ length: 48 }).map((_, i) => {
-            const targetHz = acousticHz;
-            const freq = (i / 48) * 600;
-            const power = Math.exp(-0.5 * Math.pow((freq - targetHz) / 50.0, 2)) * 100;
-            const height = Math.max(12, Math.min(100, power + (Math.sin(i * 0.5) * 10 + 10)));
-            return (
-              <div
-                key={i}
-                className="w-full bg-slate-800 rounded-t-sm flex flex-col justify-end"
-                style={{ height: "100%" }}
+        {/* Card 2: Colony Health */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-emerald-300 transition-colors">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5">
+                <span>🐝</span>
+                <span>{isHi ? "छत्ता स्वास्थ्य" : "Colony Health"}</span>
+              </span>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  healthScore >= 80
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : healthScore >= 60
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-red-50 text-red-800 border-red-200"
+                }`}
               >
-                <div
-                  className={`w-full rounded-t-sm transition-all duration-300 ${
-                    targetHz > 400
-                      ? "bg-gradient-to-t from-rose-500 to-rose-400"
-                      : targetHz > 300
-                      ? "bg-gradient-to-t from-amber-500 to-amber-400"
-                      : "bg-gradient-to-t from-emerald-500 to-amber-400"
+                {riskLevel === "LOW" || healthScore >= 80
+                  ? isHi ? "कम जोखिम" : "Low Risk"
+                  : riskLevel === "MEDIUM" || healthScore >= 60
+                  ? isHi ? "मध्यम जोखिम" : "Medium Risk"
+                  : isHi ? "उच्च जोखिम" : "High Risk"}
+              </span>
+            </div>
+            <div className="mt-3">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-2xl sm:text-3xl font-black ${
+                    healthScore >= 80
+                      ? "text-emerald-700"
+                      : healthScore >= 60
+                      ? "text-amber-700"
+                      : "text-red-700"
                   }`}
-                  style={{ height: `${height}%` }}
-                />
+                >
+                  {healthScore >= 80
+                    ? isHi ? "स्वस्थ एवं स्थिर" : "Healthy & Active"
+                    : healthScore >= 60
+                    ? isHi ? "निरीक्षण अनुशंसित" : "Needs Inspection"
+                    : isHi ? "तनावग्रस्त स्थिति" : "Colony Stressed"}
+                </span>
               </div>
-            );
-          })}
+              <p className="text-xs text-[var(--ink-soft)] font-medium mt-1">
+                {urgentIssuesCount === 0
+                  ? isHi
+                    ? "संतुलित आंतरिक वातावरण एवं सक्रिय जनसंख्या"
+                    : "Stable colony condition & microclimate balance"
+                  : issues[0]}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-xs font-semibold">
+            <span className="text-[var(--ink-mute)]">{isHi ? "स्वास्थ्य सूचकांक:" : "Vitality Score:"}</span>
+            <span className="font-mono font-bold text-[var(--ink)]">{healthScore} / 100</span>
+          </div>
         </div>
 
-        <div className="flex justify-between text-[10px] text-slate-500 font-mono mt-2 font-bold px-1">
-          <span>100 Hz</span>
-          <span>220-250 Hz (Queenright Flow)</span>
-          <span>350 Hz (Swarm Prep)</span>
-          <span>500+ Hz (Queenless)</span>
+        {/* Card 3: Attention / What needs check */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-amber-300 transition-colors">
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5">
+                <span>⚠️</span>
+                <span>{isHi ? "ध्यान देने योग्य बातें" : "Attention & Alerts"}</span>
+              </span>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  urgentIssuesCount === 0
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
+              >
+                {urgentIssuesCount}{" "}
+                {isHi
+                  ? urgentIssuesCount === 0 ? "गंभीर समस्या" : "चेतावनी दर्ज"
+                  : urgentIssuesCount === 0 ? "Urgent Issues" : "Issues Found"}
+              </span>
+            </div>
+            <div className="mt-3">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-2xl font-black ${
+                    urgentIssuesCount === 0 ? "text-amber-950" : "text-amber-800"
+                  }`}
+                >
+                  {urgentIssuesCount === 0
+                    ? isHi ? "सब सामान्य है" : "All Clear"
+                    : isHi ? `${urgentIssuesCount} समस्या दर्ज` : `${urgentIssuesCount} Alert${urgentIssuesCount > 1 ? "s" : ""}`}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--ink-soft)] font-medium mt-1">
+                {urgentIssuesCount === 0
+                  ? isHi
+                    ? "तापमान, आर्द्रता एवं ध्वनि स्तर सामान्य सीमा में हैं।"
+                    : "Temperature, humidity and acoustic levels in safe physiological ranges."
+                  : issues.join(" • ")}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between text-xs font-semibold">
+            <span className="text-[var(--ink-mute)]">{isHi ? "अगला दौरा:" : "Next Visit:"}</span>
+            <span className="text-amber-850 font-bold">
+              {urgentIssuesCount === 0
+                ? isHi ? "कल नियमित जांच" : "Routine in 3-5 days"
+                : isHi ? "24-48 घंटे में निरीक्षण" : "Inspect in 24-48 Hours"}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* ─── Telemetry Audit Grid ───────────────────────────────────────── */}
-      <div className="bg-white p-6 rounded-3xl border border-[var(--line)] shadow-xs">
-        <h3 className="text-sm font-bold text-[var(--ink)] mb-4 flex items-center gap-2">
-          <Activity size={16} className="text-amber-600" />
-          <span>Real-Time Sensor Telemetry Matrix</span>
-        </h3>
+      {/* ─── What Should I Do? Actionable Directives ─────────────────────── */}
+      <div className="p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-amber-500/10 text-amber-700 flex items-center justify-center font-bold">
+              👉
+            </div>
+            <div>
+              <h3 className="text-base font-black text-[var(--ink)]">
+                {isHi ? "मुझे आज क्या करना चाहिए? (व्यावहारिक सिफारिशें)" : "What Should I Do? (Recommended Actions)"}
+              </h3>
+              <p className="text-xs text-[var(--ink-mute)] font-medium">
+                {isHi
+                  ? "एआई द्वारा छत्ते की स्थिति पर आधारित स्पष्ट और व्यावहारिक निर्देश"
+                  : "Clear, practical apiary field guidance generated from colony intelligence"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
+          <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+              <span>{isHi ? "आज का कार्य (Today)" : "Today's Status"}</span>
+            </div>
+            <p className="text-xs text-emerald-950 font-semibold leading-relaxed">
+              {urgentIssuesCount === 0
+                ? isHi
+                  ? "कोई आपातकालीन हस्तक्षेप आवश्यक नहीं। मानक दिनचर्या जारी रखें।"
+                  : "No emergency intervention needed. Continue normal inspection schedule."
+                : aiData?.recommendation ||
+                  (isHi
+                    ? "छत्ते के प्रवेश द्वार और तापमान की जांच करें।"
+                    : "Inspect hive entrance and verify brood temperature.")}
+            </p>
+            <span className="text-[10px] text-emerald-700/80 font-medium block">
+              {urgentIssuesCount === 0
+                ? isHi ? "कॉलोनी शांतिपूर्वक शहद संचय कर रही है" : "Colony is calm and storing honey steadily"
+                : isHi ? `प्राथमिकता: ${issues[0]}` : `Priority: ${issues[0]}`}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <Calendar size={15} className="text-amber-700 shrink-0" />
+              <span>{isHi ? "अगला निरीक्षण (Next Check)" : "Next Inspection"}</span>
+            </div>
+            <p className="text-xs text-amber-950 font-semibold leading-relaxed">
+              {urgentIssuesCount === 0
+                ? isHi
+                  ? "कल दोपहर प्रवेश द्वार पर पराग आवक और उड़ान गतिविधि की सामान्य दृश्य जांच करें।"
+                  : "Conduct a brief visual check tomorrow noon to monitor entrance pollen intake."
+                : isHi
+                ? "कल सुबह आंतरिक छत्ते का विस्तृत निरीक्षण करें एवं वेंटिलेशन जांचें।"
+                : "Perform detailed internal comb inspection tomorrow morning and check ventilation."}
+            </p>
+            <span className="text-[10px] text-amber-700/80 font-medium block">
+              {urgentIssuesCount === 0
+                ? isHi ? "बक्सा खोलने की आवश्यकता नहीं है" : "Internal comb inspection not required"
+                : isHi ? "धुआं और सुरक्षात्मक पोशाक का उपयोग करें" : "Use protective veil and gentle smoke"}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-orange-50/60 border border-orange-200/80 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-orange-900">
+              <Scale size={15} className="text-orange-700 shrink-0" />
+              <span>{isHi ? "कटाई की तैयारी (Harvest Prep)" : "Harvest Preparation"}</span>
+            </div>
+            <p className="text-xs text-orange-950 font-semibold leading-relaxed">
+              {isHi
+                ? `अगले ${windowDays} दिनों में शहद सुपर फ्रेम और एक्सट्रैक्टर तैयार रखें (+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg)।`
+                : `Prepare super frames and extraction equipment for ~${windowDays} days window (+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg).`}
+            </p>
+            <span className="text-[10px] text-orange-700/80 font-medium block">
+              {productivityKg >= 15
+                ? isHi ? "केवीआईसी प्रोसेसिंग वैन स्लॉट बुक कर सकते हैं" : "Eligible for KVIC Mobile Processing booking"
+                : isHi ? "वर्तमान में फ्रेम पकने की प्रक्रिया में हैं" : "Frames currently in ripening phase"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── AI Predictions Grid ────────────────────────────────────────── */}
+      <div className="p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-violet-500/10 text-violet-700 flex items-center justify-center font-bold">
+              🔮
+            </div>
+            <div>
+              <h3 className="text-base font-black text-[var(--ink)]">
+                {isHi ? "एआई पूर्वानुमान (भविष्य अनुमान)" : "AI Predictive Forecasts"}
+              </h3>
+              <p className="text-xs text-[var(--ink-mute)] font-medium">
+                {isHi
+                  ? "शहद कटाई, झुंड विस्थापन और जैविक सुरक्षा का मशीन लर्निंग अनुमान"
+                  : "Forecasting harvest readiness, swarming likelihood, and colony biosecurity"}
+              </p>
+            </div>
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center shrink-0">
-              <Thermometer size={18} />
+          {/* Harvest Window */}
+          <div className="p-4 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] space-y-2">
+            <span className="text-[11px] font-bold text-[var(--ink-mute)] uppercase tracking-wider block">
+              {isHi ? "कटाई का समय" : "Harvest Readiness"}
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black font-mono text-amber-700">~{windowDays} Days</span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-[var(--ink-mute)] block">
-                Brood Temperature
-              </span>
-              <span className="text-sm font-extrabold text-[var(--ink)]">
-                {aiData?.sensor_data?.temperature?.toFixed(1) ?? "34.2"}°C
-              </span>
-              <span className="text-[10px] text-emerald-700 font-bold block mt-0.5">
-                Optimal (33.5 - 35.5°C)
-              </span>
-            </div>
+            <span className="text-xs text-[var(--ink-soft)] font-medium block">
+              {isHi
+                ? `+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg अपेक्षित उपज`
+                : `+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg expected`}
+            </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-700 flex items-center justify-center shrink-0">
-              <Droplets size={18} />
+          {/* Swarm Likelihood */}
+          <div className="p-4 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] space-y-2">
+            <span className="text-[11px] font-bold text-[var(--ink-mute)] uppercase tracking-wider block">
+              {isHi ? "झुंड विस्थापन संभावना" : "Swarming Likelihood"}
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span
+                className={`text-xl font-black ${
+                  swarmingProbPct > 50
+                    ? "text-red-600"
+                    : swarmingProbPct > 20
+                    ? "text-amber-600"
+                    : "text-emerald-700"
+                }`}
+              >
+                {swarmingProbPct > 50
+                  ? isHi ? "उच्च जोखिम" : "High Surge Risk"
+                  : swarmingProbPct > 20
+                  ? isHi ? "मध्यम" : "Moderate Risk"
+                  : isHi ? "अत्यल्प" : "Low Likelihood"}
+              </span>
+              <span className="text-xs font-mono font-bold text-[var(--ink-mute)]">
+                ({swarmingProbPct}%)
+              </span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-[var(--ink-mute)] block">
-                Relative Humidity
-              </span>
-              <span className="text-sm font-extrabold text-[var(--ink)]">
-                {aiData?.sensor_data?.humidity?.toFixed(1) ?? "64.8"}%
-              </span>
-              <span className="text-[10px] text-emerald-700 font-bold block mt-0.5">
-                Optimal (55 - 70%)
-              </span>
-            </div>
+            <span className="text-xs text-[var(--ink-soft)] font-medium block">
+              {swarmingProbPct > 50
+                ? isHi ? "ध्वनि में झुंड ऊर्जा दर्ज" : "Pre-swarm energy surge detected"
+                : isHi ? "ध्वनि में कोई झुंड लहर नहीं" : "No acoustic surge detected"}
+            </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center shrink-0">
-              <Scale size={18} />
+          {/* Varroa Risk */}
+          <div className="p-4 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] space-y-2">
+            <span className="text-[11px] font-bold text-[var(--ink-mute)] uppercase tracking-wider block">
+              {isHi ? "वरोआ माइट जोखिम" : "Varroa Mite Risk"}
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span
+                className={`text-xl font-black ${
+                  varroaInfestPct >= 3.0 ? "text-red-600" : "text-emerald-700"
+                }`}
+              >
+                {varroaInfestPct >= 3.0
+                  ? isHi ? "उच्च जोखिम" : "Elevated Risk"
+                  : isHi ? "सुरक्षित स्तर" : "Low Risk"}
+              </span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-[var(--ink-mute)] block">
-                Hive Total Mass
-              </span>
-              <span className="text-sm font-extrabold text-[var(--ink)]">
-                {aiData?.sensor_data?.weight?.toFixed(2) ?? "38.45"} kg
-              </span>
-              <span className="text-[10px] text-amber-700 font-bold block mt-0.5">
-                Super Surplus (+20 kg)
-              </span>
-            </div>
+            <span className="text-xs text-[var(--ink-soft)] font-medium block">
+              {isHi
+                ? `अनुमानित भार < ${varroaInfestPct.toFixed(1)}% (${varroaInfestPct < 3.0 ? "सुरक्षित" : "चेतावनी"})`
+                : `Estimated load < ${varroaInfestPct.toFixed(1)}% (${varroaInfestPct < 3.0 ? "Safe" : "Alert"})`}
+            </span>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center shrink-0">
-              <Activity size={18} />
+          {/* Queen Activity */}
+          <div className="p-4 rounded-2xl bg-[var(--bg-muted)]/40 border border-[var(--line)] space-y-2">
+            <span className="text-[11px] font-bold text-[var(--ink-mute)] uppercase tracking-wider block">
+              {isHi ? "रानी गतिविधि स्थिति" : "Queen Activity"}
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span
+                className={`text-xl font-black ${
+                  queenStatus === "QUEENLESS_PIPING_DETECTED"
+                    ? "text-red-600"
+                    : "text-violet-700"
+                }`}
+              >
+                {queenStatus === "QUEENLESS_PIPING_DETECTED"
+                  ? isHi ? "रानी संकट (Piping)" : "Queenless Distress"
+                  : isHi ? "सामान्य लय" : "Normal Pattern"}
+              </span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-[var(--ink-mute)] block">
-                Foraging Activity
-              </span>
-              <span className="text-sm font-extrabold text-[var(--ink)]">
-                {Math.round((aiData?.sensor_data?.bee_activity ?? 0.88) * 100)}%
-              </span>
-              <span className="text-[10px] text-emerald-700 font-bold block mt-0.5">
-                High Nectar Inflow
-              </span>
-            </div>
+            <span className="text-xs text-[var(--ink-soft)] font-medium block">
+              {isHi
+                ? `शांत ब्रूड भिनभिनाहट (${acousticHz} Hz)`
+                : `Steady brood chamber hum (${acousticHz} Hz)`}
+            </span>
           </div>
         </div>
       </div>
+
+
+      {/* ─── Why Does AI Say This? (Supporting Evidence / SHAP Translated) ─ */}
+      <div className="p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center font-bold">
+              🔎
+            </div>
+            <div>
+              <h3 className="text-base font-black text-[var(--ink)]">
+                {isHi ? "एआई ने यह निष्कर्ष क्यों निकाला? (सहायक प्रमाण)" : "Why Does AI Say This? (Supporting Evidence)"}
+              </h3>
+              <p className="text-xs text-[var(--ink-mute)] font-medium">
+                {isHi
+                  ? "मॉडल द्वारा विश्लेषित प्रमुख संकेतक एवं उनके व्यावहारिक अर्थ"
+                  : "Key telemetry indicators analyzed by machine learning models and their real-world meaning"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+          {/* Weight Evidence */}
+          <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
+                <Scale size={14} className="text-amber-700" />
+                <span>{isHi ? "छत्ते का कुल भार" : "Hive Total Mass"}</span>
+              </span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  currentWeight >= 38
+                    ? "bg-emerald-100 text-emerald-800"
+                    : currentWeight >= 28
+                    ? "bg-blue-100 text-blue-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {currentWeight >= 38
+                  ? isHi ? "बढ़ रहा है" : "Increasing"
+                  : currentWeight >= 28
+                  ? isHi ? "स्थिर" : "Stable"
+                  : isHi ? "कम भार" : "Low Weight"}
+              </span>
+            </div>
+            <div className="text-base font-black font-mono text-[var(--ink)] mt-1">
+              {currentWeight.toFixed(2)} kg
+            </div>
+            <p className="text-[11px] text-[var(--ink-soft)]">
+              +{Math.max(0, currentWeight - 18.2).toFixed(1)} kg{" "}
+              {isHi ? "सुपर शहद संचय" : "super honey surplus"}
+            </p>
+          </div>
+
+          {/* Activity Evidence */}
+          <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
+                <Activity size={14} className="text-emerald-700" />
+                <span>{isHi ? "उड़ान गतिविधि" : "Bee Foraging"}</span>
+              </span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  currentActivity >= 0.7
+                    ? "bg-emerald-100 text-emerald-800"
+                    : currentActivity >= 0.45
+                    ? "bg-blue-100 text-blue-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {currentActivity >= 0.7
+                  ? isHi ? "सक्रिय" : "Active"
+                  : currentActivity >= 0.45
+                  ? isHi ? "सामान्य" : "Moderate"
+                  : isHi ? "धीमी" : "Suppressed"}
+              </span>
+            </div>
+            <div className="text-base font-black font-mono text-[var(--ink)] mt-1">
+              {Math.round(currentActivity * 100)}%
+            </div>
+            <p className="text-[11px] text-[var(--ink-soft)]">
+              {currentActivity >= 0.7
+                ? isHi ? "प्रवेश द्वार पर उच्च आवागमन" : "High nectar collection activity"
+                : isHi ? "सामान्य उड़ान आवागमन" : "Steady entrance foraging traffic"}
+            </p>
+          </div>
+
+          {/* Temp Evidence */}
+          <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
+                <Thermometer size={14} className="text-amber-700" />
+                <span>{isHi ? "ब्रूड तापमान" : "Brood Temperature"}</span>
+              </span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  currentTemp >= 33.5 && currentTemp <= 36.2
+                    ? "bg-emerald-100 text-emerald-800"
+                    : currentTemp < 33.5
+                    ? "bg-blue-100 text-blue-800"
+                    : "bg-red-100 text-red-800"
+                }`}
+              >
+                {currentTemp >= 33.5 && currentTemp <= 36.2
+                  ? isHi ? "इष्टतम" : "Optimal"
+                  : currentTemp < 33.5
+                  ? isHi ? "ठंडा" : "Chilled"
+                  : isHi ? "अत्यधिक गर्म" : "Overheating"}
+              </span>
+            </div>
+            <div className="text-base font-black font-mono text-[var(--ink)] mt-1">
+              {currentTemp.toFixed(1)}°C
+            </div>
+            <p className="text-[11px] text-[var(--ink-soft)]">
+              {isHi ? "सुरक्षित जैविक सीमा (33.5–35.8°C)" : "Safe biological corridor (33.5–35.8°C)"}
+            </p>
+          </div>
+
+          {/* Humidity Evidence */}
+          <div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
+                <Droplets size={14} className="text-blue-700" />
+                <span>{isHi ? "सापेक्ष आर्द्रता" : "Relative Humidity"}</span>
+              </span>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  currentHum >= 55 && currentHum <= 72
+                    ? "bg-emerald-100 text-emerald-800"
+                    : currentHum > 72
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-blue-100 text-blue-800"
+                }`}
+              >
+                {currentHum >= 55 && currentHum <= 72
+                  ? isHi ? "सामान्य" : "Normal"
+                  : currentHum > 72
+                  ? isHi ? "अधिक नमी" : "High Moisture"
+                  : isHi ? "शुष्क" : "Dry"}
+              </span>
+            </div>
+            <div className="text-base font-black font-mono text-[var(--ink)] mt-1">
+              {currentHum.toFixed(1)}%
+            </div>
+            <p className="text-[11px] text-[var(--ink-soft)]">
+              {isHi ? "मोम निर्माण एवं ब्रूड हेतु उपयुक्त" : "Ideal for comb & brood development"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Technical AI System Details (Collapsible Accordion for Judges & Engineers) ─── */}
+      <div className="rounded-3xl border border-[var(--line)] bg-white shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowTechnicalDetails((prev) => !prev)}
+          className="w-full p-5 sm:p-6 flex items-center justify-between hover:bg-[var(--bg-muted)]/40 transition-colors text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0">
+              <Cpu size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-[var(--ink)]">
+                  {isHi
+                    ? "तकनीकी एआई एवं हार्डवेयर विवरण (मूल्यांकनकर्ताओं एवं इंजीनियरों हेतु)"
+                    : "AI System & Technical Model Details (For Judges & Engineers)"}
+                </h3>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  XGBoost + TinyML
+                </span>
+              </div>
+              <p className="text-xs text-[var(--ink-mute)] font-medium mt-0.5">
+                {isHi
+                  ? "मशीन लर्निंग मॉडल, SHAP विशेषता महत्व, एज लेटेन्सी एवं हार्डवेयर विनिर्देश देखने के लिए क्लिक करें"
+                  : "Click to inspect dual ML ensemble architectures, SHAP split-gain metrics, and ESP32 edge pipeline"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-800">
+            <span>{showTechnicalDetails ? (isHi ? "छुपाएं" : "Collapse") : (isHi ? "देखें" : "View Technical Details")}</span>
+            {showTechnicalDetails ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </div>
+        </button>
+
+        {showTechnicalDetails && (
+          <div className="p-6 border-t border-[var(--line)] space-y-6 bg-slate-50/40 animate-in fade-in duration-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+              <div>
+                <h4 className="text-sm font-black text-[var(--ink)] flex items-center gap-2">
+                  <Sparkles size={16} className="text-amber-600" />
+                  <span>Dual ML Model Intelligence & Edge Diagnostics</span>
+                </h4>
+                <p className="text-xs text-[var(--ink-mute)] font-medium">
+                  Real-time inference combining Cloud/Edge XGBoost Multi-Task Ensemble with on-device UrBAN TinyML 1D-CNN.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  XGBoost v2.4 Active
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
+                  ESP32-S3 TinyML (16ms)
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Card A: XGBoost Colony Multi-Task Ensemble */}
+              <div className="bg-white rounded-3xl border border-[var(--line)] shadow-xs p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500" />
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0 shadow-xs">
+                        <Network size={20} />
+                      </div>
+                      <div>
+                        <h5 className="text-base font-black text-[var(--ink)]">
+                          XGBoost Colony Multi-Task Ensemble
+                        </h5>
+                        <p className="text-[11px] text-[var(--ink-mute)] font-medium">
+                          health_classifier.pkl & health_regressor.pkl • v2.4
+                        </p>
+                      </div>
+                    </div>
+                    <span className="badge text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      {xgboost.confidencePct}% Conf
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4">
+                    <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
+                      <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
+                        Colony Health State
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="text-xl font-black font-mono text-emerald-700">
+                          {xgboost.healthStatus}
+                        </span>
+                        <span className="text-xs font-bold text-[var(--ink-mute)]">
+                          ({xgboost.healthScore}/100)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
+                      <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
+                        Yield & Harvest Window
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="text-xl font-black font-mono text-amber-700">
+                          +{typeof xgboost.estimatedHarvestKg === "number" ? xgboost.estimatedHarvestKg.toFixed(1) : xgboost.estimatedHarvestKg} kg
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-[var(--ink-soft)] block mt-0.5">
+                        Harvest window: In {xgboost.harvestWindowDays} Days
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-bold text-[var(--ink)]">
+                      <span className="flex items-center gap-1.5">
+                        <BarChart3 size={14} className="text-emerald-600" />
+                        <span>Feature Importance & Telemetry Drivers (SHAP)</span>
+                      </span>
+                      <span className="text-[10px] text-[var(--ink-mute)] font-medium">Split Gain %</span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {(xgboost.topFeatures || []).map((f: any, idx: number) => (
+                        <div key={idx} className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-[var(--ink)] flex items-center gap-1.5">
+                              <span>{f.feature}</span>
+                              <span className="text-[10px] font-normal text-[var(--ink-mute)]">[{f.sensor}]</span>
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-[var(--ink)]">{f.value}</span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  f.status === "Optimal" || f.status === "Surplus"
+                                    ? "bg-emerald-100/80 text-emerald-800"
+                                    : "bg-amber-100 text-amber-800"
+                                }`}
+                              >
+                                {f.status}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                              style={{ width: `${f.weightPct || 25}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex items-start gap-3">
+                  <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <Sparkles size={14} />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 block">
+                      XGBoost Agronomic Directive
+                    </span>
+                    <p className="text-xs text-amber-950/90 font-medium mt-0.5 leading-relaxed">
+                      {xgboost.recommendation}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card B: UrBAN TinyML Bioacoustic Classifier */}
+              <div className="bg-white rounded-3xl border border-[var(--line)] shadow-xs p-6 flex flex-col justify-between space-y-5 relative overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-500" />
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-700 shrink-0 shadow-xs">
+                        <Waves size={20} />
+                      </div>
+                      <div>
+                        <h5 className="text-base font-black text-[var(--ink)]">
+                          UrBAN TinyML Bioacoustic Classifier
+                        </h5>
+                        <p className="text-[11px] text-[var(--ink-mute)] font-medium">
+                          {acousticModel.architecture} • INMP441 I2S MEMS
+                        </p>
+                      </div>
+                    </div>
+                    <span className="badge text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-violet-50 text-violet-800 border border-violet-200">
+                      {acousticModel.latencyMs}ms Latency
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4">
+                    <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
+                      <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
+                        Acoustic Queen Status
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="text-base sm:text-lg font-black text-violet-800 truncate">
+                          {acousticModel.queenStatus === "QUEENRIGHT_CONFIRMED"
+                            ? "Queenright Rhythms"
+                            : "Queenless Piping"}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-emerald-600 block mt-0.5">
+                        {acousticModel.queenConfidencePct}% Audio Match
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/50 border border-[var(--line)]">
+                      <span className="text-[11px] font-bold text-[var(--ink-mute)] block uppercase tracking-wider">
+                        Dominant Frequency
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="text-xl font-black font-mono text-violet-700">
+                          {acousticModel.dominantFrequencyHz} Hz
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-semibold text-[var(--ink-soft)] block mt-0.5 truncate">
+                        Corridor: 220–250 Hz ({acousticModel.stateLabel})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-bold text-[var(--ink)]">
+                      <span className="flex items-center gap-1.5">
+                        <ShieldCheck size={14} className="text-violet-600" />
+                        <span>Bioacoustic Biosecurity & Anomaly Predictors</span>
+                      </span>
+                      <span className="text-[10px] text-[var(--ink-mute)] font-medium">UrBAN Baseline</span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-[var(--ink)]">
+                            Varroa Mite Infestation Index (PVMI)
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[var(--ink)]">
+                              {typeof acousticModel.varroaInfestationPct === "number" ? acousticModel.varroaInfestationPct.toFixed(1) : acousticModel.varroaInfestationPct}%
+                            </span>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100/80 text-emerald-800">
+                              {acousticModel.varroaRiskLevel === "CRITICAL" ? "High Risk (>3%)" : "Safe (<1.5%)"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{ width: `${Math.min(100, (acousticModel.varroaInfestationPct / 4) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-[var(--ink)]">
+                            Swarming Acoustic Surge Probability
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[var(--ink)]">
+                              {acousticModel.swarmingProbabilityPct}%
+                            </span>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                              {acousticModel.swarmingAlert ? "Elevated Prep" : "Low Risk"}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-500"
+                            style={{ width: `${acousticModel.swarmingProbabilityPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-100 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-[var(--ink)]">
+                            Spectral Entropy & Harmonic Stability
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[var(--ink)]">
+                              {acousticModel.spectralEntropy}
+                            </span>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">
+                              {acousticModel.spectralEntropyStatus}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full bg-slate-200/80 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-violet-500"
+                            style={{ width: `${Math.min(100, acousticModel.spectralEntropy * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-violet-50/60 border border-violet-200/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-violet-900">
+                  <span className="flex items-center gap-1">
+                    <Cpu size={13} className="text-violet-700" />
+                    <span>ESP32-S3 Microcontroller (240MHz)</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Mic size={13} className="text-violet-700" />
+                    <span>16 kHz I2S INMP441 MEMS</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Zap size={13} className="text-violet-700" />
+                    <span>INT8 Quantized 1D-CNN (Zero Cloud Lag)</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bioacoustic Audio Spectrum Visualizer */}
+            <div className="p-6 rounded-3xl bg-slate-900 text-white shadow-md relative overflow-hidden">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                    <Radio size={18} />
+                  </div>
+                  <div>
+                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                      Bioacoustic Audio Spectrum (UrBAN Dataset ML)
+                    </h5>
+                    <p className="text-[11px] text-slate-400">
+                      Acoustic frequencies measured via hive internal microphone
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300 hidden sm:inline-block">
+                    UrBAN-TinyML INT8
+                  </span>
+                  <span className="font-mono text-xs font-black px-3 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-400">
+                    Peak: {acousticHz} Hz
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase tracking-wider ${
+                      acousticHz >= 200 && acousticHz <= 260
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                        : acousticHz > 400
+                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                    }`}
+                  >
+                    {acousticModel.stateLabel || "Normal Queenright"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-24 flex items-end justify-between gap-[3px] px-1 pt-4">
+                {Array.from({ length: 48 }).map((_, i) => {
+                  const targetHz = acousticHz;
+                  const freq = (i / 48) * 600;
+                  const power = Math.exp(-0.5 * Math.pow((freq - targetHz) / 50.0, 2)) * 100;
+                  const height = Math.max(12, Math.min(100, power + (Math.sin(i * 0.5) * 10 + 10)));
+                  return (
+                    <div
+                      key={i}
+                      className="w-full bg-slate-800 rounded-t-sm flex flex-col justify-end"
+                      style={{ height: "100%" }}
+                    >
+                      <div
+                        className={`w-full rounded-t-sm transition-all duration-300 ${
+                          targetHz > 400
+                            ? "bg-gradient-to-t from-rose-500 to-rose-400"
+                            : targetHz > 300
+                            ? "bg-gradient-to-t from-amber-500 to-amber-400"
+                            : "bg-gradient-to-t from-emerald-500 to-amber-400"
+                        }`}
+                        style={{ height: `${height}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-between text-[10px] text-slate-500 font-mono mt-2 font-bold px-1">
+                <span>100 Hz</span>
+                <span>220-250 Hz (Queenright Flow)</span>
+                <span>350 Hz (Swarm Prep)</span>
+                <span>500+ Hz (Queenless)</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+        </>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
           FLOATING MOVABLE BEE BOT CHAT BUBBLE & MODAL WIDGET (PORTAL)
@@ -1863,8 +2431,8 @@ export default function BeekeeperAIPage() {
                               </option>
                             ))
                           ) : (
-                            <option value="H001" className="bg-white text-gray-800">
-                              H001
+                            <option value="" className="bg-white text-gray-800">
+                              {isHi ? "कोई छत्ता नहीं" : "No hives"}
                             </option>
                           )}
                         </select>

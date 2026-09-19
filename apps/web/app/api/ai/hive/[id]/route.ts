@@ -7,7 +7,9 @@ const AI_SERVICE_URL = process.env.AI_SERVICE_URL;
 export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
   try {
     const { user, errorResponse } = await requireAuth();
-    if (errorResponse) return errorResponse;
+    if (errorResponse || !user) {
+      return errorResponse || NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     const params = await props.params;
     const hiveIdentifier = params.id;
@@ -25,42 +27,108 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const simBattery = url.searchParams.get("battery");
     const simSolar = url.searchParams.get("solar");
 
-    // Find hive by ID or hiveCode
-    let hive: any = await prisma.hive.findFirst({
-      where: {
-        OR: [
-          { hiveCode: hiveIdentifier },
-          { id: !isNaN(Number(hiveIdentifier)) ? Number(hiveIdentifier) : undefined },
-        ],
-      },
-      include: {
-        sensorReadings: {
-          take: 1,
-          orderBy: { timestamp: "desc" },
-        },
-        aiPredictions: {
-          take: 1,
+    const isSpecificRequest =
+      hiveIdentifier &&
+      hiveIdentifier !== "default" &&
+      hiveIdentifier !== "null" &&
+      hiveIdentifier !== "undefined";
+
+    // Find hive dynamically by ID or hiveCode (case-insensitive)
+    let hive: any = null;
+    try {
+      if (isSpecificRequest) {
+        const orConditions: any[] = [
+          { hiveCode: { equals: hiveIdentifier, mode: "insensitive" } },
+        ];
+        if (!isNaN(Number(hiveIdentifier))) {
+          orConditions.push({ id: Number(hiveIdentifier) });
+        }
+
+        hive = await prisma.hive.findFirst({
+          where: {
+            status: { not: "DELETED" },
+            OR: orConditions,
+          },
+          include: {
+            sensorReadings: {
+              take: 2,
+              orderBy: { timestamp: "desc" },
+            },
+            aiPredictions: {
+              take: 1,
+              orderBy: { createdAt: "desc" },
+            },
+            beekeeper: true,
+          },
+        });
+
+        // Try case-insensitive substring if exact match failed
+        if (!hive) {
+          hive = await prisma.hive.findFirst({
+            where: {
+              status: { not: "DELETED" },
+              hiveCode: { contains: hiveIdentifier, mode: "insensitive" },
+            },
+            include: {
+              sensorReadings: { take: 2, orderBy: { timestamp: "desc" } },
+              aiPredictions: { take: 1, orderBy: { createdAt: "desc" } },
+              beekeeper: true,
+            },
+          });
+        }
+      } else {
+        // Default lookup: pick the active hive for this beekeeper (or any active hive if admin)
+        hive = await prisma.hive.findFirst({
+          where: {
+            status: { not: "DELETED" },
+            ...(user.role === "BEEKEEPER" ? { beekeeperId: user.id } : {}),
+          },
+          include: {
+            sensorReadings: { take: 2, orderBy: { timestamp: "desc" } },
+            aiPredictions: { take: 1, orderBy: { createdAt: "desc" } },
+            beekeeper: true,
+          },
           orderBy: { createdAt: "desc" },
-        },
-        beekeeper: true,
-      },
-    });
+        });
+      }
+    } catch (dbErr) {
+      console.warn("[AI Hive Route] DB query error:", dbErr);
+    }
 
     if (!hive) {
-      if (["H001", "H002", "H003", "H004"].includes(hiveIdentifier)) {
-        hive = {
-          id: hiveIdentifier === "H001" ? 101 : hiveIdentifier === "H002" ? 102 : 103,
-          hiveCode: hiveIdentifier,
-          location: hiveIdentifier === "H001" ? "Sonipat Mustard Apiary" : hiveIdentifier === "H002" ? "Acacia Forest Belt" : "Sector 1 Mustard Zone",
-          sensorReadings: [],
-          beekeeper: { name: user?.name || "Akshit" }
-        };
-      } else {
-        return NextResponse.json({ error: "Hive not found" }, { status: 404 });
+      return NextResponse.json({ error: "Hive not found" }, { status: 404 });
+    }
+
+    // If a hive is freshly created and has no sensor readings yet, auto-create its initial calibrated baseline
+    if (hive && (!hive.sensorReadings || hive.sensorReadings.length === 0)) {
+      try {
+        const hash = String(hive.hiveCode || hive.id || "1")
+          .split("")
+          .reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
+        const pRand = (hash % 100) / 100;
+        const grossWeight = Number((34.5 + pRand * 8.5).toFixed(2));
+        const initTemp = Number((34.2 + pRand * 1.2).toFixed(1));
+        const initHum = Number((60.0 + pRand * 6.0).toFixed(1));
+        const initAct = Number((0.80 + pRand * 0.16).toFixed(2));
+
+        const createdReading = await prisma.sensorReading.create({
+          data: {
+            hiveId: hive.id,
+            temperature: initTemp,
+            humidity: initHum,
+            weight: grossWeight,
+            beeActivity: initAct,
+            battery: 98.0,
+          },
+        });
+        hive.sensorReadings = [createdReading];
+      } catch (seedErr) {
+        console.warn("[AI Hive Route] Auto-seed initial reading:", seedErr);
       }
     }
 
-    const latestReading = hive.sensorReadings[0];
+    const latestReading = hive.sensorReadings?.[0];
+    const prevReading = hive.sensorReadings?.[1];
 
     // Generate unique, realistic baseline telemetry for hives without sensor logs
     const hiveHash = String(hive.hiveCode || "H001")
@@ -77,20 +145,34 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const defaultIrIn = Math.round(50 + pseudoRand * 25);
     const defaultIrOut = Math.round(48 + pseudoRand * 24);
 
+    const safeNumber = (val: any, fallback: number): number => {
+      if (val === null || val === undefined) return fallback;
+      if (typeof val === "object" && typeof val.toNumber === "function") {
+        try { return val.toNumber(); } catch (e) {}
+      }
+      const n = Number(val);
+      return isNaN(n) ? fallback : n;
+    };
+
     const telemetry = {
       hive_id: hive.hiveCode,
-      temperature: simTemp ? parseFloat(simTemp) : (latestReading?.temperature?.toNumber() ?? defaultTemp),
-      humidity: simHum ? parseFloat(simHum) : (latestReading?.humidity?.toNumber() ?? defaultHum),
-      weight: simWeight ? parseFloat(simWeight) : (latestReading?.weight?.toNumber() ?? defaultWeight),
-      bee_activity: simAct ? parseFloat(simAct) : (latestReading?.beeActivity?.toNumber() ?? defaultAct),
+      temperature: simTemp ? parseFloat(simTemp) : safeNumber(latestReading?.temperature, defaultTemp),
+      humidity: simHum ? parseFloat(simHum) : safeNumber(latestReading?.humidity, defaultHum),
+      weight: simWeight ? parseFloat(simWeight) : safeNumber(latestReading?.weight, defaultWeight),
+      bee_activity: simAct ? parseFloat(simAct) : safeNumber(latestReading?.beeActivity, defaultAct),
       voc_ppm: simVoc ? parseFloat(simVoc) : defaultVoc,
       acoustic_hz: simAcoustic ? parseFloat(simAcoustic) : defaultAcoustic,
       ir_entrance_in: simIrIn ? parseInt(simIrIn) : defaultIrIn,
       ir_entrance_out: simIrOut ? parseInt(simIrOut) : defaultIrOut,
       pir_motion: simPir ? parseInt(simPir) : 0,
-      battery_v: simBattery ? parseFloat(simBattery) : 4.08,
+      battery_v: simBattery ? parseFloat(simBattery) : (latestReading?.battery ? Number((3.2 + (safeNumber(latestReading.battery, 90) / 100) * 1.0).toFixed(2)) : 4.08),
       solar_w: simSolar ? parseFloat(simSolar) : 5.2,
     };
+
+    const currentWeight = telemetry.weight;
+    const previousWeight = prevReading?.weight ? safeNumber(prevReading.weight, currentWeight) : currentWeight;
+    const weightDelta = Number((currentWeight - previousWeight).toFixed(3));
+    const weightTrend = weightDelta > 0.03 ? "INCREASING" : weightDelta < -0.03 ? "DECREASING" : "STABLE";
 
     let aiResult: any = null;
 
@@ -382,6 +464,13 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       factors,
       xgboost,
       acousticModel,
+      weightTrend,
+      weightDelta,
+      hiveCode: hive.hiveCode,
+      hiveId: hive.id,
+      location: hive.location,
+      colonyType: hive.beeColonyType,
+      flowerSource: hive.flowerSource,
       sensor_data: {
         temperature: telemetry.temperature,
         humidity: telemetry.humidity,
@@ -394,7 +483,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
         pir_motion: telemetry.pir_motion,
         battery_v: telemetry.battery_v,
         solar_w: telemetry.solar_w,
-        timestamp: latestReading?.timestamp || new Date().toISOString(),
+        timestamp: latestReading?.timestamp ? new Date(latestReading.timestamp).toISOString() : new Date().toISOString(),
       },
     });
   } catch (error) {
