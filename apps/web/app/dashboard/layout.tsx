@@ -590,12 +590,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {user.role === "BEEKEEPER" ? t("dashboardTitle") : ROLE_NAMES[user.role]}
             </h1>
 
-            {user.role === "BEEKEEPER" ? (
-              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 text-xs font-semibold text-emerald-800">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>KVIC Sonipat Node · Active</span>
-              </div>
-            ) : (
+            {user.role != "BEEKEEPER" &&(
               <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 bg-gray-50/90 text-xs font-medium text-gray-700">
                 <span className="text-gray-500">{t("wallet.network")}:</span>
                 {wallet.isConnected ? (

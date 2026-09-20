@@ -343,7 +343,7 @@ export default function BeekeeperIoTPage() {
   const [scrubberEndPct, setScrubberEndPct] = useState<number>(100);
   const [loading, setLoading] = useState(true);
   const [telemetryLoading, setTelemetryLoading] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
   const [lastSyncSeconds, setLastSyncSeconds] = useState(0);
 
@@ -495,17 +495,15 @@ export default function BeekeeperIoTPage() {
 
   // Timer for "Synced X seconds ago" counter
   useEffect(() => {
-    if (isPaused) return;
-
     const syncTimer = setInterval(() => {
       setLastSyncSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(syncTimer);
-  }, [isPaused]);
+  }, []);
 
   // Live real data polling loop (every 3 seconds): Syncs with real ESP32 / Simulator database writes
   useEffect(() => {
-    if (isPaused || !selectedHiveCode) return;
+    if (!selectedHiveCode) return;
 
     const interval = setInterval(async () => {
       try {
@@ -541,7 +539,7 @@ export default function BeekeeperIoTPage() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [isPaused, selectedHiveCode, timeRange]);
+  }, [selectedHiveCode, timeRange]);
 
   // Auto-scroll packet terminal to bottom
   useEffect(() => {
@@ -680,139 +678,167 @@ export default function BeekeeperIoTPage() {
   return (
     <div className="space-y-6 page-enter">
       {/* ─── Top Header Card with Warm Honey Glassmorphism ───────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm space-y-3.5">
-        {/* Row 1: Title + Live Badge (Left) & Controls (Right) */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3 sm:gap-4 flex-wrap sm:flex-nowrap shrink-0">
-            <h1 className="text-2xl lg:text-3xl font-black text-amber-950 tracking-tight whitespace-nowrap">
-              IoT Hive Climate & Telemetry
-            </h1>
-            {isPaused ? (
-              <span className="shrink-0 flex items-center gap-2 bg-amber-500/15 text-amber-900 border border-amber-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full shadow-2xs">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                STREAM PAUSED
-              </span>
-            ) : (
-              <span className="shrink-0 flex items-center gap-2 bg-emerald-500/15 text-emerald-800 border border-emerald-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full shadow-2xs">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot" />
-                LIVE TELEMETRY STREAM
-              </span>
-            )}
-          </div>
-
-          {/* Controls: Hive Selector & Pause Stream */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 bg-white px-4 sm:px-5 py-2.5 rounded-full border border-amber-200/90 shadow-xs hover:border-amber-400 transition-colors">
-              <span className="text-xs font-bold text-amber-900/60 whitespace-nowrap">Active Hive:</span>
-              <select
-                value={selectedHiveCode}
-                onChange={(e) => {
-                  const newCode = e.target.value;
-                  setSelectedHiveCode(newCode);
-                  setPacketLogs((prev) =>
-                    prev.map((pkt) => ({
-                      ...pkt,
-                      nodeId: `ESP32-${newCode}`,
-                    }))
-                  );
-                }}
-                className="text-xs font-extrabold text-amber-950 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[200px] sm:max-w-[280px] truncate"
-              >
-                {hives.length > 0 ? (
-                  hives.map((h) => (
-                    <option key={h.id} value={h.hiveCode}>
-                      {h.hiveCode} • {h.flowerSource || "Mustard Flower"}
-                    </option>
-                  ))
-                ) : (
-                  <option value="Hive-001">Hive-001 • Wild Himalayan Flora</option>
-                )}
-              </select>
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-4 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm space-y-3.5 sm:space-y-4">
+        {/* Row 1: Title, Live Status Badge, and Hive Selector */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 relative z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/20 text-amber-900 flex items-center justify-center text-xl sm:text-2xl shadow-xs border border-amber-300/70 shrink-0">
+              🐝
             </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-2xl lg:text-3xl font-black text-amber-950 tracking-tight leading-tight">
+                  Hive Live Status & Climate
+                </h1>
+                <span className="shrink-0 flex items-center gap-1.5 bg-emerald-500/15 text-emerald-800 border border-emerald-300 text-[10px] sm:text-xs font-extrabold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 pulse-dot" />
+                  LIVE
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-amber-900/75 mt-0.5 font-medium leading-snug">
+                KVIC Honey Mission Apiary • Real-time box health & conditions
+              </p>
+            </div>
+          </div>
 
-            <button
-              onClick={() => setIsPaused(!isPaused)}
-              className={`text-xs font-extrabold px-4 sm:px-5 py-2.5 rounded-full border transition-all flex items-center gap-2 shadow-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                isPaused
-                  ? "bg-amber-500 text-white border-amber-600 hover:bg-amber-600 shadow-amber-500/20"
-                  : "bg-white text-amber-950 border-amber-200/90 hover:bg-amber-50 hover:border-amber-300"
-              }`}
+          {/* Active Hive Selector: Stays within card on mobile and truncates internally with ellipsis */}
+          <div className="w-full sm:w-auto flex items-center gap-2 bg-white/95 backdrop-blur-xs px-3.5 py-2.5 rounded-2xl border border-amber-200 shadow-xs hover:border-amber-400 transition-all min-w-0">
+            <span className="text-xs font-bold text-amber-900/70 whitespace-nowrap flex items-center gap-1.5 shrink-0">
+              <span>📦</span>
+              <span>Active Hive:</span>
+            </span>
+            <select
+              value={selectedHiveCode}
+              onChange={(e) => handleHiveChange(e.target.value)}
+              className="text-xs font-black text-amber-950 bg-transparent focus:outline-none cursor-pointer pr-1 w-full flex-1 min-w-0 truncate"
             >
-              <span>{isPaused ? "▶ Resume Stream" : "⏸ Pause Stream"}</span>
-            </button>
+              {hives.length > 0 ? (
+                hives.map((h) => (
+                  <option key={h.id} value={h.hiveCode}>
+                    {h.hiveCode} • {h.flowerSource || "Mustard Flower"}
+                  </option>
+                ))
+              ) : (
+                <option value="Hive-001">Hive-001 • Wild Himalayan Flora</option>
+              )}
+            </select>
           </div>
         </div>
 
-        {/* Row 2: Full-Width Apiary Metadata Strip */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200/50 text-xs text-amber-900/70 font-medium relative z-10">
-          <span className="font-semibold text-amber-950 whitespace-nowrap">KVIC Honey Mission Smart Apiary</span>
-          <span className="text-amber-300">•</span>
-          <span className="font-mono text-amber-900 bg-amber-200/60 px-2.5 py-0.5 rounded-md border border-amber-300/80 font-bold whitespace-nowrap">
-            Gateway Node: ESP32-{selectedHiveCode || "Hive-001"}
-          </span>
-          <span className="text-amber-300">•</span>
-          <span className="font-mono text-amber-800/80 whitespace-nowrap">MAC: {dynamicMac}</span>
-        </div>
-      </div>
+        {/* Row 2: 4 Simple Visual Status Indicators for Easy Understanding (Full text visible, NO ellipsis) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 pt-1 relative z-10">
+          {/* Card 1: Sensor Status */}
+          <div className="bg-white/90 backdrop-blur-xs p-3 sm:p-3.5 rounded-2xl border border-emerald-200/80 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 text-sm sm:text-base font-bold">
+                🟢
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-extrabold text-amber-900/60 uppercase tracking-wider">
+                Box Sensor
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <p className="text-xs sm:text-sm font-black text-emerald-800 leading-snug">
+                Active & Good
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-amber-900/70 leading-snug font-medium">
+                Working normally
+              </p>
+            </div>
+          </div>
 
-      {/* ─── Hardware Gateway Health Strip (Light Theme) ─────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 bg-gradient-to-r from-amber-50/70 via-white to-amber-50/50 text-amber-950 p-4.5 rounded-2xl shadow-sm border border-amber-200 text-xs">
-        <div className="border-r border-amber-200/80 pr-2">
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Hardware Status</span>
-          <div className={`flex items-center gap-2 mt-1.5 font-bold ${isPaused ? "text-amber-800" : "text-emerald-700"}`}>
-            <span className={`w-2 h-2 rounded-full ${isPaused ? "bg-amber-500" : "bg-emerald-500 pulse-dot"}`} />
-            <span>{isPaused ? "PAUSED (Standby)" : "ONLINE (Streaming)"}</span>
+          {/* Card 2: Battery & Solar */}
+          <div className="bg-white/90 backdrop-blur-xs p-3 sm:p-3.5 rounded-2xl border border-amber-200/80 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 text-sm sm:text-base">
+                🔋
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-extrabold text-amber-900/60 uppercase tracking-wider">
+                Battery Level
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <p className="text-xs sm:text-sm font-black text-amber-950 leading-snug">
+                {batteryPct}% Charged
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-emerald-700 font-bold leading-snug">
+                ☀️ Solar Charging
+              </p>
+            </div>
+          </div>
+
+          {/* Card 3: Network Signal */}
+          <div className="bg-white/90 backdrop-blur-xs p-3 sm:p-3.5 rounded-2xl border border-blue-200/80 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 text-sm sm:text-base">
+                📶
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-extrabold text-amber-900/60 uppercase tracking-wider">
+                Network Signal
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <p className="text-xs sm:text-sm font-black text-blue-950 leading-snug">
+                {Math.abs(latest.rssi) < 70 ? "Strong Signal" : "Good Signal"}
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-amber-900/70 leading-snug font-medium">
+                Connected to farm
+              </p>
+            </div>
+          </div>
+
+          {/* Card 4: Last Updated */}
+          <div className="bg-white/90 backdrop-blur-xs p-3 sm:p-3.5 rounded-2xl border border-purple-200/80 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 text-sm sm:text-base">
+                ⏱️
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-extrabold text-amber-900/60 uppercase tracking-wider">
+                Data Updated
+              </span>
+            </div>
+            <div className="mt-2 space-y-0.5">
+              <p className="text-xs sm:text-sm font-black text-purple-950 leading-snug">
+                {lastSyncSeconds <= 4 ? "Just now" : `${lastSyncSeconds}s ago`}
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-emerald-700 font-bold leading-snug">
+                Continuous auto-sync
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="border-r border-amber-200/80 pr-2">
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">WiFi Signal (RSSI)</span>
-          <p className="font-mono font-bold text-amber-950 mt-1.5 flex items-center gap-1">
-            <span className="text-emerald-600">📶</span> {latest.rssi} dBm (98%)
-          </p>
+        {/* Row 3: Discreet Technical Specs toggle (Keeps tech info available for engineers without confusing beekeepers) */}
+        <div className="pt-2 border-t border-amber-200/60 flex flex-wrap items-center justify-between gap-2 text-xs relative z-10">
+          <div className="flex items-center gap-2 text-amber-900/70 font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>KVIC Smart Apiary Unit: <b className="text-amber-950">{selectedHiveCode || "Hive-001"}</b></span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowTechDetails(!showTechDetails)}
+            className="text-[11px] font-bold text-amber-800 hover:text-amber-950 bg-amber-100/70 hover:bg-amber-200/80 px-3 py-1 rounded-xl border border-amber-300/70 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+          >
+            <span>⚙️ {showTechDetails ? "Hide Technical Details" : "Device Technical Info"}</span>
+            <span className="text-[9px]">{showTechDetails ? "▲" : "▼"}</span>
+          </button>
         </div>
 
-        <div className="border-r border-amber-200/80 pr-2">
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Battery & Solar MPPT</span>
-          <p className="font-mono font-bold text-amber-800 mt-1.5 flex items-center gap-1">
-            <span>⚡</span> {batteryVolts}V ({batteryPct}%)
-          </p>
-        </div>
-
-        <div className="border-r border-amber-200/80 pr-2">
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Transmission Protocol</span>
-          <p className="font-mono font-bold text-blue-700 mt-1.5">
-            WiFi / HTTP REST
-          </p>
-        </div>
-
-        <div className="border-r border-amber-200/80 pr-2">
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Packet Rate / Loss</span>
-          <p className="font-mono font-bold text-amber-950 mt-1.5">
-            {isPaused ? (
-              <span className="text-amber-800 font-bold bg-amber-100/90 border border-amber-300 px-2 py-0.5 rounded text-[11px]">
-                ⏸ Stream Paused
-              </span>
-            ) : (
-              <>4.0s • <span className="text-emerald-700">0.0% loss</span></>
-            )}
-          </p>
-        </div>
-
-        <div>
-          <span className="text-amber-800/70 block text-[10px] uppercase font-bold tracking-wider">Last Packet Sync</span>
-          <p className="font-mono font-bold text-amber-900 mt-1.5">
-            {isPaused ? (
-              <span className="text-amber-800 font-bold bg-amber-100/90 border border-amber-300 px-2 py-0.5 rounded text-[11px]">
-                ⏸ Stream Paused
-              </span>
-            ) : lastSyncSeconds === 0 ? (
-              <span className="text-emerald-700 font-bold">Just now</span>
-            ) : (
-              `${lastSyncSeconds}s ago`
-            )}
-          </p>
-        </div>
+        {/* Collapsible Tech Drawer */}
+        {showTechDetails && (
+          <div className="mt-2 p-3 sm:p-3.5 bg-amber-100/50 backdrop-blur-xs rounded-2xl border border-amber-200 text-xs font-mono text-amber-900 space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
+              <span>Node ID: <b className="text-amber-950">ESP32-{selectedHiveCode || "Hive-001"}</b></span>
+              <span className="break-all">MAC: <b className="text-amber-950">{dynamicMac}</b></span>
+              <span>Protocol: <b className="text-amber-950">WiFi / HTTP REST</b></span>
+              <span>Signal (RSSI): <b className="text-amber-950">{latest.rssi} dBm (98%)</b></span>
+              <span>Battery & Solar: <b className="text-amber-950">{batteryVolts}V ({batteryPct}%)</b></span>
+              <span>Packet Rate: <b className="text-amber-950">3.0s</b></span>
+              <span>Packet Loss: <b className="text-emerald-700 font-bold">0.0%</b></span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ─── 3 High-Precision Telemetry Sensor Cards ─────────────────────── */}
@@ -1454,15 +1480,10 @@ export default function BeekeeperIoTPage() {
       <div className="p-6 bg-gradient-to-br from-white via-[#fffef9] to-amber-50/40 text-amber-950 border border-amber-200/90 rounded-3xl shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3.5 border-b border-amber-200/80">
           <div className="flex items-center gap-3">
-            <div className={`w-3 h-3 rounded-full ${isPaused ? "bg-amber-500" : "bg-emerald-500 pulse-dot"}`} />
+            <div className="w-3 h-3 rounded-full bg-emerald-500 pulse-dot" />
             <div>
               <h3 className="text-sm font-extrabold text-amber-950 font-mono flex items-center gap-2">
                 <span>ESP32 Hardware Telemetry Ingestion Console</span>
-                {isPaused && (
-                  <span className="text-[10px] bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-sans font-bold border border-amber-300">
-                    PAUSED
-                  </span>
-                )}
                 <span className="text-[10px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-lg border border-amber-300/80 font-sans font-bold">
                   Ingestion API: POST /api/iot/readings
                 </span>
@@ -1489,20 +1510,6 @@ export default function BeekeeperIoTPage() {
           ref={packetContainerRef}
           className="h-48 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1.5 bg-[#fefaf0]/90 p-4 rounded-2xl border border-amber-200 shadow-inner scrollbar-thin scrollbar-thumb-amber-300 relative"
         >
-          {isPaused && (
-            <div className="sticky top-0 z-10 mb-2 py-1.5 px-3 bg-amber-100/95 border border-amber-300 rounded-xl text-amber-900 text-[11px] font-bold flex items-center justify-between shadow-xs">
-              <span className="flex items-center gap-1.5">
-                <span>⏸</span> Telemetry stream is paused. No new packets are being synced.
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsPaused(false)}
-                className="text-[10px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded-lg cursor-pointer transition-colors font-sans"
-              >
-                Resume Stream
-              </button>
-            </div>
-          )}
           {packetLogs.map((pkt) => (
             <div key={pkt.id} className="flex items-start gap-2 hover:bg-amber-100/60 p-1.5 rounded-lg transition-colors">
               <span className="text-gray-500 shrink-0 font-medium">[{pkt.timestamp}]</span>

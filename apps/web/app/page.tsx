@@ -90,10 +90,6 @@ export default function Home() {
         </button>
         {!isLoading && user ? (
           <>
-            <Link href={dashboardFor(user.role)} className="nav-link">
-              <AppIcon name="home" size={16} ariaLabel="" />
-              {t("land.tile.beekeeper")}
-            </Link>
             <button type="button" onClick={logout} className="nav-link">
               {t("logout")}
             </button>
@@ -259,7 +255,7 @@ export default function Home() {
             <section className="mt-8 ">
               <Link href={dashboardFor(user.role)} className="btn-primary w-full">
                 <AppIcon name="home" size={24} ariaLabel="" />
-                {t("land.tile.beekeeperSub")}
+                {user.role=="BEEKEEPER" ? ( t("land.tile.beekeeperSub")) : t("land.tile.dashboardSub")}
               </Link>
               <button onClick={logout} className="btn-ghost mt-2 w-full text-[14px]">
                 <AppIcon name="logout" size={20} ariaLabel="" />
