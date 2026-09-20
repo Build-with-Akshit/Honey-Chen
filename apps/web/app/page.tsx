@@ -158,7 +158,7 @@ export default function Home() {
         <p className="text-xs sm:text-sm text-gray-500 mt-1.5 max-w-xs leading-relaxed">
           {language === "hi"
             ? "किसी भी शहद की बोतल की प्रामाणिकता, लैब टेस्ट और छत्ते का इतिहास तुरंत जांचें।"
-            : "Verify authenticity, CBRTI lab reports, and hive harvest history on the public ledger."}
+            : "Verify authenticity, LAB reports, and hive harvest history on the public ledger."}
         </p>
       </div>
 
@@ -238,17 +238,24 @@ export default function Home() {
   return (
     <main className="min-h-[100dvh] w-full flex flex-col justify-between">
       <div className="flex-1">
-        {/* ── Mobile shell: the exact column users liked ── */}
-        <div className="mx-auto w-full max-w-[480px] px-4 pb-12 lg:hidden">
+        {/* home page body */}
+        <div>
           <header
-            className="flex items-center justify-between py-3"
-            style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}
+            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b px-4 md:px-8 py-2 md:py-4"
+            style={{ borderColor: "var(--line)" }}
           >
             {header}
           </header>
-          {heroCopy}
-          {!isLoading && user && (
-            <section className="mt-8">
+
+          <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8 pb-12 md:pb-16 ">
+            {/* Hero: copy left, scan card right */}
+            <div className="flex flex-col items-center md:gap-16 md:pt-20 md:flex-row">
+              <div className=" md:flex-[1.15]">{heroCopy}</div>
+              <div className="md:flex-[0.85]">{scanCard}</div>
+            </div>
+
+            {!isLoading && user && (
+            <section className="mt-8 ">
               <Link href={dashboardFor(user.role)} className="btn-primary w-full">
                 <AppIcon name="home" size={24} ariaLabel="" />
                 {t("land.tile.beekeeperSub")}
@@ -259,42 +266,14 @@ export default function Home() {
               </button>
             </section>
           )}
-          {scanCard}
-          {entryTiles}
-          {journey}
-          {isLoading && (
-            <div className="mt-8 space-y-3" aria-busy="true">
-              <div className="skeleton h-16 w-full" />
-              <div className="skeleton h-16 w-full" />
-            </div>
-          )}
-        </div>
-
-        {/* ── Desktop composition (lg+) ── */}
-        <div className="hidden lg:block">
-          <header
-            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b px-8 py-4"
-            style={{ borderColor: "var(--line)" }}
-          >
-            {header}
-          </header>
-
-          <div className="mx-auto w-full max-w-[1200px] px-8 pb-16">
-            {/* Hero: copy left, scan card right */}
-            <div className="grid grid-cols-[1.15fr_0.85fr] items-center gap-16 pt-20">
-              {heroCopy}
-              <div className="mx-auto w-full max-w-[520px]">{scanCard}</div>
-            </div>
 
             {entryTiles}
             {journey}
-
-            {/* Desktop loading skeleton */}
+            {/*loading skeleton */}
             {isLoading && (
-              <div className="mt-14 grid grid-cols-3 gap-4" aria-busy="true">
-                <div className="skeleton h-28 w-full" />
-                <div className="skeleton h-28 w-full" />
-                <div className="skeleton h-28 w-full" />
+              <div className="mt-14 flex flex-row lg:flex-col gap-4" aria-busy="true">
+                <div className="skeleton flex-1 h-28 w-full" />
+                <div className="skeleton flex-1 h-28 w-full" />
               </div>
             )}
           </div>
