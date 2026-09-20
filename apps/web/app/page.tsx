@@ -70,8 +70,10 @@ export default function Home() {
         className="hidden items-center gap-3 lg:flex"
       >
         <Link href="/marketplace" className="nav-link !border-0">
+          <Store size={17} className=" text-[#5C3A16]" />
           {t("land.nav.marketplace")}
         </Link>
+
         <Link href="/trace" className="nav-link !border-0 inline-flex items-center gap-1">
           <span>🔍</span>
           <span>{t("land.traceBoard") || "Trace Board"}</span>
@@ -161,18 +163,8 @@ export default function Home() {
       </div>
 
       {/* Action Buttons */}
-      <div className="mt-6 space-y-2.5">
-        {/* Primary CTA: Marketplace */}
-        <Link
-          href="/marketplace"
-          className="group w-full bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white py-3 px-5 rounded-xl text-sm font-bold transition-all shadow-2xs flex items-center justify-center gap-2 text-center cursor-pointer"
-        >
-          <Store size={17} className="text-amber-100 shrink-0" />
-          <span>{language === "hi" ? "प्रमाणित शहद बाज़ार (मार्केटप्लेस)" : "Explore Honey Marketplace"}</span>
-          <ArrowRight size={15} className="text-amber-200 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
-        </Link>
-
-        {/* Secondary CTA: Consumer Trace Board */}
+      <div className="mt-4">
+        {/*Consumer Trace Board */}
         <Link
           href="/trace"
           className="group w-full bg-white hover:bg-gray-50 active:scale-[0.99] text-gray-800 hover:text-amber-900 border border-gray-200 hover:border-gray-300 py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 text-center cursor-pointer"
@@ -188,35 +180,15 @@ export default function Home() {
   const entryTiles = !isLoading &&
     !user && (
       <>
-        {/* Mobile: stacked cards (unchanged) */}
-        <section className="mt-6 grid gap-3 lg:hidden">
-          <Link href="/login" className="card card-interactive flex min-h-[76px] items-center gap-3">
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center"
-              style={{ background: "var(--page)", borderRadius: "var(--radius-full)" }}
-              aria-hidden
-            >
-              <AppIcon name="hives" size={22} ariaLabel="" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold">{t("land.tile.beekeeper")}</span>
-              <span className="block text-[15px]" style={{ color: "var(--ink-soft)" }}>
-                {t("land.tile.beekeeperSub")}
-              </span>
-            </span>
-            <AppIcon name="next" size={20} ariaLabel="" className="shrink-0" />
-          </Link>
-        </section>
-
-        {/* Desktop: 3-up tiles */}
-        <section className="mt-14 hidden lg:grid lg:grid-cols-2 lg:gap-4">
+        {/* Desktop: 2-up tiles */}
+        <section className="mt-14 flex flex-col lg:flex-row flex  gap-4">
           {(
             [
               ["hives", "/login", "I am beekeeper", "land.tile.beekeeperSub"],
               ["store", "/marketplace", "land.marketplace", "land.sub"],
             ] as [IconKey, string, string, string][]
           ).map(([icon, href, titleKey, subKey]) => (
-            <Link key={href + titleKey} href={href} className="card card-interactive p-5">
+            <Link key={href + titleKey} href={href} className="card flex-1 p-5">
               <span
                 className="mb-4 flex h-12 w-12 items-center justify-center border"
                 style={{ borderColor: "var(--line-strong)", borderRadius: "var(--radius-full)" }}
