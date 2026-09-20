@@ -118,7 +118,7 @@ export default function Home() {
       <p className="body-text mt-3 lg:mt-5 lg:max-w-[46ch]">{t("land.sub")}</p>
 
       {/* Desktop-only quiet trust row under the sub-copy */}
-      <ul className="mt-6 hidden flex-wrap gap-2 lg:flex" aria-label={t("trust.blockchain")}>
+      <ul className="mt-6 hidden flex-wrap gap-2 md:flex" aria-label={t("trust.blockchain")}>
         {(
           [
             ["verify", "trust.blockchain"],
@@ -238,20 +238,21 @@ export default function Home() {
   return (
     <main className="min-h-[100dvh] w-full flex flex-col justify-between">
       <div className="flex-1">
-        {/* home page body */}
-        <div>
+        {/* home page */}
+        <div className="max-w-[480px] flex flex-col m-auto md:max-w-[none] px-4 md:px-8 pb-12 md:pb-16 ">
+
           <header
-            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b px-4 md:px-8 py-2 md:py-4"
+            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b py-2 md:py-4"
             style={{ borderColor: "var(--line)" }}
           >
             {header}
           </header>
 
-          <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8 pb-12 md:pb-16 ">
+          <div className="mx-auto w-full max-w-[1200px] ">
             {/* Hero: copy left, scan card right */}
             <div className="flex flex-col items-center md:gap-16 md:pt-20 md:flex-row">
-              <div className=" md:flex-[1.15]">{heroCopy}</div>
-              <div className="md:flex-[0.85]">{scanCard}</div>
+              <div className="md:flex-[1.15]">{heroCopy}</div>
+              <div className="w-full md:flex-[0.85]">{scanCard}</div>
             </div>
 
             {!isLoading && user && (
