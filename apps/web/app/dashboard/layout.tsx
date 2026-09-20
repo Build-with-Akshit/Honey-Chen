@@ -23,6 +23,7 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
 import BeekeeperVoiceButton from "@/components/ui/BeekeeperVoiceButton";
 import WalletGuideModal from "@/components/wallet/WalletGuideModal";
+import BeeBot from "@/components/beekeeper/beebot";
 import {
   House,
   Hexagon,
@@ -172,6 +173,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [navigatingTo]);
 
   const isBeekeeper = user?.role === "BEEKEEPER";
+  const isBeekeeperView = isBeekeeper || pathname.startsWith("/dashboard/beekeeper");
 
   // In production, prefetch dashboard routes into browser cache. In dev mode, skip mass-prefetch to prevent dev-server bottleneck.
   useEffect(() => {
@@ -710,6 +712,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="no-print print:hidden">
       <WalletGuideModal />
     </div>
+
+    {/* Bee Bot Floating AI Assistant across all Beekeeper pages */}
+    {isBeekeeperView && (
+      <div className="no-print print:hidden">
+        <BeeBot />
+      </div>
+    )}
 
       {/* Mobile Bottom Navigation Bar (Beekeeper quick-access on mobile) */}
       {isBeekeeper && (
