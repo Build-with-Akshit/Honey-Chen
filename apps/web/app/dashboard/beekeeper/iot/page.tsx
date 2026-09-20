@@ -680,7 +680,7 @@ export default function BeekeeperIoTPage() {
       {/* ─── Top Header Card with Warm Honey Glassmorphism ───────────────── */}
       <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-4 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm space-y-3.5 sm:space-y-4">
         {/* Row 1: Title, Live Status Badge, and Hive Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 relative z-10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 relative z-10">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/20 text-amber-900 flex items-center justify-center text-xl sm:text-2xl shadow-xs border border-amber-300/70 shrink-0">
               🐝
