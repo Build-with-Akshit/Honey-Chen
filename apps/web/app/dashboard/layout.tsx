@@ -214,14 +214,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [user, isLoading, router]);
 
-  // Auto-link wallet and guarantee on-chain role authorization (frozen behavior)
-  useEffect(() => {
-    if (wallet.isConnected && wallet.address && user) {
-      if (!user.walletAddress || user.walletAddress.toLowerCase() !== wallet.address.toLowerCase()) {
-        linkWallet(wallet.address).catch(console.error);
-      }
-    }
-  }, [wallet.isConnected, wallet.address, user?.walletAddress, linkWallet]);
+  // Removed silent auto-linking useEffect so wallet connection is purely manual and non-intrusive.
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -849,13 +842,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     }
                     try {
                       await wallet.connect();
-                      const eth = (window as any).ethereum;
-                      if (eth && !user?.walletAddress) {
-                        const accounts = (await eth.request({ method: "eth_accounts" })) as string[];
-                        if (accounts && accounts[0]) {
-                          await linkWallet(accounts[0]);
-                        }
-                      }
                     } catch (err) {
                       console.error("Wallet connect error:", err);
                     }

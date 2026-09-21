@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, unlinkWallet } = useAuth();
   const wallet = useWallet();
   const { language, setLanguage, t } = useLanguage();
 
@@ -601,7 +601,7 @@ export default function ProfilePage() {
                 </Button>
               </div>
             ) : (
-              <div className="mt-4 space-y-2">
+              <div className="mt-4 space-y-2.5">
                 <Button
                   variant="outline"
                   size="sm"
@@ -625,6 +625,30 @@ export default function ProfilePage() {
                 >
                   Sync Active MetaMask Wallet
                 </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    const confirmUnlink = window.confirm(
+                      language === "hi"
+                        ? "क्या आप वाकई इस वॉलेट को अपने खाते से अलग (Unlink) करना चाहते हैं?"
+                        : "Are you sure you want to unlink this wallet from your account?"
+                    );
+                    if (!confirmUnlink) return;
+                    try {
+                      await unlinkWallet();
+                      wallet.disconnect();
+                      window.location.reload();
+                    } catch (err: any) {
+                      alert("Failed to unlink wallet: " + (err?.message || "Error"));
+                    }
+                  }}
+                  className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200"
+                >
+                  {language === "hi" ? "वॉलेट अलग करें (Unlink Wallet)" : "Unlink Wallet from Account"}
+                </Button>
+
                 <p className="text-xs text-[var(--text-muted)] text-center">
                   Wallet bound for signing supply chain events on the HoneyChain smart contract.
                 </p>

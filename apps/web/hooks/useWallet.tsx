@@ -40,6 +40,8 @@ export interface WalletContextType extends WalletState {
   isBrave: boolean;
 }
 
+export const WALLET_MANUAL_CONNECTED_KEY = "honeychain_wallet_manual_connected";
+
 const WalletContext = createContext<WalletContextType | null>(null);
 
 /**
@@ -150,6 +152,12 @@ function useWalletValue(): WalletContextType {
     if (isCorrectNetwork && CONTRACT_ADDRESS !== "0x0000000000000000000000000000000000000000") {
       contract = new Contract(CONTRACT_ADDRESS, HONEY_CHAIN_ABI, signer);
     }
+
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem(WALLET_MANUAL_CONNECTED_KEY, "true");
+      }
+    } catch {}
 
     setState({
       isConnected: true,
@@ -315,6 +323,12 @@ function useWalletValue(): WalletContextType {
   }, [finishConnection]);
 
   const disconnect = useCallback(() => {
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(WALLET_MANUAL_CONNECTED_KEY);
+      }
+    } catch {}
+
     setState({
       isConnected: false,
       isConnecting: false,
@@ -377,27 +391,44 @@ function useWalletValue(): WalletContextType {
     const eth = getEthereumProvider();
     if (!eth) return;
 
-    // Auto-connect if already authorized
-    eth
-      .request({ method: "eth_accounts" })
-      .then((accounts: unknown) => {
-        if (Array.isArray(accounts) && accounts.length > 0) {
-          connect();
-        }
-      })
-      .catch(console.error);
+    // Strictly require manual connection intent:
+    // Only auto-connect if user explicitly clicked connect previously in this browser session.
+    const wasManuallyConnected =
+      typeof window !== "undefined" &&
+      localStorage.getItem(WALLET_MANUAL_CONNECTED_KEY) === "true";
+
+    if (wasManuallyConnected) {
+      eth
+        .request({ method: "eth_accounts" })
+        .then((accounts: unknown) => {
+          if (Array.isArray(accounts) && accounts.length > 0) {
+            connect();
+          } else {
+            disconnect();
+          }
+        })
+        .catch(console.error);
+    }
 
     const handleAccountsChanged = (...args: unknown[]) => {
+      const isManual =
+        typeof window !== "undefined" &&
+        localStorage.getItem(WALLET_MANUAL_CONNECTED_KEY) === "true";
       const accounts = args[0] as string[];
       if (!accounts || accounts.length === 0) {
         disconnect();
-      } else {
+      } else if (isManual) {
         connect();
       }
     };
 
     const handleChainChanged = () => {
-      connect();
+      const isManual =
+        typeof window !== "undefined" &&
+        localStorage.getItem(WALLET_MANUAL_CONNECTED_KEY) === "true";
+      if (isManual) {
+        connect();
+      }
     };
 
     eth.on?.("accountsChanged", handleAccountsChanged);

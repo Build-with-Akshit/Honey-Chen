@@ -21,6 +21,7 @@ interface AuthContextType {
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
   linkWallet: (walletAddress: string) => Promise<void>;
+  unlinkWallet: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
 
@@ -31,6 +32,7 @@ const AuthContext = createContext<AuthContextType>({
   register: async () => {},
   logout: async () => {},
   linkWallet: async () => {},
+  unlinkWallet: async () => {},
   checkAuth: async () => {},
 });
 
@@ -139,8 +141,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {}
   };
 
+  const unlinkWallet = async () => {
+    const res = await fetch("/api/auth/unlink-wallet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    setUser(data.user);
+    try {
+      localStorage.setItem("honeychain_user", JSON.stringify(data.user));
+    } catch (e) {}
+  };
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout, linkWallet, checkAuth }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, logout, linkWallet, unlinkWallet, checkAuth }}>
       {children}
     </AuthContext.Provider>
   );
