@@ -943,7 +943,6 @@ textarea:focus {
 }
 
 /* Desktop nav links (landing header) */
-@media (min-width: 1024px) {
   .nav-link {
     display: inline-flex;
     align-items: center;
@@ -966,7 +965,6 @@ textarea:focus {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
-}
 
 /* ============================================================
    SCANNER VIEW-FINDER ANIMATIONS & HONEY GLOW

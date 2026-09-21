@@ -54,16 +54,24 @@ export default function Home() {
       </div>
 
       {/* Mobile: single toggle. Desktop (hidden lg:flex): full nav. */}
-      <button
-        type="button"
-        onClick={() => cycleLanguage()}
-        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold lg:hidden"
-        style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
-        aria-label={t("language")}
-      >
-        <AppIcon name="language" size={18} ariaLabel="" />
-        {t("lang.toggle")}
-      </button>
+      <div className="flex items-center gap-3 lg:hidden">
+        <Link href="/marketplace" className="nav-link !border-0">
+          <Store size={17} className=" text-[#5C3A16]" />
+          {t("land.nav.marketplace")}
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => cycleLanguage()}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold"
+          style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+          aria-label={t("language")}
+        >
+          <AppIcon name="language" size={18} ariaLabel="" />
+          {t("lang.toggle")}
+        </button>
+      </div>
+
 
       <nav
         aria-label={t("app.name")}
