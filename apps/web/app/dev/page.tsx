@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   X,
+  Check,
   Shield,
   ArrowRight,
   Database,
@@ -31,6 +32,9 @@ import {
   Network,
   ShieldCheck,
   MessageSquare,
+  CheckSquare,
+  Square,
+  ChevronDown,
 } from "lucide-react";
 
 type EntityKey =
@@ -79,15 +83,25 @@ export default function DevControlCenter() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedItem, setSelectedItem] = useState<any | null>(null);
-  const [editingItem, setEditingItem] = useState<any | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [isPending, startTransition] = useTransition();
+
+  // Row-wise Inline Editing State
+  const [editingRowId, setEditingRowId] = useState<number | string | null>(null);
+  const [inlineRowData, setInlineRowData] = useState<any>({});
+  const [savingRow, setSavingRow] = useState(false);
+
+  // Multi-Select & Bulk Actions State
+  const [selectedIds, setSelectedIds] = useState<Set<number | string>>(new Set());
+  const [bulkRole, setBulkRole] = useState("BEEKEEPER");
+  const [bulkActing, setBulkActing] = useState(false);
 
   const fetchEntities = async (tab: EntityKey, search = "") => {
     setLoading(true);
     setItems([]);
     setStatusMessage(null);
+    setEditingRowId(null);
+    setSelectedIds(new Set());
+
     try {
       const url = new URL("/api/dev/entities", window.location.origin);
       url.searchParams.set("entity", tab);
@@ -119,6 +133,175 @@ export default function DevControlCenter() {
     fetchEntities(activeTab, searchQuery);
   };
 
+  // ---------------- Multi-Select Controls ---------------- //
+
+  const getItemIdentifier = (item: any): number | string => {
+    if (activeTab === "batchHives") return `${item.batchId}_${item.hiveId}`;
+    return item.id !== undefined ? item.id : item.batchId;
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === items.length) {
+      setSelectedIds(new Set());
+    } else {
+      const allIds = new Set<number | string>();
+      items.forEach((item) => allIds.add(getItemIdentifier(item)));
+      setSelectedIds(allIds);
+    }
+  };
+
+  const toggleSelectRow = (id: number | string) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    setSelectedIds(next);
+  };
+
+  // ---------------- Inline Row Editing Controls ---------------- //
+
+  const startInlineEdit = (item: any) => {
+    const id = getItemIdentifier(item);
+    setEditingRowId(id);
+    setInlineRowData({ ...item });
+  };
+
+  const cancelInlineEdit = () => {
+    setEditingRowId(null);
+    setInlineRowData({});
+  };
+
+  const updateInlineField = (field: string, val: any) => {
+    setInlineRowData((prev: any) => ({ ...prev, [field]: val }));
+  };
+
+  const saveInlineRow = async (id: number | string) => {
+    setSavingRow(true);
+    try {
+      const res = await fetch("/api/dev/entities", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity: activeTab,
+          id,
+          data: inlineRowData,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage({ type: "success", text: `Row #${id} updated directly in PostgreSQL!` });
+        setEditingRowId(null);
+        // Live update item in local array without full reload for instant snappy feel
+        setItems((prev) =>
+          prev.map((it) => (getItemIdentifier(it) === id ? { ...it, ...inlineRowData } : it))
+        );
+      } else {
+        setStatusMessage({ type: "error", text: data.error || "Failed to update record." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message || "Failed to save row changes." });
+    } finally {
+      setSavingRow(false);
+    }
+  };
+
+  // ---------------- Bulk Actions ---------------- //
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    const confirmDelete = confirm(
+      `BULK DELETE: Are you sure you want to delete ${selectedIds.size} selected record(s) from "${activeTab}"?\n\nThis will safely cascade and clean up relations in PostgreSQL.`
+    );
+    if (!confirmDelete) return;
+
+    setBulkActing(true);
+    try {
+      const idsParam = Array.from(selectedIds).join(",");
+      const res = await fetch(`/api/dev/entities?entity=${activeTab}&ids=${encodeURIComponent(idsParam)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage({ type: "success", text: `Successfully bulk deleted ${data.count} record(s) from ${activeTab}.` });
+        fetchEntities(activeTab, searchQuery);
+      } else {
+        setStatusMessage({ type: "error", text: data.error || "Bulk deletion failed." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message });
+    } finally {
+      setBulkActing(false);
+    }
+  };
+
+  const handleBulkUnlinkBlockchain = async () => {
+    if (selectedIds.size === 0 || activeTab !== "batches") return;
+    const confirmUnlink = confirm(
+      `BULK UNLINK: Detach blockchain references from ${selectedIds.size} selected batch(es)?\n\nThis will set blockchainTx = null and metadataHash = null in PostgreSQL without modifying mined Sepolia blocks.`
+    );
+    if (!confirmUnlink) return;
+
+    setBulkActing(true);
+    try {
+      const selectedBatches = items.filter((b) => selectedIds.has(getItemIdentifier(b)));
+      const batchIds = selectedBatches.map((b) => b.batchId);
+
+      const res = await fetch("/api/dev/unlink-blockchain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchIds }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage({ type: "success", text: data.message });
+        fetchEntities(activeTab, searchQuery);
+      } else {
+        setStatusMessage({ type: "error", text: data.error || "Bulk unlinking failed." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message });
+    } finally {
+      setBulkActing(false);
+    }
+  };
+
+  const handleBulkChangeRole = async () => {
+    if (selectedIds.size === 0 || activeTab !== "users") return;
+    const confirmRole = confirm(
+      `BULK CHANGE ROLE: Change role to "${bulkRole}" for ${selectedIds.size} selected user(s)?`
+    );
+    if (!confirmRole) return;
+
+    setBulkActing(true);
+    try {
+      const ids = Array.from(selectedIds).map(Number);
+      const res = await fetch("/api/dev/entities", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity: "users",
+          ids,
+          data: { role: bulkRole },
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage({ type: "success", text: `Successfully updated role to ${bulkRole} for ${data.count} users.` });
+        fetchEntities(activeTab, searchQuery);
+      } else {
+        setStatusMessage({ type: "error", text: data.error || "Bulk role update failed." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message });
+    } finally {
+      setBulkActing(false);
+    }
+  };
+
+  // ---------------- Single Item Actions ---------------- //
+
   const handleImpersonate = async (user: any) => {
     if (!confirm(`Impersonate "${user.name}" (${user.role})?\n\nYou will be seamlessly redirected to their actual dashboard.`)) {
       return;
@@ -147,8 +330,8 @@ export default function DevControlCenter() {
     const confirmation = confirm(
       `UNLINK BLOCKCHAIN REFERENCE for Batch ${batch.batchId}?\n\n` +
       `Current on-chain reference:\n${batch.blockchainTx || "(No tx stored)"}\n\n` +
-      `This will cleanly detach the transaction reference from the database and related supply chain events. ` +
-      `The immutable block on Ethereum nodes remains untouched, but HoneyChain will treat this batch as unblocked.`
+      `This will cleanly detach the transaction reference from the database. ` +
+      `The immutable block on Ethereum nodes remains untouched.`
     );
     if (!confirmation) return;
 
@@ -173,20 +356,19 @@ export default function DevControlCenter() {
     }
   };
 
-  const handleDeleteItem = async (entity: EntityKey, id: number) => {
+  const handleDeleteItem = async (entity: EntityKey, id: number | string) => {
     if (!confirm(`DELETE record #${id} from ${entity}?\n\nCascading cleanup will safely detach or remove dependent links in the database.`)) {
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch(`/api/dev/entities?entity=${entity}&id=${id}`, {
+      const res = await fetch(`/api/dev/entities?entity=${entity}&id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       const data = await res.json();
       if (data.success) {
         setStatusMessage({ type: "success", text: `Successfully deleted #${id} from ${entity}.` });
         fetchEntities(activeTab, searchQuery);
-        if (selectedItem?.id === id) setSelectedItem(null);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Failed to delete record." });
       }
@@ -197,37 +379,8 @@ export default function DevControlCenter() {
     }
   };
 
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingItem) return;
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/dev/entities", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          entity: activeTab,
-          id: editingItem.id,
-          data: editingItem,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setStatusMessage({ type: "success", text: `Updated record #${editingItem.id} in ${activeTab}.` });
-        setEditingItem(null);
-        fetchEntities(activeTab, searchQuery);
-      } else {
-        setStatusMessage({ type: "error", text: data.error || "Failed to update record." });
-      }
-    } catch (e: any) {
-      setStatusMessage({ type: "error", text: e.message });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const currentTabConfig = ENTITY_CONFIGS.find((c) => c.key === activeTab)!;
+  const allSelected = items.length > 0 && selectedIds.size === items.length;
 
   return (
     <div className="min-h-screen flex flex-col font-sans">
@@ -299,8 +452,6 @@ export default function DevControlCenter() {
                 onClick={() => {
                   setActiveTab(config.key);
                   setSearchQuery("");
-                  setSelectedItem(null);
-                  setEditingItem(null);
                 }}
                 className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left text-xs font-medium transition-all ${
                   isActive
@@ -381,6 +532,77 @@ export default function DevControlCenter() {
             </div>
           </div>
 
+          {/* BULK ACTION BAR (Appears when 1 or more rows are selected) */}
+          {selectedIds.size > 0 && (
+            <div className="bg-amber-950/70 border-b border-amber-500/40 px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs animate-in slide-in-from-top-1">
+              <div className="flex items-center gap-2.5 text-amber-200 font-medium">
+                <span className="bg-amber-500 text-stone-950 font-bold px-2 py-0.5 rounded-full text-[11px] shadow-sm">
+                  {selectedIds.size}
+                </span>
+                <span>items selected across {currentTabConfig.label}</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Bulk Role change if Users */}
+                {activeTab === "users" && (
+                  <div className="flex items-center gap-1.5 bg-stone-900 border border-amber-500/40 rounded-lg px-2 py-1">
+                    <span className="text-[11px] text-stone-400">Set Role:</span>
+                    <select
+                      value={bulkRole}
+                      onChange={(e) => setBulkRole(e.target.value)}
+                      className="bg-transparent text-amber-300 font-semibold focus:outline-none text-xs"
+                    >
+                      <option value="BEEKEEPER">BEEKEEPER</option>
+                      <option value="PROCESSOR">PROCESSOR</option>
+                      <option value="LAB_OFFICER">LAB_OFFICER</option>
+                      <option value="DISTRIBUTOR">DISTRIBUTOR</option>
+                      <option value="WHOLESALER">WHOLESALER</option>
+                      <option value="RETAILER">RETAILER</option>
+                      <option value="ADMIN">ADMIN</option>
+                    </select>
+                    <button
+                      onClick={handleBulkChangeRole}
+                      disabled={bulkActing}
+                      className="bg-amber-500 hover:bg-amber-400 text-black px-2 py-0.5 rounded text-[11px] font-bold transition-all disabled:opacity-50"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                )}
+
+                {/* Bulk Unlink Chain if Batches */}
+                {activeTab === "batches" && (
+                  <button
+                    onClick={handleBulkUnlinkBlockchain}
+                    disabled={bulkActing}
+                    className="flex items-center gap-1.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50"
+                  >
+                    <Link2Off className="w-3.5 h-3.5" />
+                    <span>Unlink Chain ({selectedIds.size})</span>
+                  </button>
+                )}
+
+                {/* Bulk Delete */}
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={bulkActing}
+                  className="flex items-center gap-1.5 bg-red-700 hover:bg-red-600 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Selected ({selectedIds.size})</span>
+                </button>
+
+                {/* Deselect All */}
+                <button
+                  onClick={() => setSelectedIds(new Set())}
+                  className="text-stone-400 hover:text-white px-2 py-1 transition-colors"
+                >
+                  Clear Selection
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Status Message Notification */}
           {statusMessage && (
             <div
@@ -435,68 +657,131 @@ export default function DevControlCenter() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-stone-900/70 border-b border-stone-800 text-stone-400 font-mono text-[11px] uppercase tracking-wider">
-                      <th className="py-3 px-4"># ID</th>
+                      {/* Select All Checkbox */}
+                      <th className="py-3 px-3 w-10 text-center">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={toggleSelectAll}
+                          title="Select / Deselect All Rows"
+                          className="w-3.5 h-3.5 rounded bg-stone-800 border-stone-700 accent-amber-500 cursor-pointer"
+                        />
+                      </th>
+                      <th className="py-3 px-3 w-16"># ID</th>
                       {renderTableHeaders(activeTab)}
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-800/60 font-sans">
-                    {items.map((item) => (
-                      <tr
-                        key={item.id || item.batchId || Math.random()}
-                        className="hover:bg-stone-800/40 transition-colors group"
-                      >
-                        <td className="py-3 px-4 font-mono text-stone-400 text-[11px]">
-                          #{item.id}
-                        </td>
-                        {renderTableCells(activeTab, item)}
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
-                            {/* Impersonate button if User */}
-                            {activeTab === "users" && (
-                              <button
-                                onClick={() => handleImpersonate(item)}
-                                title={`Impersonate / View as ${item.name}`}
-                                className="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/30 px-2 py-1 rounded text-[11px] font-semibold transition-all"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>View As</span>
-                              </button>
+                    {items.map((item) => {
+                      const id = getItemIdentifier(item);
+                      const isEditing = editingRowId === id;
+                      const isSelected = selectedIds.has(id);
+
+                      return (
+                        <tr
+                          key={String(id)}
+                          className={`transition-colors group ${
+                            isEditing
+                              ? "bg-amber-950/30 border-l-2 border-l-amber-500"
+                              : isSelected
+                              ? "bg-amber-500/10"
+                              : "hover:bg-stone-800/40"
+                          }`}
+                        >
+                          {/* Row Checkbox */}
+                          <td className="py-2.5 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectRow(id)}
+                              className="w-3.5 h-3.5 rounded bg-stone-800 border-stone-700 accent-amber-500 cursor-pointer"
+                            />
+                          </td>
+
+                          {/* Record ID */}
+                          <td className="py-2.5 px-3 font-mono text-stone-400 text-[11px]">
+                            #{id}
+                          </td>
+
+                          {/* Dynamic Row: Inline Inputs if Editing, otherwise Normal Read-only Cells */}
+                          {isEditing
+                            ? renderInlineEditCells(activeTab, inlineRowData, updateInlineField)
+                            : renderTableCells(activeTab, item)}
+
+                          {/* Actions Column */}
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                            {isEditing ? (
+                              /* Inline Save / Cancel buttons */
+                              <div className="inline-flex items-center gap-1.5 animate-in fade-in">
+                                <button
+                                  onClick={() => saveInlineRow(id)}
+                                  disabled={savingRow}
+                                  title="Save changes to PostgreSQL"
+                                  className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded text-xs shadow-md transition-all disabled:opacity-50"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{savingRow ? "Saving..." : "Save"}</span>
+                                </button>
+                                <button
+                                  onClick={cancelInlineEdit}
+                                  title="Cancel editing"
+                                  className="flex items-center gap-1 bg-stone-800 hover:bg-stone-700 text-stone-300 px-2 py-1 rounded text-xs transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Cancel</span>
+                                </button>
+                              </div>
+                            ) : (
+                              /* Normal Row Actions */
+                              <div className="inline-flex items-center gap-1 opacity-90 group-hover:opacity-100">
+                                {/* Impersonate button if User */}
+                                {activeTab === "users" && (
+                                  <button
+                                    onClick={() => handleImpersonate(item)}
+                                    title={`Impersonate / View as ${item.name}`}
+                                    className="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500 text-amber-300 hover:text-black border border-amber-500/30 px-2 py-1 rounded text-[11px] font-semibold transition-all"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>View As</span>
+                                  </button>
+                                )}
+
+                                {/* Unlink Blockchain button if Batch */}
+                                {activeTab === "batches" && item.blockchainTx && (
+                                  <button
+                                    onClick={() => handleUnlinkBlockchain(item)}
+                                    title="Safely unlink transaction reference without deleting immutable chain block"
+                                    className="flex items-center gap-1 bg-rose-500/10 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 px-2 py-1 rounded text-[11px] font-semibold transition-all"
+                                  >
+                                    <Link2Off className="w-3 h-3" />
+                                    <span>Unlink</span>
+                                  </button>
+                                )}
+
+                                {/* Inline Edit Button (Turns this row into editable inputs!) */}
+                                <button
+                                  onClick={() => startInlineEdit(item)}
+                                  title="Edit row directly in table"
+                                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition-colors"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+
+                                {/* Delete Button */}
+                                <button
+                                  onClick={() => handleDeleteItem(activeTab, id)}
+                                  title="Delete record with cascading cleanup"
+                                  className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-800 text-red-400 hover:text-white border border-red-800/40 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
-
-                            {/* Unlink Blockchain button if Batch */}
-                            {activeTab === "batches" && item.blockchainTx && (
-                              <button
-                                onClick={() => handleUnlinkBlockchain(item)}
-                                title="Safely unlink transaction reference without deleting immutable chain block"
-                                className="flex items-center gap-1 bg-rose-500/10 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 px-2 py-1 rounded text-[11px] font-semibold transition-all"
-                              >
-                                <Link2Off className="w-3 h-3" />
-                                <span>Unlink Chain</span>
-                              </button>
-                            )}
-
-                            {/* Edit Button */}
-                            <button
-                              onClick={() => setEditingItem({ ...item })}
-                              title="Edit record"
-                              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 border border-stone-700 transition-colors"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* Delete Button */}
-                            <button
-                              onClick={() => handleDeleteItem(activeTab, item.id)}
-                              title="Delete record with cascading cleanup"
-                              className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-800 text-red-400 hover:text-white border border-red-800/40 transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -504,208 +789,163 @@ export default function DevControlCenter() {
           </div>
         </main>
       </div>
-
-      {/* Edit Record Slide-in Drawer / Modal */}
-      {editingItem && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-end animate-in fade-in">
-          <div className="w-full max-w-xl h-full bg-stone-900 border-l border-stone-800 p-6 flex flex-col shadow-2xl overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-stone-800">
-              <div>
-                <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-amber-400 bg-amber-950/60 border border-amber-800/60 px-2 py-0.5 rounded">
-                  Edit {activeTab} #{editingItem.id}
-                </span>
-                <h3 className="text-base font-bold text-white mt-1">
-                  Mutate Record in Supabase
-                </h3>
-              </div>
-              <button
-                onClick={() => setEditingItem(null)}
-                className="p-1.5 rounded-lg bg-stone-800 text-stone-400 hover:text-white hover:bg-stone-700 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEdit} className="flex-1 py-4 space-y-4 text-xs">
-              {renderEditFormFields(activeTab, editingItem, setEditingItem)}
-
-              <div className="pt-6 border-t border-stone-800 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingItem(null)}
-                  className="px-4 py-2 rounded-lg bg-stone-800 text-stone-300 hover:bg-stone-700 transition-colors font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50"
-                >
-                  {loading ? "Saving to Database..." : "Save Changes to PostgreSQL"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-// ---------------- Helper Render Functions for Clean Modular Code ---------------- //
+// ---------------- Helper Render Functions for Headers, Normal Cells & Inline Edit Cells ---------------- //
 
 function renderTableHeaders(tab: EntityKey) {
   switch (tab) {
     case "users":
       return (
         <>
-          <th className="py-3 px-4">Name</th>
-          <th className="py-3 px-4">Email</th>
-          <th className="py-3 px-4">Role</th>
-          <th className="py-3 px-4">Phone</th>
-          <th className="py-3 px-4">Counts</th>
+          <th className="py-3 px-3">Name</th>
+          <th className="py-3 px-3">Email</th>
+          <th className="py-3 px-3">Role</th>
+          <th className="py-3 px-3">Phone</th>
+          <th className="py-3 px-3">Counts</th>
         </>
       );
     case "batches":
       return (
         <>
-          <th className="py-3 px-4">Batch ID</th>
-          <th className="py-3 px-4">Honey Type</th>
-          <th className="py-3 px-4">Beekeeper</th>
-          <th className="py-3 px-4">Qty</th>
-          <th className="py-3 px-4">Status</th>
-          <th className="py-3 px-4">Blockchain Anchor</th>
+          <th className="py-3 px-3">Batch ID</th>
+          <th className="py-3 px-3">Honey Type</th>
+          <th className="py-3 px-3">Beekeeper</th>
+          <th className="py-3 px-3">Qty (kg)</th>
+          <th className="py-3 px-3">Status</th>
+          <th className="py-3 px-3">Blockchain Anchor</th>
         </>
       );
     case "hives":
       return (
         <>
-          <th className="py-3 px-4">Hive Code</th>
-          <th className="py-3 px-4">Beekeeper</th>
-          <th className="py-3 px-4">Cluster</th>
-          <th className="py-3 px-4">Location</th>
-          <th className="py-3 px-4">Telemetry</th>
+          <th className="py-3 px-3">Hive Code</th>
+          <th className="py-3 px-3">Beekeeper</th>
+          <th className="py-3 px-3">Cluster</th>
+          <th className="py-3 px-3">Location</th>
+          <th className="py-3 px-3">Telemetry</th>
         </>
       );
     case "clusters":
       return (
         <>
-          <th className="py-3 px-4">Cluster Name</th>
-          <th className="py-3 px-4">District</th>
-          <th className="py-3 px-4">State</th>
-          <th className="py-3 px-4">Beekeepers</th>
-          <th className="py-3 px-4">Hives</th>
+          <th className="py-3 px-3">Cluster Name</th>
+          <th className="py-3 px-3">District</th>
+          <th className="py-3 px-3">State</th>
+          <th className="py-3 px-3">Beekeepers</th>
+          <th className="py-3 px-3">Hives</th>
         </>
       );
     case "qualityTests":
       return (
         <>
-          <th className="py-3 px-4">Batch</th>
-          <th className="py-3 px-4">Moisture</th>
-          <th className="py-3 px-4">Sucrose</th>
-          <th className="py-3 px-4">Fructose</th>
-          <th className="py-3 px-4">HMF</th>
-          <th className="py-3 px-4">Result</th>
+          <th className="py-3 px-3">Batch</th>
+          <th className="py-3 px-3">Moisture</th>
+          <th className="py-3 px-3">Sucrose</th>
+          <th className="py-3 px-3">Fructose</th>
+          <th className="py-3 px-3">HMF</th>
+          <th className="py-3 px-3">Result</th>
         </>
       );
     case "events":
       return (
         <>
-          <th className="py-3 px-4">Batch</th>
-          <th className="py-3 px-4">Stage</th>
-          <th className="py-3 px-4">Actor</th>
-          <th className="py-3 px-4">Location</th>
-          <th className="py-3 px-4">Tx Hash</th>
+          <th className="py-3 px-3">Batch</th>
+          <th className="py-3 px-3">Stage</th>
+          <th className="py-3 px-3">Actor</th>
+          <th className="py-3 px-3">Location</th>
+          <th className="py-3 px-3">Tx Hash</th>
         </>
       );
     case "jars":
       return (
         <>
-          <th className="py-3 px-4">Jar Serial</th>
-          <th className="py-3 px-4">Batch</th>
-          <th className="py-3 px-4">Net Wt</th>
-          <th className="py-3 px-4">Scans</th>
-          <th className="py-3 px-4">State</th>
+          <th className="py-3 px-3">Jar Serial</th>
+          <th className="py-3 px-3">Batch</th>
+          <th className="py-3 px-3">Net Wt</th>
+          <th className="py-3 px-3">Scans</th>
+          <th className="py-3 px-3">State</th>
         </>
       );
     case "scans":
       return (
         <>
-          <th className="py-3 px-4">Batch</th>
-          <th className="py-3 px-4">City / State</th>
-          <th className="py-3 px-4">Device</th>
-          <th className="py-3 px-4">IP Address</th>
-          <th className="py-3 px-4">Scanned At</th>
+          <th className="py-3 px-3">Batch</th>
+          <th className="py-3 px-3">City / State</th>
+          <th className="py-3 px-3">Device</th>
+          <th className="py-3 px-3">IP Address</th>
+          <th className="py-3 px-3">Scanned At</th>
         </>
       );
     case "sensors":
       return (
         <>
-          <th className="py-3 px-4">Hive</th>
-          <th className="py-3 px-4">Temp</th>
-          <th className="py-3 px-4">Humidity</th>
-          <th className="py-3 px-4">Weight</th>
-          <th className="py-3 px-4">Activity</th>
-          <th className="py-3 px-4">Battery</th>
+          <th className="py-3 px-3">Hive</th>
+          <th className="py-3 px-3">Temp</th>
+          <th className="py-3 px-3">Humidity</th>
+          <th className="py-3 px-3">Weight</th>
+          <th className="py-3 px-3">Activity</th>
+          <th className="py-3 px-3">Battery</th>
         </>
       );
     case "ai":
       return (
         <>
-          <th className="py-3 px-4">Hive</th>
-          <th className="py-3 px-4">Health Score</th>
-          <th className="py-3 px-4">Risk Level</th>
-          <th className="py-3 px-4">Yield Forecast</th>
-          <th className="py-3 px-4">Confidence</th>
+          <th className="py-3 px-3">Hive</th>
+          <th className="py-3 px-3">Health Score</th>
+          <th className="py-3 px-3">Risk Level</th>
+          <th className="py-3 px-3">Yield Forecast</th>
+          <th className="py-3 px-3">Confidence</th>
         </>
       );
     case "lineage":
       return (
         <>
-          <th className="py-3 px-4">Batch ID</th>
-          <th className="py-3 px-4">Node Type</th>
-          <th className="py-3 px-4">Data Hash</th>
-          <th className="py-3 px-4">Parent Node</th>
-          <th className="py-3 px-4">Jar Serial</th>
+          <th className="py-3 px-3">Batch ID</th>
+          <th className="py-3 px-3">Node Type</th>
+          <th className="py-3 px-3">Data Hash</th>
+          <th className="py-3 px-3">Parent Node</th>
+          <th className="py-3 px-3">Jar Serial</th>
         </>
       );
     case "batchHives":
       return (
         <>
-          <th className="py-3 px-4">Batch ID</th>
-          <th className="py-3 px-4">Hive Code</th>
-          <th className="py-3 px-4">Contribution Weight</th>
+          <th className="py-3 px-3">Batch ID</th>
+          <th className="py-3 px-3">Hive Code</th>
+          <th className="py-3 px-3">Contribution Weight</th>
         </>
       );
     case "feedback":
       return (
         <>
-          <th className="py-3 px-4">Alert Key</th>
-          <th className="py-3 px-4">Hive</th>
-          <th className="py-3 px-4">Outcome</th>
-          <th className="py-3 px-4">Beekeeper Note</th>
-          <th className="py-3 px-4">Logged At</th>
+          <th className="py-3 px-3">Alert Key</th>
+          <th className="py-3 px-3">Hive</th>
+          <th className="py-3 px-3">Outcome</th>
+          <th className="py-3 px-3">Beekeeper Note</th>
+          <th className="py-3 px-3">Logged At</th>
         </>
       );
     case "chatSessions":
       return (
         <>
-          <th className="py-3 px-4">Session UUID</th>
-          <th className="py-3 px-4">User</th>
-          <th className="py-3 px-4">Session Title</th>
-          <th className="py-3 px-4">Hive Code</th>
-          <th className="py-3 px-4">Message Count</th>
+          <th className="py-3 px-3">Session UUID</th>
+          <th className="py-3 px-3">User</th>
+          <th className="py-3 px-3">Session Title</th>
+          <th className="py-3 px-3">Hive Code</th>
+          <th className="py-3 px-3">Message Count</th>
         </>
       );
     case "encryptedChats":
       return (
         <>
-          <th className="py-3 px-4">User</th>
-          <th className="py-3 px-4">Role</th>
-          <th className="py-3 px-4">Hive</th>
-          <th className="py-3 px-4">AES-256 Ciphertext</th>
-          <th className="py-3 px-4">Auth Tag</th>
+          <th className="py-3 px-3">User</th>
+          <th className="py-3 px-3">Role</th>
+          <th className="py-3 px-3">Hive</th>
+          <th className="py-3 px-3">AES-256 Ciphertext</th>
+          <th className="py-3 px-3">Auth Tag</th>
         </>
       );
     default:
@@ -718,9 +958,9 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "users":
       return (
         <>
-          <td className="py-3 px-4 font-semibold text-white">{item.name}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.email}</td>
-          <td className="py-3 px-4">
+          <td className="py-2.5 px-3 font-semibold text-white">{item.name}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.email}</td>
+          <td className="py-2.5 px-3">
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
                 item.role === "ADMIN"
@@ -733,8 +973,8 @@ function renderTableCells(tab: EntityKey, item: any) {
               {item.role}
             </span>
           </td>
-          <td className="py-3 px-4 text-stone-400">{item.phone || "—"}</td>
-          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">
+          <td className="py-2.5 px-3 text-stone-400">{item.phone || "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
             {item._count?.honeyBatches || 0} batches · {item._count?.hives || 0} hives
           </td>
         </>
@@ -742,16 +982,16 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "batches":
       return (
         <>
-          <td className="py-3 px-4 font-mono font-bold text-amber-300">{item.batchId}</td>
-          <td className="py-3 px-4 text-stone-200">{item.honeyType}</td>
-          <td className="py-3 px-4 text-stone-300">{item.beekeeper?.name || "—"}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.quantity} kg</td>
-          <td className="py-3 px-4">
+          <td className="py-2.5 px-3 font-mono font-bold text-amber-300">{item.batchId}</td>
+          <td className="py-2.5 px-3 text-stone-200">{item.honeyType}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.beekeeper?.name || "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.quantity} kg</td>
+          <td className="py-2.5 px-3">
             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-stone-800 text-stone-300 border border-stone-700">
               {item.status}
             </span>
           </td>
-          <td className="py-3 px-4 font-mono text-[11px]">
+          <td className="py-2.5 px-3 font-mono text-[11px]">
             {item.blockchainTx ? (
               <span className="text-emerald-400 flex items-center gap-1 truncate max-w-[120px]" title={item.blockchainTx}>
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
@@ -766,11 +1006,11 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "hives":
       return (
         <>
-          <td className="py-3 px-4 font-mono font-bold text-emerald-300">{item.hiveCode}</td>
-          <td className="py-3 px-4 text-stone-300">{item.beekeeper?.name || "Unassigned"}</td>
-          <td className="py-3 px-4 text-stone-300">{item.cluster?.name || "None"}</td>
-          <td className="py-3 px-4 text-stone-400">{item.location || "—"}</td>
-          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">
+          <td className="py-2.5 px-3 font-mono font-bold text-emerald-300">{item.hiveCode}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.beekeeper?.name || "Unassigned"}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.cluster?.name || "None"}</td>
+          <td className="py-2.5 px-3 text-stone-400">{item.location || "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
             {item._count?.sensorReadings || 0} telemetry · {item._count?.aiPredictions || 0} AI
           </td>
         </>
@@ -778,22 +1018,22 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "clusters":
       return (
         <>
-          <td className="py-3 px-4 font-bold text-white">{item.name}</td>
-          <td className="py-3 px-4 text-stone-300">{item.district}</td>
-          <td className="py-3 px-4 text-stone-400">{item.state}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.totalBeekeepers}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.totalHives}</td>
+          <td className="py-2.5 px-3 font-bold text-white">{item.name}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.district}</td>
+          <td className="py-2.5 px-3 text-stone-400">{item.state}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.totalBeekeepers}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.totalHives}</td>
         </>
       );
     case "qualityTests":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-cyan-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 font-mono">{item.moisture}%</td>
-          <td className="py-3 px-4 font-mono">{item.sucrose}%</td>
-          <td className="py-3 px-4 font-mono">{item.fructose}%</td>
-          <td className="py-3 px-4 font-mono">{item.hfmContent} mg/kg</td>
-          <td className="py-3 px-4">
+          <td className="py-2.5 px-3 font-mono text-cyan-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 font-mono">{item.moisture}%</td>
+          <td className="py-2.5 px-3 font-mono">{item.sucrose}%</td>
+          <td className="py-2.5 px-3 font-mono">{item.fructose}%</td>
+          <td className="py-2.5 px-3 font-mono">{item.hfmContent} mg/kg</td>
+          <td className="py-2.5 px-3">
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                 item.result === "PASSED"
@@ -809,11 +1049,11 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "events":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-rose-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 font-bold text-stone-200">{item.stage}</td>
-          <td className="py-3 px-4 text-stone-300">{item.actor?.name}</td>
-          <td className="py-3 px-4 text-stone-400">{item.location || "—"}</td>
-          <td className="py-3 px-4 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">
+          <td className="py-2.5 px-3 font-mono text-rose-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 font-bold text-stone-200">{item.stage}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.actor?.name}</td>
+          <td className="py-2.5 px-3 text-stone-400">{item.location || "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">
             {item.txHash ? `${item.txHash.slice(0, 10)}...` : "—"}
           </td>
         </>
@@ -821,21 +1061,21 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "jars":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-amber-300">{item.jarSerial}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 font-mono">{item.netWeightG} g</td>
-          <td className="py-3 px-4 font-mono">{item.scannedCount}</td>
-          <td className="py-3 px-4 font-semibold text-stone-300">{item.state}</td>
+          <td className="py-2.5 px-3 font-mono text-amber-300">{item.jarSerial}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 font-mono">{item.netWeightG} g</td>
+          <td className="py-2.5 px-3 font-mono">{item.scannedCount}</td>
+          <td className="py-2.5 px-3 font-semibold text-stone-300">{item.state}</td>
         </>
       );
     case "scans":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-fuchsia-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 text-stone-300">{item.city || "Unknown"}, {item.state || "—"}</td>
-          <td className="py-3 px-4 text-stone-400">{item.device || "Mobile"}</td>
-          <td className="py-3 px-4 font-mono text-[11px] text-stone-400">{item.ipAddress}</td>
-          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">
+          <td className="py-2.5 px-3 font-mono text-fuchsia-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.city || "Unknown"}, {item.state || "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400">{item.device || "Mobile"}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400">{item.ipAddress}</td>
+          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
             {new Date(item.scannedAt).toLocaleTimeString()}
           </td>
         </>
@@ -843,20 +1083,20 @@ function renderTableCells(tab: EntityKey, item: any) {
     case "sensors":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-sky-300">{item.hive?.hiveCode}</td>
-          <td className="py-3 px-4 font-mono">{item.temperature}°C</td>
-          <td className="py-3 px-4 font-mono">{item.humidity}%</td>
-          <td className="py-3 px-4 font-mono">{item.weight} kg</td>
-          <td className="py-3 px-4 font-mono">{item.beeActivity} hz</td>
-          <td className="py-3 px-4 font-mono">{item.battery}%</td>
+          <td className="py-2.5 px-3 font-mono text-sky-300">{item.hive?.hiveCode}</td>
+          <td className="py-2.5 px-3 font-mono">{item.temperature}°C</td>
+          <td className="py-2.5 px-3 font-mono">{item.humidity}%</td>
+          <td className="py-2.5 px-3 font-mono">{item.weight} kg</td>
+          <td className="py-2.5 px-3 font-mono">{item.beeActivity} hz</td>
+          <td className="py-2.5 px-3 font-mono">{item.battery}%</td>
         </>
       );
     case "ai":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-green-300">{item.hive?.hiveCode}</td>
-          <td className="py-3 px-4 font-mono font-bold text-white">{item.healthScore}/100</td>
-          <td className="py-3 px-4">
+          <td className="py-2.5 px-3 font-mono text-green-300">{item.hive?.hiveCode}</td>
+          <td className="py-2.5 px-3 font-mono font-bold text-white">{item.healthScore}/100</td>
+          <td className="py-2.5 px-3">
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                 item.riskLevel === "LOW"
@@ -869,62 +1109,62 @@ function renderTableCells(tab: EntityKey, item: any) {
               {item.riskLevel}
             </span>
           </td>
-          <td className="py-3 px-4 font-mono">{item.productivityPrediction ? `${item.productivityPrediction} kg` : "—"}</td>
-          <td className="py-3 px-4 font-mono">{item.productivityConfidence ? `${(Number(item.productivityConfidence) * 100).toFixed(0)}%` : "—"}</td>
+          <td className="py-2.5 px-3 font-mono">{item.productivityPrediction ? `${item.productivityPrediction} kg` : "—"}</td>
+          <td className="py-2.5 px-3 font-mono">{item.productivityConfidence ? `${(Number(item.productivityConfidence) * 100).toFixed(0)}%` : "—"}</td>
         </>
       );
     case "lineage":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-teal-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 font-bold text-stone-200">{item.nodeType}</td>
-          <td className="py-3 px-4 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">{item.dataHash ? `${item.dataHash.slice(0, 14)}...` : "—"}</td>
-          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">{item.parent ? `#${item.parent.id} (${item.parent.nodeType})` : "Root (Origin)"}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.jarSerial || "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-teal-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 font-bold text-stone-200">{item.nodeType}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">{item.dataHash ? `${item.dataHash.slice(0, 14)}...` : "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">{item.parent ? `#${item.parent.id} (${item.parent.nodeType})` : "Root (Origin)"}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.jarSerial || "—"}</td>
         </>
       );
     case "batchHives":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-amber-300">{item.batch?.batchId}</td>
-          <td className="py-3 px-4 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
-          <td className="py-3 px-4 font-mono text-stone-200">{item.weightKg ? `${item.weightKg} kg` : "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-amber-300">{item.batch?.batchId}</td>
+          <td className="py-2.5 px-3 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-200">{item.weightKg ? `${item.weightKg} kg` : "—"}</td>
         </>
       );
     case "feedback":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.alertKey}</td>
-          <td className="py-3 px-4 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
-          <td className="py-3 px-4">
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.alertKey}</td>
+          <td className="py-2.5 px-3 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
+          <td className="py-2.5 px-3">
             <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
               item.outcome === "CONFIRMED" ? "bg-red-950/80 text-red-300 border border-red-800" : "bg-emerald-950/80 text-emerald-300 border border-emerald-800"
             }`}>
               {item.outcome}
             </span>
           </td>
-          <td className="py-3 px-4 text-stone-400 truncate max-w-[200px]">{item.note || "—"}</td>
-          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400 truncate max-w-[200px]">{item.note || "—"}</td>
+          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}</td>
         </>
       );
     case "chatSessions":
       return (
         <>
-          <td className="py-3 px-4 font-mono text-[11px] text-indigo-300 truncate max-w-[100px]">{item.id ? `${item.id.slice(0, 8)}...` : "—"}</td>
-          <td className="py-3 px-4 text-white font-medium">{item.user?.name}</td>
-          <td className="py-3 px-4 text-stone-200">{item.title}</td>
-          <td className="py-3 px-4 font-mono text-emerald-300">{item.hiveCode}</td>
-          <td className="py-3 px-4 font-mono text-stone-400">{item._count?.messages || 0} messages</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-indigo-300 truncate max-w-[100px]">{item.id ? `${item.id.slice(0, 8)}...` : "—"}</td>
+          <td className="py-2.5 px-3 text-white font-medium">{item.user?.name}</td>
+          <td className="py-2.5 px-3 text-stone-200">{item.title}</td>
+          <td className="py-2.5 px-3 font-mono text-emerald-300">{item.hiveCode}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-400">{item._count?.messages || 0} messages</td>
         </>
       );
     case "encryptedChats":
       return (
         <>
-          <td className="py-3 px-4 text-white font-medium">{item.user?.name}</td>
-          <td className="py-3 px-4 font-mono text-stone-300">{item.role}</td>
-          <td className="py-3 px-4 font-mono text-emerald-300">{item.hiveCode}</td>
-          <td className="py-3 px-4 font-mono text-[11px] text-stone-400 truncate max-w-[160px]">{item.encryptedText ? `${item.encryptedText.slice(0, 24)}...` : "—"}</td>
-          <td className="py-3 px-4 font-mono text-[11px] text-stone-500 truncate max-w-[80px]">{item.tag}</td>
+          <td className="py-2.5 px-3 text-white font-medium">{item.user?.name}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.role}</td>
+          <td className="py-2.5 px-3 font-mono text-emerald-300">{item.hiveCode}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400 truncate max-w-[160px]">{item.encryptedText ? `${item.encryptedText.slice(0, 24)}...` : "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px] text-stone-500 truncate max-w-[80px]">{item.tag}</td>
         </>
       );
     default:
@@ -932,39 +1172,45 @@ function renderTableCells(tab: EntityKey, item: any) {
   }
 }
 
-function renderEditFormFields(tab: EntityKey, item: any, setItem: (item: any) => void) {
-  const updateField = (field: string, val: any) => {
-    setItem({ ...item, [field]: val });
-  };
+// ---------------- INLINE ROW EDITING CELLS GENERATOR ---------------- //
+
+function renderInlineEditCells(
+  tab: EntityKey,
+  item: any,
+  onChange: (field: string, val: any) => void
+) {
+  const inputClass =
+    "bg-stone-800 border border-amber-500/80 rounded px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-400 w-full";
+  const selectClass =
+    "bg-stone-800 border border-amber-500/80 rounded px-2 py-1 text-xs text-amber-300 font-semibold focus:outline-none focus:ring-1 focus:ring-amber-400 w-full";
 
   switch (tab) {
     case "users":
       return (
         <>
-          <div>
-            <label className="block text-stone-400 mb-1">Full Name</label>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.name || ""}
-              onChange={(e) => updateField("name", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("name", e.target.value)}
+              className={inputClass}
+              placeholder="Full Name"
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Email Address</label>
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="email"
               value={item.email || ""}
-              onChange={(e) => updateField("email", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
+              onChange={(e) => onChange("email", e.target.value)}
+              className={`${inputClass} font-mono`}
+              placeholder="Email"
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Role</label>
+          </td>
+          <td className="py-1.5 px-2">
             <select
               value={item.role || "BEEKEEPER"}
-              onChange={(e) => updateField("role", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("role", e.target.value)}
+              className={selectClass}
             >
               <option value="BEEKEEPER">BEEKEEPER</option>
               <option value="PROCESSOR">PROCESSOR</option>
@@ -972,79 +1218,60 @@ function renderEditFormFields(tab: EntityKey, item: any, setItem: (item: any) =>
               <option value="DISTRIBUTOR">DISTRIBUTOR</option>
               <option value="WHOLESALER">WHOLESALER</option>
               <option value="RETAILER">RETAILER</option>
-              <option value="ADMIN">ADMIN (KVIC)</option>
+              <option value="ADMIN">ADMIN</option>
             </select>
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Phone Number</label>
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.phone || ""}
-              onChange={(e) => updateField("phone", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("phone", e.target.value)}
+              className={inputClass}
+              placeholder="Phone"
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Wallet Address</label>
-            <input
-              type="text"
-              value={item.walletAddress || ""}
-              onChange={(e) => updateField("walletAddress", e.target.value)}
-              placeholder="0x..."
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">
-              Reset Password (leave blank to keep unchanged)
-            </label>
-            <input
-              type="password"
-              placeholder="Enter new password (will be bcrypt hashed)"
-              onChange={(e) => updateField("password", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
-            />
-          </div>
+          </td>
+          <td className="py-1.5 px-2 text-stone-500 text-[11px] italic">
+            Password reset in dev only
+          </td>
         </>
       );
 
     case "batches":
       return (
         <>
-          <div>
-            <label className="block text-stone-400 mb-1">Batch ID Code</label>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.batchId || ""}
-              onChange={(e) => updateField("batchId", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
+              onChange={(e) => onChange("batchId", e.target.value)}
+              className={`${inputClass} font-mono`}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Honey Floral Type</label>
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.honeyType || ""}
-              onChange={(e) => updateField("honeyType", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("honeyType", e.target.value)}
+              className={inputClass}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Harvest Quantity (kg)</label>
+          </td>
+          <td className="py-1.5 px-2 text-stone-400 font-mono text-[11px]">
+            Beekeeper #{item.beekeeperId || item.beekeeper?.id || "—"}
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="number"
-              step="0.01"
+              step="0.1"
               value={item.quantity || 0}
-              onChange={(e) => updateField("quantity", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
+              onChange={(e) => onChange("quantity", e.target.value)}
+              className={`${inputClass} font-mono w-20`}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Lifecycle Status</label>
+          </td>
+          <td className="py-1.5 px-2">
             <select
               value={item.status || "HARVESTED"}
-              onChange={(e) => updateField("status", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("status", e.target.value)}
+              className={selectClass}
             >
               <option value="HARVESTED">HARVESTED</option>
               <option value="IN_TRANSIT">IN_TRANSIT</option>
@@ -1055,220 +1282,416 @@ function renderEditFormFields(tab: EntityKey, item: any, setItem: (item: any) =>
               <option value="RETAIL">RETAIL</option>
               <option value="FLAGGED">FLAGGED</option>
             </select>
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Beekeeper ID</label>
-            <input
-              type="number"
-              value={item.beekeeperId || ""}
-              onChange={(e) => updateField("beekeeperId", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Hive ID</label>
-            <input
-              type="number"
-              value={item.hiveId || ""}
-              onChange={(e) => updateField("hiveId", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Blockchain Tx Hash</label>
-            <input
-              type="text"
-              value={item.blockchainTx || ""}
-              onChange={(e) => updateField("blockchainTx", e.target.value)}
-              placeholder="0x..."
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
+          </td>
+          <td className="py-1.5 px-2 text-stone-400 font-mono text-[11px] truncate max-w-[120px]">
+            {item.blockchainTx ? `${item.blockchainTx.slice(0, 8)}...` : "Not Anchored"}
+          </td>
         </>
       );
 
     case "hives":
       return (
         <>
-          <div>
-            <label className="block text-stone-400 mb-1">Hive Code</label>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.hiveCode || ""}
-              onChange={(e) => updateField("hiveCode", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
+              onChange={(e) => onChange("hiveCode", e.target.value)}
+              className={`${inputClass} font-mono`}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Location / Flora</label>
+          </td>
+          <td className="py-1.5 px-2 text-stone-400">
+            {item.beekeeper?.name || `ID #${item.beekeeperId || "—"}`}
+          </td>
+          <td className="py-1.5 px-2 text-stone-400">
+            {item.cluster?.name || `Cluster #${item.clusterId || "—"}`}
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.location || ""}
-              onChange={(e) => updateField("location", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("location", e.target.value)}
+              className={inputClass}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Beekeeper ID</label>
-            <input
-              type="number"
-              value={item.beekeeperId || ""}
-              onChange={(e) => updateField("beekeeperId", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">Cluster ID</label>
-            <input
-              type="number"
-              value={item.clusterId || ""}
-              onChange={(e) => updateField("clusterId", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-stone-400 mb-1">Latitude</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={item.latitude || ""}
-                onChange={(e) => updateField("latitude", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-400 mb-1">Longitude</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={item.longitude || ""}
-                onChange={(e) => updateField("longitude", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-          </div>
+          </td>
+          <td className="py-1.5 px-2 text-stone-500 text-[11px]">
+            Active
+          </td>
         </>
       );
 
     case "clusters":
       return (
         <>
-          <div>
-            <label className="block text-stone-400 mb-1">Cluster Name</label>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.name || ""}
-              onChange={(e) => updateField("name", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("name", e.target.value)}
+              className={inputClass}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">District</label>
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.district || ""}
-              onChange={(e) => updateField("district", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("district", e.target.value)}
+              className={inputClass}
             />
-          </div>
-          <div>
-            <label className="block text-stone-400 mb-1">State</label>
+          </td>
+          <td className="py-1.5 px-2">
             <input
               type="text"
               value={item.state || ""}
-              onChange={(e) => updateField("state", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("state", e.target.value)}
+              className={inputClass}
             />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-stone-400 mb-1">Total Beekeepers</label>
-              <input
-                type="number"
-                value={item.totalBeekeepers || 0}
-                onChange={(e) => updateField("totalBeekeepers", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-400 mb-1">Total Hives</label>
-              <input
-                type="number"
-                value={item.totalHives || 0}
-                onChange={(e) => updateField("totalHives", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-          </div>
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              value={item.totalBeekeepers || 0}
+              onChange={(e) => onChange("totalBeekeepers", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              value={item.totalHives || 0}
+              onChange={(e) => onChange("totalHives", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
         </>
       );
 
     case "qualityTests":
       return (
         <>
-          <div>
-            <label className="block text-stone-400 mb-1">Result</label>
+          <td className="py-1.5 px-2 font-mono text-cyan-300">
+            {item.batch?.batchId || `Batch #${item.batchId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.moisture || 0}
+              onChange={(e) => onChange("moisture", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.sucrose || 0}
+              onChange={(e) => onChange("sucrose", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.fructose || 0}
+              onChange={(e) => onChange("fructose", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.hfmContent || 0}
+              onChange={(e) => onChange("hfmContent", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
             <select
               value={item.result || "PASSED"}
-              onChange={(e) => updateField("result", e.target.value)}
-              className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white"
+              onChange={(e) => onChange("result", e.target.value)}
+              className={selectClass}
             >
               <option value="PASSED">PASSED</option>
               <option value="FAILED">FAILED</option>
               <option value="PENDING">PENDING</option>
             </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-stone-400 mb-1">Moisture (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={item.moisture || 0}
-                onChange={(e) => updateField("moisture", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-400 mb-1">Sucrose (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={item.sucrose || 0}
-                onChange={(e) => updateField("sucrose", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-400 mb-1">Fructose (%)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={item.fructose || 0}
-                onChange={(e) => updateField("fructose", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-stone-400 mb-1">HMF (mg/kg)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={item.hfmContent || 0}
-                onChange={(e) => updateField("hfmContent", e.target.value)}
-                className="w-full bg-stone-800 border border-stone-700 rounded-lg px-3 py-2 text-white font-mono"
-              />
-            </div>
-          </div>
+          </td>
+        </>
+      );
+
+    case "ai":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-green-300">
+            {item.hive?.hiveCode || `Hive #${item.hiveId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              value={item.healthScore || 0}
+              onChange={(e) => onChange("healthScore", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+              min="0"
+              max="100"
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <select
+              value={item.riskLevel || "LOW"}
+              onChange={(e) => onChange("riskLevel", e.target.value)}
+              className={selectClass}
+            >
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.productivityPrediction || ""}
+              onChange={(e) => onChange("productivityPrediction", e.target.value)}
+              className={`${inputClass} font-mono w-20`}
+              placeholder="kg"
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.01"
+              value={item.productivityConfidence || ""}
+              onChange={(e) => onChange("productivityConfidence", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+              placeholder="0.95"
+            />
+          </td>
+        </>
+      );
+
+    case "events":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-rose-300">
+            {item.batch?.batchId || `Batch #${item.batchId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="text"
+              value={item.stage || ""}
+              onChange={(e) => onChange("stage", e.target.value)}
+              className={inputClass}
+            />
+          </td>
+          <td className="py-1.5 px-2 text-stone-400">
+            {item.actor?.name || `Actor #${item.actorId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="text"
+              value={item.location || ""}
+              onChange={(e) => onChange("location", e.target.value)}
+              className={inputClass}
+            />
+          </td>
+          <td className="py-1.5 px-2 text-stone-500 font-mono text-[11px] truncate max-w-[100px]">
+            {item.txHash || "—"}
+          </td>
+        </>
+      );
+
+    case "jars":
+      return (
+        <>
+          <td className="py-1.5 px-2">
+            <input
+              type="text"
+              value={item.serial || ""}
+              onChange={(e) => onChange("serial", e.target.value)}
+              className={`${inputClass} font-mono`}
+            />
+          </td>
+          <td className="py-1.5 px-2 font-mono text-stone-400">
+            {item.batch?.batchId || `Batch #${item.batchId}`}
+          </td>
+          <td className="py-1.5 px-2 font-mono text-stone-300">
+            500g
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              value={item.scannedCount || 0}
+              onChange={(e) => onChange("scannedCount", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <select
+              value={item.status || "MINTED"}
+              onChange={(e) => onChange("status", e.target.value)}
+              className={selectClass}
+            >
+              <option value="MINTED">MINTED</option>
+              <option value="SOLD">SOLD</option>
+              <option value="FLAGGED">FLAGGED</option>
+            </select>
+          </td>
+        </>
+      );
+
+    case "sensors":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-sky-300">
+            {item.hive?.hiveCode || `Hive #${item.hiveId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.temperature || 0}
+              onChange={(e) => onChange("temperature", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.humidity || 0}
+              onChange={(e) => onChange("humidity", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.weight || 0}
+              onChange={(e) => onChange("weight", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.beeActivity || 0}
+              onChange={(e) => onChange("beeActivity", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              value={item.battery || 0}
+              onChange={(e) => onChange("battery", e.target.value)}
+              className={`${inputClass} font-mono w-16`}
+            />
+          </td>
+        </>
+      );
+
+    case "lineage":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-teal-300">
+            {item.batch?.batchId || `Batch #${item.batchId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <select
+              value={item.nodeType || "HARVEST"}
+              onChange={(e) => onChange("nodeType", e.target.value)}
+              className={selectClass}
+            >
+              <option value="HARVEST">HARVEST</option>
+              <option value="TRANSFER_INITIATED">TRANSFER_INITIATED</option>
+              <option value="TRANSFER_ACCEPTED">TRANSFER_ACCEPTED</option>
+              <option value="FILTERED">FILTERED</option>
+              <option value="LAB_SAMPLE">LAB_SAMPLE</option>
+              <option value="LAB_REPORT">LAB_REPORT</option>
+              <option value="PACKAGING">PACKAGING</option>
+              <option value="BOTTLE">BOTTLE</option>
+            </select>
+          </td>
+          <td className="py-1.5 px-2 text-stone-500 font-mono text-[11px] truncate max-w-[100px]">
+            {item.dataHash?.slice(0, 12)}...
+          </td>
+          <td className="py-1.5 px-2 text-stone-400 font-mono text-[11px]">
+            {item.parentId ? `#${item.parentId}` : "Root"}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="text"
+              value={item.jarSerial || ""}
+              onChange={(e) => onChange("jarSerial", e.target.value)}
+              className={`${inputClass} font-mono`}
+              placeholder="Serial"
+            />
+          </td>
+        </>
+      );
+
+    case "batchHives":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-amber-300">
+            {item.batch?.batchId || `Batch #${item.batchId}`}
+          </td>
+          <td className="py-1.5 px-2 font-mono text-emerald-300">
+            {item.hive?.hiveCode || `Hive #${item.hiveId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <input
+              type="number"
+              step="0.1"
+              value={item.weightKg || 0}
+              onChange={(e) => onChange("weightKg", e.target.value)}
+              className={`${inputClass} font-mono w-24`}
+            />
+          </td>
+        </>
+      );
+
+    case "feedback":
+      return (
+        <>
+          <td className="py-1.5 px-2 font-mono text-stone-400">{item.alertKey}</td>
+          <td className="py-1.5 px-2 font-mono text-emerald-300">
+            {item.hive?.hiveCode || `Hive #${item.hiveId}`}
+          </td>
+          <td className="py-1.5 px-2">
+            <select
+              value={item.outcome || "CONFIRMED"}
+              onChange={(e) => onChange("outcome", e.target.value)}
+              className={selectClass}
+            >
+              <option value="CONFIRMED">CONFIRMED</option>
+              <option value="FALSE_ALARM">FALSE_ALARM</option>
+              <option value="TREATED">TREATED</option>
+            </select>
+          </td>
+          <td className="py-1.5 px-2" colSpan={2}>
+            <input
+              type="text"
+              value={item.note || ""}
+              onChange={(e) => onChange("note", e.target.value)}
+              className={inputClass}
+              placeholder="Beekeeper note..."
+            />
+          </td>
         </>
       );
 
     default:
       return (
-        <div className="text-stone-400 text-xs">
-          Generic editing for this entity is not configured. Direct mutations should be done through specific fields.
-        </div>
+        <td colSpan={5} className="py-1.5 px-2 text-stone-400 italic">
+          Inline editing not configured for this entity.
+        </td>
       );
   }
 }

@@ -32,13 +32,22 @@ export async function PUT(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { entity, id, data } = body;
+    const { entity, id, ids, data } = body;
 
-    if (!entity || id === undefined || !data) {
+    if (!entity || (!id && !Array.isArray(ids)) || !data) {
       return NextResponse.json(
-        { success: false, error: "Missing entity, id, or data." },
+        { success: false, error: "Missing entity, id/ids, or data." },
         { status: 400 }
       );
+    }
+
+    if (Array.isArray(ids)) {
+      const updatedList = [];
+      for (const recId of ids) {
+        const updated = await updateEntityRecord(entity, recId, data);
+        updatedList.push(updated);
+      }
+      return NextResponse.json({ success: true, entity, count: updatedList.length, updated: updatedList });
     }
 
     const updated = await updateEntityRecord(entity, id, data);
@@ -60,15 +69,26 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const entity = searchParams.get("entity");
     const id = searchParams.get("id");
+    const ids = searchParams.get("ids");
 
-    if (!entity || !id) {
+    if (!entity || (!id && !ids)) {
       return NextResponse.json(
-        { success: false, error: "Entity and id query parameters required." },
+        { success: false, error: "Entity and id or ids query parameters required." },
         { status: 400 }
       );
     }
 
-    const result = await deleteEntityRecord(entity, id);
+    if (ids) {
+      const idList = ids.split(",").map((s) => s.trim()).filter(Boolean);
+      const deletedList = [];
+      for (const recId of idList) {
+        const result = await deleteEntityRecord(entity, recId);
+        deletedList.push(result);
+      }
+      return NextResponse.json({ success: true, entity, count: deletedList.length, results: deletedList });
+    }
+
+    const result = await deleteEntityRecord(entity, id!);
     return NextResponse.json({ success: true, entity, result });
   } catch (err: any) {
     console.error("[dev-api] deleteEntityRecord error:", err);

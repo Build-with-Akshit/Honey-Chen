@@ -8,17 +8,27 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const batchIdentifier = body.batchId || body.id;
+    const batchIdentifiers = body.batchIds || (body.batchId || body.id ? [body.batchId || body.id] : []);
 
-    if (!batchIdentifier) {
+    if (!batchIdentifiers.length) {
       return NextResponse.json(
-        { success: false, error: "batchId or id is required to unlink." },
+        { success: false, error: "batchId or batchIds is required to unlink." },
         { status: 400 }
       );
     }
 
-    const result = await unlinkBatchBlockchainReference(batchIdentifier);
-    return NextResponse.json(result);
+    const results = [];
+    for (const bId of batchIdentifiers) {
+      const res = await unlinkBatchBlockchainReference(bId);
+      results.push(res);
+    }
+
+    return NextResponse.json({
+      success: true,
+      count: results.length,
+      message: `Successfully unlinked blockchain references for ${results.length} batch(es).`,
+      results,
+    });
   } catch (err: any) {
     console.error("[dev-unlink-blockchain] error:", err);
     return NextResponse.json(
