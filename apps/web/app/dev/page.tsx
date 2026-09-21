@@ -13,6 +13,10 @@ import {
   Sparkles,
   Link2Off,
   Eye,
+  EyeOff,
+  Wallet,
+  Copy,
+  Key,
   Edit3,
   Trash2,
   Search,
@@ -36,6 +40,7 @@ import {
   Square,
   ChevronDown,
 } from "lucide-react";
+import { useWallet } from "@/hooks/useWallet";
 
 type EntityKey =
   | "users"
@@ -94,6 +99,62 @@ export default function DevControlCenter() {
   const [selectedIds, setSelectedIds] = useState<Set<number | string>>(new Set());
   const [bulkRole, setBulkRole] = useState("BEEKEEPER");
   const [bulkActing, setBulkActing] = useState(false);
+
+  // MetaMask & Password Sync State
+  const wallet = useWallet();
+  const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
+  const toggleShowPassword = (id: number) => {
+    setShowPasswordMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleSyncMetaMaskToUser = async (userItem: any) => {
+    let currentAddress = wallet?.address;
+    if (!wallet?.isConnected || !currentAddress) {
+      try {
+        if (wallet?.connect) {
+          await wallet.connect();
+          currentAddress = wallet.address || (typeof window !== "undefined" ? (window as any)?.ethereum?.selectedAddress : null);
+        }
+      } catch (err: any) {
+        setStatusMessage({ type: "error", text: err?.message || "Failed to connect MetaMask." });
+        return;
+      }
+    }
+    currentAddress = currentAddress || (typeof window !== "undefined" ? (window as any)?.ethereum?.selectedAddress : null);
+    if (!currentAddress) {
+      setStatusMessage({
+        type: "error",
+        text: "Please connect & unlock MetaMask in your browser first.",
+      });
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/dev/entities", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity: "users",
+          id: userItem.id,
+          data: { walletAddress: currentAddress },
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStatusMessage({
+          type: "success",
+          text: `MetaMask wallet (${currentAddress.slice(0, 6)}...${currentAddress.slice(-4)}) synced to ${userItem.name} in PostgreSQL!`,
+        });
+        setItems((prev) =>
+          prev.map((u) => (u.id === userItem.id ? { ...u, walletAddress: currentAddress } : u))
+        );
+      } else {
+        setStatusMessage({ type: "error", text: data.error || "Failed to sync MetaMask wallet." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message || "Failed to update wallet." });
+    }
+  };
 
   const fetchEntities = async (tab: EntityKey, search = "") => {
     setLoading(true);
@@ -706,8 +767,14 @@ export default function DevControlCenter() {
 
                           {/* Dynamic Row: Inline Inputs if Editing, otherwise Normal Read-only Cells */}
                           {isEditing
-                            ? renderInlineEditCells(activeTab, inlineRowData, updateInlineField)
-                            : renderTableCells(activeTab, item)}
+                            ? renderInlineEditCells(activeTab, inlineRowData, updateInlineField, {
+                                walletAddress: wallet?.address,
+                              })
+                            : renderTableCells(activeTab, item, {
+                                showPassword: !!showPasswordMap[item.id],
+                                onTogglePassword: () => toggleShowPassword(item.id),
+                                onSyncMetaMask: () => handleSyncMetaMaskToUser(item),
+                              })}
 
                           {/* Actions Column */}
                           <td className="py-2.5 px-4 text-right whitespace-nowrap">
@@ -804,6 +871,8 @@ function renderTableHeaders(tab: EntityKey) {
           <th className="py-3 px-3">Email</th>
           <th className="py-3 px-3">Role</th>
           <th className="py-3 px-3">Phone</th>
+          <th className="py-3 px-3">Password</th>
+          <th className="py-3 px-3">MetaMask Wallet</th>
           <th className="py-3 px-3">Counts</th>
         </>
       );
@@ -953,9 +1022,18 @@ function renderTableHeaders(tab: EntityKey) {
   }
 }
 
-function renderTableCells(tab: EntityKey, item: any) {
+function renderTableCells(
+  tab: EntityKey,
+  item: any,
+  options?: {
+    showPassword?: boolean;
+    onTogglePassword?: () => void;
+    onSyncMetaMask?: () => void;
+  }
+) {
   switch (tab) {
-    case "users":
+    case "users": {
+      const isPassShown = !!options?.showPassword;
       return (
         <>
           <td className="py-2.5 px-3 font-semibold text-white">{item.name}</td>
@@ -974,6 +1052,63 @@ function renderTableCells(tab: EntityKey, item: any) {
             </span>
           </td>
           <td className="py-2.5 px-3 text-stone-400">{item.phone || "—"}</td>
+
+          {/* Password (bcrypt hash) */}
+          <td className="py-2.5 px-3">
+            <div className="flex items-center gap-1.5 font-mono text-[11px]">
+              {isPassShown ? (
+                <span
+                  className="text-amber-300 select-all font-mono text-[10px] bg-stone-900/90 px-1.5 py-0.5 rounded border border-stone-700 truncate max-w-[130px]"
+                  title={item.password || "No password set"}
+                >
+                  {item.password ? `${item.password.slice(0, 14)}...` : "—"}
+                </span>
+              ) : (
+                <span className="text-stone-400 tracking-wider font-bold text-xs">••••••••</span>
+              )}
+              <button
+                type="button"
+                onClick={options?.onTogglePassword}
+                className="text-stone-500 hover:text-amber-400 p-0.5 transition-colors cursor-pointer"
+                title={isPassShown ? "Hide hash" : "Reveal bcrypt hash"}
+              >
+                {isPassShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </td>
+
+          {/* Registered MetaMask Wallet */}
+          <td className="py-2.5 px-3 font-mono text-[11px]">
+            {item.walletAddress ? (
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={`https://sepolia.etherscan.io/address/${item.walletAddress}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/70 transition-colors font-mono text-[11px]"
+                  title={`Sepolia Etherscan: ${item.walletAddress}`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  {item.walletAddress.slice(0, 6)}...{item.walletAddress.slice(-4)}
+                  <ExternalLink className="w-2.5 h-2.5 text-emerald-400/80" />
+                </a>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span className="text-stone-500 italic text-[11px]">Unlinked</span>
+                <button
+                  type="button"
+                  onClick={options?.onSyncMetaMask}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition-all cursor-pointer"
+                  title="Link/Sync browser MetaMask wallet to this user in DB"
+                >
+                  <Wallet className="w-3 h-3 text-amber-400" />
+                  Sync MM
+                </button>
+              </div>
+            )}
+          </td>
+
           <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
             {item.role === "BEEKEEPER"
               ? `${item._count?.honeyBatches || 0} batches · ${item._count?.hives || 0} hives`
@@ -985,6 +1120,7 @@ function renderTableCells(tab: EntityKey, item: any) {
           </td>
         </>
       );
+    }
     case "batches":
       return (
         <>
@@ -1183,7 +1319,8 @@ function renderTableCells(tab: EntityKey, item: any) {
 function renderInlineEditCells(
   tab: EntityKey,
   item: any,
-  onChange: (field: string, val: any) => void
+  onChange: (field: string, val: any) => void,
+  options?: { walletAddress?: string | null }
 ) {
   const inputClass =
     "bg-stone-800 border border-amber-500/80 rounded px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-400 w-full";
@@ -1220,7 +1357,7 @@ function renderInlineEditCells(
             >
               <option value="BEEKEEPER">BEEKEEPER</option>
               <option value="PROCESSOR">PROCESSOR</option>
-              <option value="LAB_OFFICER">LAB_OFFICER</option>
+              <option value="LAB">LAB</option>
               <option value="DISTRIBUTOR">DISTRIBUTOR</option>
               <option value="WHOLESALER">WHOLESALER</option>
               <option value="RETAILER">RETAILER</option>
@@ -1236,8 +1373,47 @@ function renderInlineEditCells(
               placeholder="Phone"
             />
           </td>
-          <td className="py-1.5 px-2 text-stone-500 text-[11px] italic">
-            Password reset in dev only
+          {/* Inline Edit Password */}
+          <td className="py-1.5 px-2">
+            <input
+              type="text"
+              value={item.newPassword || ""}
+              onChange={(e) => onChange("newPassword", e.target.value)}
+              className={`${inputClass} font-mono text-[11px]`}
+              placeholder="New pass (blank=keep)"
+              title="Enter new password to hash with bcrypt, or leave blank to keep existing"
+            />
+          </td>
+          {/* Inline Edit MetaMask Wallet */}
+          <td className="py-1.5 px-2">
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={item.walletAddress || ""}
+                onChange={(e) => onChange("walletAddress", e.target.value)}
+                className={`${inputClass} font-mono text-[11px] min-w-[130px]`}
+                placeholder="0x... address"
+              />
+              {options?.walletAddress && (
+                <button
+                  type="button"
+                  onClick={() => onChange("walletAddress", options.walletAddress)}
+                  className="px-1.5 py-1 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 shrink-0 whitespace-nowrap cursor-pointer"
+                  title={`Paste current connected MetaMask: ${options.walletAddress}`}
+                >
+                  My MM
+                </button>
+              )}
+            </div>
+          </td>
+          <td className="py-1.5 px-2 text-stone-500 text-[11px] font-mono">
+            {item.role === "BEEKEEPER"
+              ? `${item._count?.honeyBatches || 0} batches · ${item._count?.hives || 0} hives`
+              : item.role === "LAB"
+                ? `${item._count?.qualityTests || 0} lab tests`
+                : ["PROCESSOR", "DISTRIBUTOR", "RETAILER"].includes(item.role)
+                  ? `${item._count?.supplyEvents || 0} supply events`
+                  : `${item._count?.honeyBatches || 0} batches · ${item._count?.hives || 0} hives`}
           </td>
         </>
       );

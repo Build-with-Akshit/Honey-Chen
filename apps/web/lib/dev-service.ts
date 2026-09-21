@@ -40,6 +40,7 @@ export async function getEntityList(entityType: string, search?: string) {
           { email: { contains: q, mode: "insensitive" } },
           { role: { contains: q, mode: "insensitive" } },
           { phone: { contains: q, mode: "insensitive" } },
+          { walletAddress: { contains: q, mode: "insensitive" } },
         ];
       }
       return prisma.user.findMany({
@@ -228,10 +229,28 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
       delete updateData.createdAt;
       delete updateData.updatedAt;
 
-      if (updateData.password && typeof updateData.password === "string" && updateData.password.trim() !== "") {
-        updateData.password = await bcrypt.hash(updateData.password.trim(), 12);
+      // Handle password update
+      const rawPassword = updateData.newPassword !== undefined ? updateData.newPassword : updateData.password;
+      if (rawPassword && typeof rawPassword === "string" && rawPassword.trim() !== "") {
+        const trimmed = rawPassword.trim();
+        // If it's already a 60-character bcrypt hash, keep it; otherwise hash it
+        if ((trimmed.startsWith("$2a$") || trimmed.startsWith("$2b$")) && trimmed.length === 60) {
+          updateData.password = trimmed;
+        } else {
+          updateData.password = await bcrypt.hash(trimmed, 12);
+        }
       } else {
         delete updateData.password;
+      }
+      delete updateData.newPassword;
+
+      // Handle wallet address update
+      if (updateData.walletAddress !== undefined) {
+        if (!updateData.walletAddress || typeof updateData.walletAddress !== "string" || updateData.walletAddress.trim() === "") {
+          updateData.walletAddress = null;
+        } else {
+          updateData.walletAddress = updateData.walletAddress.trim();
+        }
       }
 
       return prisma.user.update({

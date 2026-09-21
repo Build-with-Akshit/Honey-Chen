@@ -5,7 +5,19 @@ import { MapContainer, TileLayer, CircleMarker, Tooltip, GeoJSON } from "react-l
 import type { GeoJsonObject } from "geojson";
 import "leaflet/dist/leaflet.css";
 
-const CLUSTERS = [
+const DISTRICT_COORDS: Record<string, { lat: number; lng: number }> = {
+  Sonipat: { lat: 28.9931, lng: 77.0151 },
+  Moradabad: { lat: 28.8386, lng: 78.7733 },
+  Alwar: { lat: 27.553, lng: 76.6346 },
+  Pune: { lat: 18.5204, lng: 73.8567 },
+  Kangra: { lat: 32.0998, lng: 76.2691 },
+  Ranchi: { lat: 23.3441, lng: 85.3096 },
+  Dehradun: { lat: 30.3165, lng: 78.0322 },
+  Muzaffarpur: { lat: 26.1209, lng: 85.3647 },
+  Sundarbans: { lat: 21.9497, lng: 89.1833 },
+};
+
+const DEFAULT_CLUSTERS = [
   { name: "Sonipat Honey Cluster", lat: 28.9931, lng: 77.0151, hives: 1200, health: 87, production: 4.8, status: "HEALTHY" },
   { name: "Moradabad Cluster", lat: 28.8386, lng: 78.7733, hives: 890, health: 82, production: 3.6, status: "WARNING" },
   { name: "Alwar Cluster", lat: 27.5530, lng: 76.6346, hives: 1450, health: 90, production: 5.2, status: "HEALTHY" },
@@ -16,6 +28,7 @@ const CLUSTERS = [
 
 export default function GISMap() {
   const [indiaGeoJson, setIndiaGeoJson] = useState<GeoJsonObject | null>(null);
+  const [clusters, setClusters] = useState<any[]>(DEFAULT_CLUSTERS);
 
   useEffect(() => {
     fetch("/data/india-boundary.json")
@@ -25,6 +38,30 @@ export default function GISMap() {
       })
       .then((data) => setIndiaGeoJson(data))
       .catch((err) => console.warn("Could not load boundary:", err));
+
+    fetch("/api/clusters")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((dbClusters) => {
+        if (Array.isArray(dbClusters) && dbClusters.length > 0) {
+          const mapped = dbClusters.map((c: any) => {
+            const district = c.district || c.name.split(" ")[0];
+            const coords = DISTRICT_COORDS[district] || { lat: 28.6139, lng: 77.209 };
+            const health = c.avgHealth || 85;
+            const status = health >= 85 ? "HEALTHY" : health >= 75 ? "WARNING" : "CRITICAL";
+            return {
+              name: c.name,
+              lat: coords.lat,
+              lng: coords.lng,
+              hives: c.totalHives || c.hives?.length || 100,
+              health,
+              production: Number(c.totalProductionTons) || 3.5,
+              status,
+            };
+          });
+          setClusters(mapped);
+        }
+      })
+      .catch((err) => console.warn("Could not load clusters from API:", err));
   }, []);
 
   return (
@@ -58,7 +95,7 @@ export default function GISMap() {
         />
       )}
 
-      {CLUSTERS.map((cluster, i) => {
+      {clusters.map((cluster, i) => {
         const color = cluster.status === "HEALTHY" ? "#22c55e" : cluster.status === "WARNING" ? "#f59e0b" : "#ef4444";
         const fillColor = cluster.status === "HEALTHY" ? "#15803d" : cluster.status === "WARNING" ? "#b45309" : "#b91c1c";
 
