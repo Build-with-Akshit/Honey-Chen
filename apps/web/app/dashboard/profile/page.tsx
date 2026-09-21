@@ -35,6 +35,11 @@ export default function ProfilePage() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [phoneInput, setPhoneInput] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [formError, setFormError] = useState("");
+  const [formSuccess, setFormSuccess] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   // Voice Test & Speed state
@@ -59,25 +64,95 @@ export default function ProfilePage() {
 
   const handleEditClick = () => {
     setPhoneInput(user?.phone || "");
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setFormError("");
+    setFormSuccess("");
     setIsEditing(true);
   };
 
-  const handleSavePhone = async () => {
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setFormError("");
+    setFormSuccess("");
+  };
+
+  const handleSaveDetails = async () => {
+    setFormError("");
+    setFormSuccess("");
+
+    if (newPassword) {
+      if (newPassword.length < 6) {
+        setFormError(
+          language === "hi"
+            ? "नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।"
+            : "New password must be at least 6 characters long."
+        );
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setFormError(
+          language === "hi"
+            ? "नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते हैं।"
+            : "New password and confirmation password do not match."
+        );
+        return;
+      }
+      if (!currentPassword) {
+        setFormError(
+          language === "hi"
+            ? "पासवर्ड बदलने के लिए वर्तमान पासवर्ड दर्ज करना आवश्यक है।"
+            : "Current password is required to change password."
+        );
+        return;
+      }
+    }
+
     try {
       setIsSaving(true);
+      const payload: { phone: string; currentPassword?: string; newPassword?: string } = {
+        phone: phoneInput,
+      };
+      if (newPassword) {
+        payload.currentPassword = currentPassword;
+        payload.newPassword = newPassword;
+      }
+
       const res = await fetch("/api/auth/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phoneInput }),
+        body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        setIsEditing(false);
-        window.location.reload();
+
+      const json = await res.json();
+
+      if (res.ok && json.success) {
+        setFormSuccess(
+          newPassword
+            ? (language === "hi"
+                ? "प्रोफ़ाइल और पासवर्ड सफलतापूर्वक अपडेट हो गया!"
+                : "Profile & password updated successfully!")
+            : (language === "hi"
+                ? "प्रोफ़ाइल सफलतापूर्वक अपडेट हो गई!"
+                : "Profile details updated successfully!")
+        );
+        setTimeout(() => {
+          setIsEditing(false);
+          setCurrentPassword("");
+          setNewPassword("");
+          setConfirmPassword("");
+          setFormSuccess("");
+          window.location.reload();
+        }, 1200);
       } else {
-        alert("Failed to update profile.");
+        setFormError(json.error || "Failed to update profile.");
       }
-    } catch (err) {
-      alert("Error saving profile.");
+    } catch (err: any) {
+      setFormError("Error saving profile.");
     } finally {
       setIsSaving(false);
     }
@@ -346,12 +421,27 @@ export default function ProfilePage() {
             </div>
           </Card>
 
-          {/* 3. Account Details (Email & Phone for SMS/WhatsApp Alerts) */}
+          {/* 3. Account Details (Email & Phone for SMS/WhatsApp Alerts & Password) */}
           <Card className="p-6 space-y-4 shadow-sm border border-[var(--line)]">
             <div className="flex items-center gap-2 pb-3 border-b border-[var(--line)]">
               <User size={16} className="text-amber-600" />
               <h3 className="font-bold text-sm text-[var(--text-primary)]">{t("profile.details")}</h3>
             </div>
+
+            {formError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-semibold flex items-center gap-2">
+                <X size={14} className="text-red-500 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            {formSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                <span>{formSuccess}</span>
+              </div>
+            )}
+
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
@@ -382,15 +472,69 @@ export default function ProfilePage() {
                   </div>
                 )}
               </div>
+
+              {/* Password Change Fields (Shown when editing) */}
+              {isEditing && (
+                <div className="pt-4 border-t border-[var(--line)] space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-gray-800">
+                      <Lock size={14} className="text-amber-600" />
+                      <span>{language === "hi" ? "पासवर्ड बदलें (वैकल्पिक)" : "Change Password (Optional)"}</span>
+                    </div>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {language === "hi" ? "केवल फ़ोन बदलने के लिए खाली छोड़ें" : "Leave blank to keep current password"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1">
+                        {language === "hi" ? "वर्तमान पासवर्ड" : "Current Password"}
+                      </label>
+                      <Input
+                        type="password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="••••••••"
+                        leftIcon={Lock}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1">
+                        {language === "hi" ? "नया पासवर्ड" : "New Password"}
+                      </label>
+                      <Input
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder={language === "hi" ? "कम से कम 6 अक्षर" : "Min. 6 chars"}
+                        leftIcon={Lock}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1">
+                        {language === "hi" ? "पुष्टि करें" : "Confirm Password"}
+                      </label>
+                      <Input
+                        type="password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••••"
+                        leftIcon={Lock}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
               {isEditing ? (
                 <>
-                  <Button variant="ghost" size="sm" leftIcon={X} onClick={() => setIsEditing(false)}>
+                  <Button variant="ghost" size="sm" leftIcon={X} onClick={handleCancelEdit} disabled={isSaving}>
                     {t("profile.cancel")}
                   </Button>
-                  <Button variant="primary" size="sm" leftIcon={Save} onClick={handleSavePhone} disabled={isSaving}>
+                  <Button variant="primary" size="sm" leftIcon={Save} onClick={handleSaveDetails} disabled={isSaving}>
                     {isSaving ? "Saving..." : t("profile.save")}
                   </Button>
                 </>
