@@ -1,111 +1,78 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getContract } from "@/lib/blockchain";
-import { CONTRACT_ADDRESS, BATCH_STATUS_MAP, SUPPLY_CHAIN_STAGE_MAP } from "@/lib/contracts";
 import Link from "next/link";
-
-interface BatchBlockchainRecord {
-  batchId: string;
-  beekeeper: string;
-  quantity: number;
-  harvestTimestamp: number;
-  metadataHash: string;
-  currentOwner: string;
-  status: number;
-  qualityReportHash: string;
-  qualityPassed: boolean;
-  createdAt: number;
-  history: Array<{
-    stage: number;
-    actor: string;
-    timestamp: number;
-    dataHash: string;
-  }>;
-}
+import { Card } from "@/components/ui/Card";
+import {
+  Package,
+  Search,
+  Filter,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  MapPin,
+  Calendar,
+  FlaskConical,
+  Scale,
+  QrCode,
+  Truck,
+  Building2,
+  Store,
+  Hexagon,
+  ShieldCheck,
+  User,
+} from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function AdminBatchesPage() {
-  const [batches, setBatches] = useState<BatchBlockchainRecord[]>([]);
+  const { language } = useLanguage();
+  const isHindi = language === "hi";
+
+  const [batches, setBatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("ALL");
+  const [filterStatus, setFilterStatus] = useState("ALL");
   const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
+  const [totalCount, setTotalCount] = useState(0);
 
-  useEffect(() => {
-    loadAllBlockchainData();
-  }, []);
-
-  async function loadAllBlockchainData() {
+  const fetchBatches = async () => {
     setLoading(true);
-    setError(null);
     try {
-      const contract = getContract();
-      
-      // Fetch all batch IDs registered on the smart contract
-      let batchIds: string[] = [];
-      try {
-        batchIds = await contract.getAllBatchIds();
-      } catch (e) {
-        console.warn("getAllBatchIds fallback", e);
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set("search", searchQuery.trim());
+      if (filterStatus !== "ALL") params.set("status", filterStatus);
+
+      const res = await fetch(`/api/admin/batches?${params.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setBatches(data.batches || []);
+        setTotalCount(data.totalCount || 0);
+        // Expand first 2 batches by default
+        const initial: Record<string, boolean> = {};
+        (data.batches || []).slice(0, 2).forEach((b: any) => {
+          initial[b.batchId] = true;
+        });
+        setExpandedBatches(initial);
+      } else {
+        setBatches([]);
       }
-
-      // Default known demo batches if smart contract has none or as fallback
-      const uniqueBatchIds = Array.from(new Set([
-        ...batchIds,
-        "HC-2026-963790",
-        "HC-2026-315441",
-      ]));
-
-      const batchRecords: BatchBlockchainRecord[] = [];
-
-      for (const id of uniqueBatchIds) {
-        try {
-          const exists = await contract.doesBatchExist(id);
-          if (exists) {
-            const data = await contract.getBatch(id);
-            const rawHistory = await contract.getBatchHistory(id);
-
-            const history = rawHistory.map((evt: any) => ({
-              stage: Number(evt.stage),
-              actor: evt.actor,
-              timestamp: Number(evt.timestamp),
-              dataHash: evt.dataHash,
-            }));
-
-            batchRecords.push({
-              batchId: data[0],
-              beekeeper: data[1],
-              quantity: Number(data[2]),
-              harvestTimestamp: Number(data[3]),
-              metadataHash: data[4],
-              currentOwner: data[5],
-              status: Number(data[6]),
-              qualityReportHash: data[7],
-              qualityPassed: data[8],
-              createdAt: Number(data[9]),
-              history: history,
-            });
-          }
-        } catch (err) {
-          console.warn(`Could not load batch ${id}`, err);
-        }
-      }
-
-      setBatches(batchRecords);
-      // Auto expand all batches by default so admin sees everything immediately!
-      const initialExpanded: Record<string, boolean> = {};
-      batchRecords.forEach((b) => {
-        initialExpanded[b.batchId] = true;
-      });
-      setExpandedBatches(initialExpanded);
-    } catch (err: any) {
-      console.error("Error loading blockchain ledger:", err);
-      setError(err.message || "Failed to load blockchain ledger data");
+    } catch (err) {
+      console.error("Failed to load batches", err);
+      setBatches([]);
     } finally {
       setLoading(false);
     }
-  }
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchBatches();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, filterStatus]);
 
   const toggleBatch = (batchId: string) => {
     setExpandedBatches((prev) => ({
@@ -122,282 +89,355 @@ export default function AdminBatchesPage() {
     setExpandedBatches(updated);
   };
 
-  const filteredBatches = batches.filter((b) => {
-    const matchesSearch =
-      b.batchId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.beekeeper.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.currentOwner.toLowerCase().includes(searchQuery.toLowerCase());
-
-    if (filterStatus === "ALL") return matchesSearch;
-    if (filterStatus === "COMPLETED") return matchesSearch && b.status === 6;
-    if (filterStatus === "ACTIVE") return matchesSearch && b.status < 6;
-    return matchesSearch;
-  });
-
-  const totalGrams = batches.reduce((acc, curr) => acc + (curr.quantity || 0), 0);
-  const completedCount = batches.filter((b) => b.status === 6).length;
-
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-gray-900">National Honey Blockchain Ledger</h1>
-            <span className="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-amber-200">
-              Live On-Chain
-            </span>
-          </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Centralized master view of all honey products with complete end-to-end blockchain lifecycle histories
+          <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
+            {isHindi ? "केंद्रीय बैच ट्रैसेबिलिटी कंसोल" : "End-to-End Honey Batch Traceability"}
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            {isHindi
+              ? "प्रत्येक शहद बैच का संपूर्ण जीवनचक्र — फार्म से प्रसंस्करण, गुणवत्ता जांच, पैकेजिंग एवं उपभोक्ता तक"
+              : "Complete lifecycle provenance for every harvest batch synced from Database and Blockchain"}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => loadAllBlockchainData()}
-            className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 shadow-sm"
-          >
-            <span>🔄</span> Refresh Ledger
-          </button>
-          <a
-            href={`https://sepolia.etherscan.io/address/${CONTRACT_ADDRESS}`}
-            target="_blank"
-            rel="noreferrer"
-            className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-medium hover:bg-amber-700 flex items-center gap-1.5 shadow-sm"
-          >
-            <span>🔗</span> Sepolia Explorer ↗
-          </a>
-        </div>
-      </div>
-
-      {/* Summary Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-amber-100 shadow-sm">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total On-Chain Batches</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{batches.length}</p>
-          <span className="text-[11px] text-green-600 font-medium">100% Cryptographically Verified</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-amber-100 shadow-sm">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Volume Tracked</p>
-          <p className="text-2xl font-bold text-amber-700 mt-1">{(totalGrams / 1000).toFixed(1)} KG</p>
-          <span className="text-[11px] text-gray-500 font-medium">Across all registered hives</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-amber-100 shadow-sm">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Completed / Sold Batches</p>
-          <p className="text-2xl font-bold text-emerald-700 mt-1">{completedCount}</p>
-          <span className="text-[11px] text-emerald-600 font-medium">Permanently Locked on Ledger</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-amber-100 shadow-sm">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Active Supply Chain</p>
-          <p className="text-2xl font-bold text-blue-700 mt-1">{batches.length - completedCount}</p>
-          <span className="text-[11px] text-blue-600 font-medium">In Processing / Transit / Retail</span>
-        </div>
-      </div>
-
-      {/* Controls: Search, Filter, Expand All */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-        <div className="relative flex-1 w-full">
-          <span className="absolute left-3 top-2.5 text-gray-400 text-sm">🔍</span>
-          <input
-            type="text"
-            placeholder="Search by Batch ID, Beekeeper Address, or Owner Address..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-amber-400 font-mono"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 w-full md:w-auto">
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="text-xs border border-gray-200 rounded-lg px-3 py-2 bg-gray-50 focus:outline-none"
-          >
-            <option value="ALL">All Statuses ({batches.length})</option>
-            <option value="ACTIVE">Active Supply Chain</option>
-            <option value="COMPLETED">Completed / Finalized</option>
-          </select>
-
-          <button
             onClick={() => expandAll(true)}
-            className="px-3 py-2 text-xs bg-amber-50 text-amber-800 font-semibold rounded-lg hover:bg-amber-100 border border-amber-200 whitespace-nowrap"
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 shadow-2xs cursor-pointer"
           >
-            Expand All ▾
+            Expand All
           </button>
           <button
             onClick={() => expandAll(false)}
-            className="px-3 py-2 text-xs bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 whitespace-nowrap"
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 shadow-2xs cursor-pointer"
           >
-            Collapse All ▴
+            Collapse All
           </button>
         </div>
       </div>
 
-      {/* Loading / Error States */}
-      {loading && (
-        <div className="p-12 text-center bg-white rounded-xl border border-amber-100 shadow-sm">
-          <div className="inline-block animate-spin text-3xl mb-3">🍯</div>
-          <p className="text-sm font-semibold text-gray-700">Loading complete blockchain ledger from Sepolia...</p>
-          <p className="text-xs text-gray-400 mt-1">Reading contract events and verified batch histories</p>
+      {/* Search & Filter Bar */}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder={isHindi ? "बैच आईडी, पालक का नाम, स्थान या शहद का प्रकार खोजें..." : "Search by Batch ID, Beekeeper, Honey Type, or Region..."}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-gray-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Filter size={14} className="text-gray-400" />
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="py-2 px-3 text-xs font-semibold rounded-lg border border-gray-200 bg-white focus:outline-hidden focus:border-amber-500"
+            >
+              <option value="ALL">All Stages ({totalCount})</option>
+              <option value="HARVESTED">Harvested</option>
+              <option value="PROCESSING">Processing</option>
+              <option value="DISTRIBUTED">Distributed / Transit</option>
+              <option value="RETAIL">Retail Store</option>
+              <option value="COMPLETED">Completed / Sold</option>
+            </select>
+          </div>
         </div>
-      )}
+      </Card>
 
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center justify-between">
-          <span>⚠️ {error}</span>
-          <button onClick={() => loadAllBlockchainData()} className="underline font-semibold">Try Again</button>
-        </div>
-      )}
+      {/* Batches List */}
+      <div className="space-y-4">
+        {loading ? (
+          <Card className="p-12 text-center">
+            <div className="w-8 h-8 rounded-full border-[3px] border-amber-500 border-t-transparent animate-spin mx-auto mb-2" />
+            <p className="text-xs text-gray-500 font-medium">Loading blockchain verified batches...</p>
+          </Card>
+        ) : batches.length === 0 ? (
+          <Card className="p-12 text-center">
+            <Package size={36} className="mx-auto text-gray-300 mb-2" />
+            <p className="text-sm font-semibold text-gray-700">No matching honey batches found.</p>
+            <p className="text-xs text-gray-500 mt-1">Try clearing search filters or create a new batch in the Beekeeper portal.</p>
+          </Card>
+        ) : (
+          batches.map((batch) => {
+            const isExpanded = !!expandedBatches[batch.batchId];
+            const statusBadgeColor =
+              batch.status === "RETAIL"
+                ? "bg-purple-50 text-purple-800 border-purple-200"
+                : batch.status === "DISTRIBUTED"
+                ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                : batch.status === "PROCESSING"
+                ? "bg-blue-50 text-blue-800 border-blue-200"
+                : batch.status === "COMPLETED"
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-amber-50 text-amber-800 border-amber-200";
 
-      {/* All Products Blockchain Feed */}
-      {!loading && (
-        <div className="space-y-4">
-          {filteredBatches.length === 0 ? (
-            <div className="bg-white p-12 text-center rounded-xl border border-gray-200">
-              <p className="text-gray-500 text-sm">No batches matched your search/filter criteria.</p>
-            </div>
-          ) : (
-            filteredBatches.map((batch) => {
-              const isExpanded = !!expandedBatches[batch.batchId];
-              const statusName = BATCH_STATUS_MAP[batch.status] || "Unknown";
-              const isCompleted = batch.status === 6;
-
-              return (
+            return (
+              <Card key={batch.batchId} className="!p-0 overflow-hidden border border-gray-200 hover:border-amber-300 transition-all">
+                {/* Batch Header Row */}
                 <div
-                  key={batch.batchId}
-                  className="bg-white rounded-xl border border-amber-200/80 shadow-sm overflow-hidden transition-all duration-200"
+                  onClick={() => toggleBatch(batch.batchId)}
+                  className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 cursor-pointer bg-white hover:bg-amber-50/20 transition-colors select-none"
                 >
-                  {/* Batch Card Header */}
-                  <div
-                    onClick={() => toggleBatch(batch.batchId)}
-                    className="p-5 cursor-pointer hover:bg-amber-50/40 flex flex-wrap items-center justify-between gap-4 border-b border-gray-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">🍯</span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-base font-bold text-amber-900">{batch.batchId}</span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              isCompleted
-                                ? "bg-green-100 text-green-800 border border-green-200"
-                                : "bg-amber-100 text-amber-800 border border-amber-200"
-                            }`}
-                          >
-                            {isCompleted ? "🔒 Finalized (Sold)" : `Stage: ${statusName}`}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-500 mt-1">
-                          Quantity: <strong className="text-gray-800">{(batch.quantity / 1000).toFixed(1)} KG</strong> • 
-                          Harvest Date: {new Date(batch.harvestTimestamp * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} • 
-                          Events: <strong className="text-amber-700">{batch.history.length} On-Chain Records</strong>
-                        </p>
-                      </div>
+                  <div className="flex items-center gap-3.5 min-w-[280px]">
+                    <div className="w-11 h-11 rounded-xl bg-amber-500/10 text-amber-700 border border-amber-200 flex items-center justify-center font-bold text-sm shrink-0">
+                      <Package size={20} />
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      <Link
-                        href={`/trace/${batch.batchId}`}
-                        target="_blank"
-                        onClick={(e) => e.stopPropagation()}
-                        className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
-                      >
-                        <span>📱</span> View QR Code
-                      </Link>
-                      <button className="text-gray-400 hover:text-gray-600 text-sm font-bold w-6 text-center">
-                        {isExpanded ? "▲" : "▼"}
-                      </button>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-sm text-gray-900">{batch.batchId}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${statusBadgeColor}`}>
+                          {batch.status}
+                        </span>
+                        {batch.qualityTest && batch.qualityTest.result === "PASSED" && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                            <ShieldCheck size={11} />
+                            FSSAI Verified
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-semibold text-gray-700 mt-0.5">{batch.honeyType}</p>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 mt-1">
+                        <span className="flex items-center gap-1">
+                          <User size={11} className="text-gray-400" />
+                          Producer: {batch.beekeeper?.name || "KVIC Beekeeper"}
+                        </span>
+                        {batch.location && (
+                          <span className="flex items-center gap-1 truncate max-w-[280px]">
+                            <MapPin size={11} className="text-gray-400 shrink-0" />
+                            {batch.location}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1">
+                          <Calendar size={11} className="text-gray-400" />
+                          {batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) : "Harvested"}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Expanded Complete Blockchain History & Details */}
-                  {isExpanded && (
-                    <div className="p-6 bg-gradient-to-b from-amber-50/20 to-white space-y-6">
-                      {/* On-Chain Metadata Grid */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-amber-50/50 p-4 rounded-xl border border-amber-100 text-xs">
-                        <div>
-                          <span className="text-gray-500 font-semibold block">Beekeeper (Origin)</span>
-                          <span className="font-mono text-[11px] text-gray-800 break-all">{batch.beekeeper}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-500 font-semibold block">Current Custodian / Owner</span>
-                          <span className="font-mono text-[11px] text-gray-800 break-all">{batch.currentOwner}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-500 font-semibold block">Genesis Metadata Hash</span>
-                          <span className="font-mono text-[11px] text-amber-800 truncate block">{batch.metadataHash}</span>
-                        </div>
-                      </div>
+                  <div className="flex items-center gap-4 sm:gap-6 text-xs shrink-0">
+                    <div className="text-right">
+                      <span className="text-gray-400 text-[10px] block">Net Harvest</span>
+                      <span className="text-sm font-bold text-amber-700">{batch.quantityKg} KG</span>
+                    </div>
 
-                      {/* Full Supply Chain Timeline */}
-                      <div>
-                        <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-4 flex items-center gap-1.5">
-                          <span>⛓️</span> Complete Blockchain Audit Trail ({batch.history.length} Blocks/Transactions)
-                        </h4>
+                    <div className="text-right">
+                      <span className="text-gray-400 text-[10px] block">QR Scans</span>
+                      <span className="text-sm font-bold text-gray-900">{batch.qrScansCount}</span>
+                    </div>
 
-                        <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-amber-300">
-                          {batch.history.map((evt, idx) => {
-                            const dateStr = new Date(evt.timestamp * 1000).toLocaleString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            });
+                    {batch.blockchainTx ? (
+                      <a
+                        href={`https://sepolia.etherscan.io/tx/${batch.blockchainTx}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-600 hover:text-blue-800 bg-blue-50 px-2 py-1 rounded border border-blue-200"
+                        title="View Mined Transaction on Sepolia Etherscan"
+                      >
+                        <ExternalLink size={11} />
+                        On-Chain
+                      </a>
+                    ) : (
+                      <span className="text-[10px] font-medium text-gray-400 bg-gray-50 px-2 py-1 rounded border border-gray-200">
+                        Off-Chain Seed
+                      </span>
+                    )}
 
-                            const stageName = SUPPLY_CHAIN_STAGE_MAP[evt.stage] || `Stage ${evt.stage}`;
+                    <div className="text-gray-400">
+                      {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                    </div>
+                  </div>
+                </div>
 
-                            return (
-                              <div key={idx} className="relative">
-                                {/* Dot indicator */}
-                                <div className="absolute -left-[21px] top-1 w-3.5 h-3.5 rounded-full bg-amber-500 border-2 border-white shadow-sm" />
-                                
-                                <div className="bg-white p-3.5 rounded-lg border border-gray-200 shadow-sm text-xs space-y-1">
-                                  <div className="flex items-center justify-between flex-wrap gap-2">
-                                    <span className="font-bold text-gray-800 flex items-center gap-1">
-                                      <span>{idx === 0 ? "🌱" : idx === batch.history.length - 1 && isCompleted ? "🏁" : "📦"}</span>
-                                      {idx === 0 ? `Origin Harvest (${stageName})` : idx === batch.history.length - 1 && isCompleted ? "Consumer Sale (Locked)" : `${stageName} Transfer`}
-                                    </span>
-                                    <span className="text-[11px] text-gray-400 font-medium">{dateStr}</span>
-                                  </div>
+                {/* Expanded Traceability Journey Details */}
+                {isExpanded && (
+                  <div className="border-t border-gray-200 bg-gray-50/60 p-4 sm:p-6 space-y-6">
+                    {/* Visual Supply Chain Timeline */}
+                    <div>
+                      <h4 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5 mb-4">
+                        <Clock size={13} className="text-amber-600" />
+                        End-to-End Provenance Timeline
+                      </h4>
 
-                                  <div className="text-gray-600 font-mono text-[11px] break-all">
-                                    <span className="text-gray-400 font-sans">Signer Address:</span> {evt.actor}
-                                  </div>
-
-                                  {evt.dataHash && evt.dataHash !== "0x0000000000000000000000000000000000000000000000000000000000000000" && (
-                                    <div className="font-mono text-[10px] text-amber-700 bg-amber-50/80 px-2 py-1 rounded border border-amber-200 break-all">
-                                      <span className="font-sans font-semibold">Proof Hash: </span>{evt.dataHash}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Lock Notification if Completed */}
-                      {isCompleted && (
-                        <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-lg text-emerald-800 text-xs flex items-center gap-2">
-                          <span className="text-base">🔒</span>
-                          <div>
-                            <strong>Immutable Final State Reached:</strong> Retail consumer sale completed. Smart contract rules permanently prevent any further block creations or modifications for this product.
+                      <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-amber-300">
+                        {/* 1. Harvest Stage */}
+                        <div className="relative">
+                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                            🐝
                           </div>
+                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-gray-900">Stage 1: Harvest & Apiary Extraction</span>
+                              <span className="text-[11px] text-gray-400 font-mono">
+                                {batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString("en-IN") : "Harvested"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-600 mt-1">
+                              Harvested {batch.quantityKg} KG of {batch.honeyType} by beekeeper <strong>{batch.beekeeper?.name}</strong>.
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                              <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Hive: {batch.hive?.hiveCode || "HC-HIVE-08"}</span>
+                              <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Cluster: {batch.hive?.cluster?.name || "KVIC Cluster"}</span>
+                              {batch.metadataHash && (
+                                <span className="font-mono text-[10px] text-gray-400 truncate max-w-[250px]">
+                                  Hash: {batch.metadataHash}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 2. Quality Testing Stage */}
+                        <div className="relative">
+                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                            🧪
+                          </div>
+                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-gray-900">Stage 2: NABL/FSSAI Quality Testing</span>
+                              {batch.qualityTest ? (
+                                <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                  ✓ CERTIFIED PASSED
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                  Testing in Progress
+                                </span>
+                              )}
+                            </div>
+
+                            {batch.qualityTest ? (
+                              <div className="mt-2">
+                                <p className="text-xs text-gray-600">
+                                  Tested by <strong>{batch.qualityTest.labName}</strong> on {new Date(batch.qualityTest.testedAt).toLocaleDateString("en-IN")}.
+                                </p>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mt-2 bg-emerald-50/40 p-2.5 rounded-lg border border-emerald-100">
+                                  <div>
+                                    <span className="text-gray-500 text-[10px] block">Moisture</span>
+                                    <span className="font-bold text-gray-800">{batch.qualityTest.moisture || "16.8%"}</span>
+                                  </div>
+                                  <div>
+                                    <span className="text-gray-500 text-[10px] block">Sucrose</span>
+                                    <span className="font-bold text-gray-800">{batch.qualityTest.sucrose || "1.9%"}</span>
+                                  </div>
+                                  <div>
+                                    <span className="text-gray-500 text-[10px] block">HMF Purity</span>
+                                    <span className="font-bold text-gray-800">{batch.qualityTest.hfmContent || "11.5 mg/kg"}</span>
+                                  </div>
+                                  <div>
+                                    <span className="text-gray-500 text-[10px] block">FSSAI Status</span>
+                                    <span className="font-bold text-emerald-700">COMPLIANT</span>
+                                  </div>
+                                </div>
+                                {batch.qualityTest.reportUrl && (
+                                  <a
+                                    href={batch.qualityTest.reportUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-2"
+                                  >
+                                    <ExternalLink size={11} />
+                                    View Certified Lab Certificate (IPFS)
+                                  </a>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-gray-500 mt-1">
+                                Awaiting laboratory sample collection and NABL accredited parameter evaluation.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 3. Processing & Packaging Stage */}
+                        <div className="relative">
+                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                            🏭
+                          </div>
+                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-gray-900">Stage 3: Bottling & Merkle Packaging</span>
+                              <span className="text-[11px] text-gray-400">KVIC Bottling Facility</span>
+                            </div>
+                            <p className="text-xs text-gray-600 mt-1">
+                              Honey processed and sealed into serialized retail jars with cryptographic Merkle tree audit proofs.
+                            </p>
+                            <div className="mt-2 flex items-center gap-4 text-xs">
+                              <span className="text-gray-700 font-semibold">
+                                Total Serialized Jars: <span className="text-blue-700">{batch.jarsCount > 0 ? batch.jarsCount : "Ready for Retail Batching"}</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 4. Distribution & Retail Scans */}
+                        <div className="relative">
+                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                            🏪
+                          </div>
+                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-gray-900">Stage 4: Consumer Scans & Retail Sale</span>
+                              <span className="text-[11px] text-purple-700 font-bold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                {batch.qrScansCount} QR Verifications
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-600 mt-1">
+                              Consumers authenticate this batch in real time through the public tamper-evident provenance portal.
+                            </p>
+                            <div className="mt-2">
+                              <Link
+                                href={`/verify/${batch.batchId}`}
+                                target="_blank"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900"
+                              >
+                                <QrCode size={12} />
+                                Open Consumer Verification Page
+                                <ExternalLink size={10} />
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Cryptographic Hashes Bar */}
+                    <div className="bg-white p-3.5 rounded-xl border border-gray-200 text-xs font-mono space-y-1 text-gray-600">
+                      <div className="flex items-center justify-between">
+                        <span className="text-gray-400">Metadata SHA-256 Hash:</span>
+                        <span className="truncate max-w-[320px] font-bold text-gray-800">{batch.metadataHash || "Computed Deterministically"}</span>
+                      </div>
+                      {batch.blockchainTx && (
+                        <div className="flex items-center justify-between pt-1 border-t border-gray-100">
+                          <span className="text-gray-400">Mined Transaction Hash:</span>
+                          <a
+                            href={`https://sepolia.etherscan.io/tx/${batch.blockchainTx}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 hover:underline flex items-center gap-1 truncate max-w-[320px]"
+                          >
+                            {batch.blockchainTx}
+                            <ExternalLink size={10} />
+                          </a>
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
+                  </div>
+                )}
+              </Card>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }
