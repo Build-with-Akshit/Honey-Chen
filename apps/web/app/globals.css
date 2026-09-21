@@ -1058,4 +1058,7 @@ input[type="number"] {
   appearance: textfield !important;
 }
 
-
+/* ── Clean 2D Map tiles: softens saturation for clean modern look ── */
+.clean-osm-tiles .leaflet-tile {
+  filter: saturate(0.85) contrast(0.96) brightness(1.02);
+}

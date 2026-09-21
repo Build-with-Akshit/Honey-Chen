@@ -35,11 +35,11 @@ export default function GISMap() {
       zoomControl={false}
       scrollWheelZoom={false}
     >
-      {/* Clean Light 2D Basemap */}
+      {/* 100% Free Clean 2D OpenStreetMap Basemap (Zero API key required, Zero watermark) */}
       <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        subdomains="abcd"
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        className="clean-osm-tiles"
         maxZoom={19}
       />
 

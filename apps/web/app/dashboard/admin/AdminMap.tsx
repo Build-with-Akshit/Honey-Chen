@@ -182,11 +182,11 @@ export default function AdminMap({
         style={{ height: "100%", width: "100%", backgroundColor: "#f8fafc" }}
         scrollWheelZoom={false}
       >
-        {/* Clean Light 2D Basemap (CartoDB Positron - 100% Flat 2D, No 3D/Terrain) */}
+        {/* 100% Free Clean 2D OpenStreetMap Basemap (Zero API key required, Zero watermark) */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          subdomains="abcd"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          className="clean-osm-tiles"
           maxZoom={19}
         />
 
