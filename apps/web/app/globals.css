@@ -797,65 +797,6 @@ textarea:focus {
 }
 
 /* ============================================================
-   MAPLIBRE & OPENFREEMAP STYLING
-   ============================================================ */
-
-.maplibregl-popup {
-  z-index: 50 !important;
-}
-
-.maplibregl-popup-content {
-  background: #ffffff !important;
-  color: #111827 !important;
-  border-radius: 16px !important;
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.08) !important;
-  border: 1px solid rgba(245, 158, 11, 0.25) !important;
-  padding: 10px 12px !important;
-}
-
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
-  border-top-color: #ffffff !important;
-}
-.maplibregl-popup-anchor-top .maplibregl-popup-tip {
-  border-bottom-color: #ffffff !important;
-}
-.maplibregl-popup-anchor-left .maplibregl-popup-tip {
-  border-right-color: #ffffff !important;
-}
-.maplibregl-popup-anchor-right .maplibregl-popup-tip {
-  border-left-color: #ffffff !important;
-}
-
-.custom-maplibre-popup .maplibregl-popup-close-button {
-  font-size: 16px !important;
-  color: #9ca3af !important;
-  padding: 4px 8px !important;
-  right: 4px !important;
-  top: 4px !important;
-  border-radius: 8px !important;
-  transition: color 0.15s ease;
-}
-.custom-maplibre-popup .maplibregl-popup-close-button:hover {
-  color: #374151 !important;
-  background: #f3f4f6 !important;
-}
-
-@keyframes mapPulse {
-  0% {
-    transform: scale(0.8);
-    opacity: 0.85;
-  }
-  50% {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(0.8);
-    opacity: 0;
-  }
-}
-
-/* ============================================================
    MOBILE APP SHELL (architecture.md §3)
    ============================================================ */
 
