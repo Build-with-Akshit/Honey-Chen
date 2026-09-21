@@ -8,7 +8,7 @@ export async function POST(
 ) {
   try {
     const params = await props.params;
-    const { user, errorResponse } = await requireAuth(["RETAILER", "ADMIN"]);
+    const { user, errorResponse } = await requireAuth(["RETAILER"]);
     if (errorResponse) return errorResponse;
 
     const { billHash, billNumber, buyerName, location, txHash } = await req.json();

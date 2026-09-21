@@ -145,19 +145,20 @@ export default function BeekeeperDashboard() {
     .slice(0, 4);
 
   // Spoken text for audio assistance
+  const userName = user?.name || (isHi ? "किसान भाई" : "Beekeeper");
   const spokenText = isHi
     ? totalHives === 0
-      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके पास अभी कोई छत्ता नहीं जुड़ा है। नया छत्ता जोड़ने के लिए छत्ता जोड़ें बटन दबाएं।`
+      ? `नमस्ते ${userName}। आपके पास अभी कोई छत्ता नहीं जुड़ा है। नया छत्ता जोड़ने के लिए छत्ता जोड़ें बटन दबाएं।`
       : harvestReadyHives.length > 0
-      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा नंबर ${harvestReadyHives[0]?.hiveCode?.replace("HC-HIVE-", "") || "1"} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
+      ? `नमस्ते ${userName}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा नंबर ${harvestReadyHives[0]?.hiveCode?.replace("HC-HIVE-", "") || "1"} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
       : alertHives.length > 0
-      ? `नमस्ते ${user?.name || "रमेश जी"}। आपके बक्से में तापमान अधिक है। कृपया छत्ते की जांच करें।`
-      : `नमस्ते ${user?.name || "रमेश जी"}। आपके सभी ${totalHives} बक्से पूरी तरह स्वस्थ और सुरक्षित हैं। किसी भी बक्से में कोई परेशानी नहीं है।`
+      ? `नमस्ते ${userName}। आपके बक्से में तापमान अधिक है। कृपया छत्ते की जांच करें।`
+      : `नमस्ते ${userName}। आपके सभी ${totalHives} बक्से पूरी तरह स्वस्थ और सुरक्षित हैं। किसी भी बक्से में कोई परेशानी नहीं है।`
     : totalHives === 0
-    ? `Welcome ${user?.name || "Ramesh"}. You currently have no hives registered. Please register your first hive to start monitoring.`
+    ? `Welcome ${userName}. You currently have no hives registered. Please register your first hive to start monitoring.`
     : harvestReadyHives.length > 0
-    ? `Welcome ${user?.name || "Ramesh"}. You have ${totalHives} hives. Hive ${harvestReadyHives[0]?.hiveCode || "1"} has ripe honey ready for harvest. All other hives are healthy and safe.`
-    : `Welcome ${user?.name || "Ramesh"}. All your ${totalHives} hives are healthy and thriving today.`;
+    ? `Welcome ${userName}. You have ${totalHives} hives. Hive ${harvestReadyHives[0]?.hiveCode || "1"} has ripe honey ready for harvest. All other hives are healthy and safe.`
+    : `Welcome ${userName}. All your ${totalHives} hives are healthy and thriving today.`;
 
   useSetPageAudio(spokenText);
 
@@ -167,7 +168,7 @@ export default function BeekeeperDashboard() {
       <section className="bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-transparent p-4 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
-            {isHi ? "नमस्ते" : "Namaste"}, {user?.name || "Ramesh Kumar"}
+            {isHi ? "नमस्ते" : "Namaste"}, {userName}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-600 font-medium flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1">

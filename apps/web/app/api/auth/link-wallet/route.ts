@@ -69,19 +69,31 @@ export async function POST(request: Request) {
     if (onChainRole) {
       try {
         const contract = getAdminContract();
-        const roleHash = keccak256(toUtf8Bytes(onChainRole));
-        
-        // Check if the wallet already has the role on-chain
-        const alreadyHasRole = await contract.hasRole(roleHash, checksumAddress);
-        if (!alreadyHasRole) {
-          console.log(`[Auto-Grant] Granting ${onChainRole} to ${checksumAddress} for ${updatedUser.name}...`);
-          const tx = await contract.registerParticipant(checksumAddress, roleHash, updatedUser.name);
-          console.log(`[Auto-Grant] Tx broadcast: ${tx.hash}`);
-          // Wait for 1 confirmation to guarantee contract authorization
-          await tx.wait(1);
-          console.log(`[Auto-Grant] Confirmed ${onChainRole} for ${checksumAddress}`);
+
+        // Derive the admin/deployer address from ADMIN_PRIVATE_KEY to prevent
+        // granting supply-chain roles to the admin wallet (it already has
+        // DEFAULT_ADMIN_ROLE from the constructor).
+        const { Wallet: EthWallet } = require("ethers");
+        const adminWallet = new EthWallet(process.env.ADMIN_PRIVATE_KEY!);
+        const isAdminWallet = adminWallet.address.toLowerCase() === checksumAddress.toLowerCase();
+
+        if (isAdminWallet) {
+          console.log(`[Auto-Grant] Skipped: ${checksumAddress} is the Admin/deployer wallet — supply-chain roles not applicable.`);
         } else {
-          console.log(`[Auto-Grant] ${checksumAddress} already possesses ${onChainRole}`);
+          const roleHash = keccak256(toUtf8Bytes(onChainRole));
+          
+          // Check if the wallet already has the role on-chain
+          const alreadyHasRole = await contract.hasRole(roleHash, checksumAddress);
+          if (!alreadyHasRole) {
+            console.log(`[Auto-Grant] Granting ${onChainRole} to ${checksumAddress} for ${updatedUser.name}...`);
+            const tx = await contract.registerParticipant(checksumAddress, roleHash, updatedUser.name);
+            console.log(`[Auto-Grant] Tx broadcast: ${tx.hash}`);
+            // Wait for 1 confirmation to guarantee contract authorization
+            await tx.wait(1);
+            console.log(`[Auto-Grant] Confirmed ${onChainRole} for ${checksumAddress}`);
+          } else {
+            console.log(`[Auto-Grant] ${checksumAddress} already possesses ${onChainRole}`);
+          }
         }
       } catch (err) {
         console.error(`[Auto-Grant] Role check/grant error for ${checksumAddress}:`, err);

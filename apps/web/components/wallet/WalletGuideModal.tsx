@@ -22,6 +22,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import { NETWORK_CONFIG } from "@/lib/contracts";
+import MetaMaskIcon from "@/components/icons/MetaMaskIcon";
 
 export default function WalletGuideModal() {
   const wallet = useWallet();
@@ -75,7 +76,7 @@ export default function WalletGuideModal() {
         <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-orange-500 px-6 py-4 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 backdrop-blur-md shadow-inner text-amber-50">
-              <Wallet className="h-5 w-5" />
+              <MetaMaskIcon size={22} />
             </div>
             <div>
               <h2 id="wallet-modal-title" className="text-base font-bold tracking-tight">
@@ -290,8 +291,8 @@ export default function WalletGuideModal() {
               <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-30" />
                 <span className="absolute inline-flex h-14 w-14 animate-pulse rounded-full bg-amber-100" />
-                <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-amber-500 to-orange-500 text-white shadow-lg">
-                  <Wallet className="h-6 w-6 animate-bounce" />
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-lg border border-amber-200">
+                  <MetaMaskIcon size={26} className="animate-bounce" />
                 </div>
               </div>
 
@@ -306,31 +307,83 @@ export default function WalletGuideModal() {
                 </p>
               </div>
 
-              {/* Action Banner pointing to toolbar */}
-              <div className="rounded-xl border border-amber-300 bg-amber-50/95 p-3.5 text-left space-y-2 shadow-xs">
-                <div className="flex items-start gap-2.5">
-                  <span className="text-xl select-none">🦊</span>
-                  <div className="text-xs text-amber-950 leading-relaxed font-medium">
-                    <p className="font-bold text-sm text-amber-900">
-                      {isHindi ? "टूलबार में 🦊 मेटामास्क आइकन पर क्लिक करें" : "Click the 🦊 MetaMask Icon in Your Toolbar"}
-                    </p>
-                    <p className="mt-1 text-stone-700">
-                      {isHindi
-                        ? "ब्राउज़र (Brave / Chrome) सुरक्षा कारणों से पॉपअप को स्वतः नहीं खोलता। कृपया ऊपर-दाएं कोने में 🦊 आइकन दबाकर मंज़ूरी दें।"
-                        : "Browsers (like Brave or Chrome) often keep the approval popup in the toolbar. Look at the top right of your browser, click the 🦊 icon, and approve."}
-                    </p>
-                    <p className="mt-1 text-[11px] text-amber-800 font-normal">
-                      💡 {t("wallet.unlockHint")}
-                    </p>
+              {/* Point-wise Connection Instructions */}
+              <div className="rounded-2xl border border-amber-200/90 bg-amber-50/70 p-3.5 sm:p-4 text-left shadow-2xs space-y-3">
+                <div className="flex items-center gap-2 pb-2 border-b border-amber-200/60">
+                  <MetaMaskIcon size={18} className="shrink-0" />
+                  <span className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                    {isHindi ? "त्वरित निर्देश" : "Follow these steps to connect"}
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {/* Point 1 */}
+                  <div className="flex items-start gap-2.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow-2xs mt-0.5">
+                      1
+                    </span>
+                    <div className="text-xs leading-relaxed">
+                      <strong className="text-amber-950 font-bold block">
+                        {isHindi ? "टूलबार में 🦊 मेटामास्क आइकन पर क्लिक करें" : "Click the 🦊 MetaMask Icon in Your Toolbar"}
+                      </strong>
+                      <span className="text-stone-600 text-[11px]">
+                        {isHindi
+                          ? "ब्राउज़र के ऊपर-दाएं कोने में 🦊 आइकन दबाकर मंज़ूरी पॉपअप खोलें।"
+                          : "Please click the 🦊 icon at your top-right toolbar."}
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Point 2 */}
+                  <div className="flex items-start gap-2.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow-2xs mt-0.5">
+                      2
+                    </span>
+                    <div className="text-xs leading-relaxed">
+                      <strong className="text-amber-950 font-bold block">
+                        {isHindi ? "पासवर्ड डालकर अनलॉक करें (यदि लॉक है)" : "Unlock MetaMask if Locked"}
+                      </strong>
+                      <span className="text-stone-600 text-[11px]">
+                        {isHindi
+                          ? "अगर मेटामास्क लॉक है, तो पहले अपना पासवर्ड दर्ज करके अनलॉक करें।"
+                          : "If your wallet extension is currently locked, enter your password first."}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Point 3 */}
+                  <div className="flex items-start gap-2.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white shadow-2xs mt-0.5">
+                      3
+                    </span>
+                    <div className="text-xs leading-relaxed">
+                      <strong className="text-amber-950 font-bold block">
+                        {isHindi ? "अनुरोध स्वीकार करें" : "Approve the Request"}
+                      </strong>
+                      <span className="text-stone-600 text-[11px]">
+                        {isHindi
+                          ? "हनी-चेन को अनुमति देने के लिए 'Next' और फिर 'Connect' पर क्लिक करें।"
+                          : "Review the connection prompt and click 'Next' followed by 'Connect'."}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Point 4 - Brave Browser note if applicable */}
+                  {wallet.isBrave && (
+                    <div className="flex items-start gap-2.5 pt-2 border-t border-amber-200/60">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs">
+                        🦁
+                      </span>
+                      <div className="text-[11px] leading-relaxed text-orange-900">
+                        <strong className="font-bold">Brave Browser:</strong>{" "}
+                        {isHindi
+                          ? "ब्रेव शील्ड्स पॉपअप रोक सकता है। कृपया टूलबार में 🦊 आइकन सीधे दबाएं।"
+                          : "Brave Shields may block automatic popups. Please click the 🦊 fox icon directly in your top-right toolbar."}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {wallet.isBrave && (
-                <div className="rounded-lg bg-orange-50 border border-orange-200 px-3 py-2 text-[11px] text-orange-900 text-left">
-                  🦁 <strong>Brave Browser:</strong> {isHindi ? "ब्रेव शील्ड्स पॉपअप रोक सकता है। कृपया टूलबार में 🦊 आइकन पर क्लिक करें।" : "Brave Shields may block automatic popups. Please click the 🦊 fox icon directly in your top-right toolbar."}
-                </div>
-              )}
 
               {/* Action controls */}
               <div className="pt-2 flex flex-col gap-2">

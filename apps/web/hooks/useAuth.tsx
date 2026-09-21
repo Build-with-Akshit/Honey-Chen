@@ -34,16 +34,6 @@ const AuthContext = createContext<AuthContextType>({
   checkAuth: async () => {},
 });
 
-export const DEMO_BEEKEEPER_FALLBACK: User = {
-  id: 1,
-  email: "ramesh.sonipat@gmail.com",
-  name: "Ramesh Kumar",
-  role: "BEEKEEPER",
-  phone: "+91 98765 43210",
-  walletAddress: "0x71C8360f38B6B2ceA6878bB99b109eF14C4F0fD2",
-  isVerified: true,
-};
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);

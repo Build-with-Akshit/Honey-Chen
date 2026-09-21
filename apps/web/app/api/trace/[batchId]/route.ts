@@ -251,11 +251,11 @@ export async function GET(
       harvestDate: dbBatch?.harvestDate
         ? new Date(dbBatch.harvestDate).toISOString().split("T")[0]
         : "2026-09-17",
-      originLocation: dbBatch?.location || "Sonipat Apiary Node, Haryana",
+      originLocation: dbBatch?.location || (onChainBatch as any)?.originLocation || "Certified KVIC Apiary",
       beekeeper: {
-        name: dbBatch?.beekeeper?.name || "Ramesh Kumar",
-        cluster: "KVIC Smart Apiary - Sonipat Cluster",
-        phone: dbBatch?.beekeeper?.phone || "+91 98765 43210",
+        name: dbBatch?.beekeeper?.name || "Verified Beekeeper",
+        cluster: (dbBatch as any)?.hive?.cluster?.name || "KVIC Apiary Cluster",
+        phone: dbBatch?.beekeeper?.phone || null,
         rating: 4.9,
       },
       quality: {

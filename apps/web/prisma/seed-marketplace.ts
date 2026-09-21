@@ -50,6 +50,7 @@ async function main() {
   });
 
   // 3. Ensure Verified Wholesaler: National Honey Wholesalers
+  // Wallet is null — link via MetaMask when ready.
   const wholesaler = await prisma.user.upsert({
     where: { email: "wholesaler@honeychain.in" },
     update: {
@@ -57,7 +58,6 @@ async function main() {
       role: "WHOLESALER",
       phone: "+91 98666 77889",
       isVerified: true,
-      walletAddress: "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
     },
     create: {
       email: "wholesaler@honeychain.in",
@@ -65,7 +65,7 @@ async function main() {
       name: "National Honey Wholesalers",
       role: "WHOLESALER",
       phone: "+91 98666 77889",
-      walletAddress: "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+      walletAddress: null,
       isVerified: true,
     },
   });

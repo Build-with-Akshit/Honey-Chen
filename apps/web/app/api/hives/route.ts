@@ -55,7 +55,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { user, errorResponse } = await requireAuth(["BEEKEEPER", "ADMIN"]);
+    const { user, errorResponse } = await requireAuth(["BEEKEEPER"]);
     if (errorResponse) return errorResponse;
 
     const data = await req.json();

@@ -162,33 +162,6 @@ export async function GET(req: Request) {
       take: range === "all" || range === "30d" || range === "7d" ? 500 : limit,
     });
 
-    // If no readings exist yet for this hive (e.g., brand new hive created in future), auto-seed calibrated reading
-    if (readings.length === 0) {
-      try {
-        const hash = String(hive.hiveCode || hive.id || "1")
-          .split("")
-          .reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
-        const pRand = (hash % 100) / 100;
-        const grossWeight = Number((35.0 + pRand * 8.0).toFixed(2));
-        const initTemp = Number((34.2 + pRand * 1.2).toFixed(1));
-        const initHum = Number((60.0 + pRand * 6.0).toFixed(1));
-        const initAct = Number((0.80 + pRand * 0.16).toFixed(2));
-
-        const createdReading = await prisma.sensorReading.create({
-          data: {
-            hiveId: hive.id,
-            temperature: initTemp,
-            humidity: initHum,
-            weight: grossWeight,
-            beeActivity: initAct,
-            battery: 98.0,
-          },
-        });
-        readings = [createdReading];
-      } catch (seedErr) {
-        console.warn("[iot-route] Auto-seed error for new hive:", seedErr);
-      }
-    }
 
     // First recorded reading timestamp for real history boundary
     const firstReading = await prisma.sensorReading.findFirst({

@@ -7,7 +7,7 @@ export async function DELETE(
   props: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { user, errorResponse } = await requireAuth(["BEEKEEPER", "ADMIN"]);
+    const { user, errorResponse } = await requireAuth(["BEEKEEPER"]);
     if (errorResponse) return errorResponse;
 
     const params = await props.params;
@@ -23,7 +23,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
     }
 
-    if (user!.role !== "ADMIN" && hive.beekeeperId !== user!.id) {
+    if (hive.beekeeperId !== user!.id) {
       return NextResponse.json({ error: "Unauthorized to delete this hive" }, { status: 403 });
     }
 

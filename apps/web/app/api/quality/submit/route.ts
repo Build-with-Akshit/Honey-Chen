@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/auth-guard";
 
 export async function POST(req: Request) {
   try {
-    const { user, errorResponse } = await requireAuth(["LAB", "ADMIN"]);
+    const { user, errorResponse } = await requireAuth(["LAB"]);
     if (errorResponse) return errorResponse;
 
     const data = await req.json();

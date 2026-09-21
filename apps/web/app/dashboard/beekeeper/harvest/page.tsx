@@ -43,13 +43,15 @@ import {
   RotateCcw,
   AlertCircle,
 } from "lucide-react";
+import { WalletModeBadge } from "@/components/wallet/WalletModeBadge";
 
 export default function BeekeeperHarvestPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, linkWallet } = useAuth();
   const wallet = useWallet();
   const { language } = useLanguage();
   const isHi = language === "hi";
+  const [bindingWallet, setBindingWallet] = useState(false);
 
   /**
    * Derive net harvestable honey weight from a hive's IoT scale / load cell reading.
@@ -273,20 +275,6 @@ export default function BeekeeperHarvestPage() {
     setLoading(true);
     setError(null);
 
-    // 2. Open / Trigger Blockchain Wallet Extension side panel / popup right away
-    if (typeof window !== "undefined") {
-      const anyEth = (window as any).ethereum;
-      if (anyEth) {
-        try {
-          await anyEth.request({ method: "eth_requestAccounts" });
-        } catch (promptErr) {
-          console.warn("Wallet extension request notice:", promptErr);
-        }
-      } else if (wallet && !wallet.isConnected) {
-        wallet.openModal();
-      }
-    }
-
     try {
       let txHash = "";
       let metadataHash = "";
@@ -296,66 +284,94 @@ export default function BeekeeperHarvestPage() {
         ? [...selectedHiveCodes].sort()
         : selectedHiveCodes[0];
 
-      // 1. Try to register on blockchain first
-      if (typeof window !== "undefined" && (window as any).ethereum) {
-        try {
-          const { getContractWithSigner } = await import("@/lib/blockchain");
-          const { ethers } = await import("ethers");
-          const contract = await getContractWithSigner();
+      const { ethers } = await import("ethers");
+      const metadataPayload = JSON.stringify({
+        batchId: formData.batchId,
+        hive: hiveField,
+        type: formData.honeyType,
+        quantity: formData.quantityKg,
+      });
+      metadataHash = ethers.keccak256(ethers.toUtf8Bytes(metadataPayload));
 
-          const metadataPayload = JSON.stringify({
-            batchId: formData.batchId,
-            hive: hiveField,
-            type: formData.honeyType,
-            quantity: formData.quantityKg,
-          });
-          metadataHash = ethers.keccak256(ethers.toUtf8Bytes(metadataPayload));
+      // ── STRICT BLOCKCHAIN WALLET ENFORCEMENT ─────────────────────────────────
+      const userLinkedWallet = user?.walletAddress?.toLowerCase();
+      const connectedWallet = wallet.address?.toLowerCase();
 
-          const quantityGrams = Math.floor(Number(formData.quantityKg) * 1000);
-          const harvestTimestamp = Math.floor(
-            new Date(formData.harvestDate || Date.now()).getTime() / 1000
-          );
-
-          const tx = await contract.createBatch(
-            formData.batchId,
-            metadataHash,
-            quantityGrams,
-            harvestTimestamp
-          );
-
-          await tx.wait();
-          txHash = tx.hash;
-          console.log("Blockchain transaction successful:", txHash);
-        } catch (blockchainErr: any) {
-          console.error("Blockchain error:", blockchainErr);
-          if (
-            blockchainErr.code === "ACTION_REJECTED" ||
-            blockchainErr.code === 4001
-          ) {
-            throw new Error("Transaction rejected by user.");
-          }
-          alert(
-            "Blockchain registration failed: " +
-              (blockchainErr.reason || blockchainErr.message) +
-              "\n\nBatch will still be saved to the database."
-          );
-        }
+      // Requirement 1: User MUST have a bound wallet
+      if (!userLinkedWallet) {
+        setLoading(false);
+        setError(
+          isHi
+            ? "मेटामास्क वॉलेट लिंक करना आवश्यक है! ब्लॉकचेन पर हार्वेस्ट दर्ज करने से पहले कृपया अपना वॉलेट लिंक करें।"
+            : "MetaMask Wallet Required: You must bind a Web3 wallet to your beekeeper account to record harvest on Sepolia."
+        );
+        return;
       }
 
-      // 2. Create batch via API (DB storage)
+      // Requirement 2: Wallet MUST be connected
+      if (!wallet.isConnected || !connectedWallet) {
+        setLoading(false);
+        wallet.connect();
+        setError(
+          isHi
+            ? "वॉलेट डिस्कनेक्ट है! कृपया अपने लिंक किए हुए मेटामास्क वॉलेट को कनेक्ट करें।"
+            : "Wallet Disconnected: Please connect your bound MetaMask wallet to sign this harvest."
+        );
+        return;
+      }
+
+      // Requirement 3: Active MetaMask wallet MUST strictly match user's linked wallet
+      if (connectedWallet !== userLinkedWallet) {
+        setLoading(false);
+        setError(
+          isHi
+            ? `वॉलेट बेमेल: आपका खाता ${userLinkedWallet.slice(0, 6)}...${userLinkedWallet.slice(-4)} से जुड़ा है, लेकिन मेटामास्क में ${connectedWallet.slice(0, 6)}...${connectedWallet.slice(-4)} चुना गया है। कृपया मेटामास्क में अपना लिंक किया हुआ खाता चुनें।`
+            : `Wallet Mismatch: Your HoneyChain account is bound to ${userLinkedWallet.slice(0, 6)}...${userLinkedWallet.slice(-4)}, but MetaMask currently has ${connectedWallet.slice(0, 6)}...${connectedWallet.slice(-4)} active. Please switch accounts in MetaMask.`
+        );
+        return;
+      }
+
+      // Requirement 4: Execute on-chain transaction on Sepolia
+      try {
+        const { getContractWithSigner } = await import("@/lib/blockchain");
+        const contract = await getContractWithSigner();
+
+        const quantityGrams = Math.floor(Number(formData.quantityKg) * 1000);
+        const harvestTimestamp = Math.floor(
+          new Date(formData.harvestDate || Date.now()).getTime() / 1000
+        );
+
+        const tx = await contract.createBatch(
+          formData.batchId,
+          metadataHash,
+          quantityGrams,
+          harvestTimestamp
+        );
+
+        await tx.wait();
+        txHash = tx.hash;
+        console.log("Blockchain transaction successful:", txHash);
+      } catch (blockchainErr: any) {
+        console.error("Blockchain error:", blockchainErr);
+        if (
+          blockchainErr.code === "ACTION_REJECTED" ||
+          blockchainErr.code === 4001
+        ) {
+          throw new Error(isHi ? "लेन-देन मेटामास्क में अस्वीकार कर दिया गया।" : "Transaction rejected in MetaMask.");
+        }
+        throw new Error(
+          (isHi ? "ब्लॉकचेन पर दर्ज करने में त्रुटि: " : "Blockchain registration error: ") +
+          (blockchainErr.reason || blockchainErr.message)
+        );
+      }
+
+      // 2. Create batch via API (DB storage with verified on-chain tx)
       const apiPayload = {
         ...formData,
         hiveIds: selectedHiveCodes,
-        blockchainTx: txHash || undefined,
+        blockchainTx: txHash,
         metadataHash,
       };
-
-      // Offline path: no network → queue the harvest
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        queueHarvest(apiPayload);
-        setQueuedOffline(true);
-        return;
-      }
 
       const res = await honeyApi.createBatch(apiPayload);
       setCreatedBatch(res);
@@ -1571,31 +1587,97 @@ export default function BeekeeperHarvestPage() {
             </div>
           )}
 
-          {/* ── 13. Primary Action Button (Clean SVG Icon, No Emojis) ── */}
+          {/* ── Wallet / Recording Mode Transparency Indicator ── */}
+          <WalletModeBadge actionName="Honey Harvest" className="mb-3" />
+
+          {/* ── 13. Primary Action Button (Strict Wallet Enforcement) ── */}
           <div id="harvest-submit-section" className="pt-2 scroll-mt-6">
-            <button
-              type="submit"
-              disabled={loading || selectedHiveCodes.length === 0 || isExceedingGross}
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }
-              }}
-              className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              {loading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-[#1C1308] border-t-transparent rounded-full animate-spin" />
-                  <span>{isHi ? "निकासी सुरक्षित की जा रही है..." : "Securing your harvest..."}</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck size={18} className="text-[#1C1308]" />
-                  <span>{isHi ? "शहद निकासी सुरक्षित रूप से दर्ज करें" : "Securely Record Harvest"}</span>
-                  <ArrowRight size={17} className="text-[#1C1308]" />
-                </>
-              )}
-            </button>
+            {!user?.walletAddress ? (
+              <button
+                type="button"
+                disabled={bindingWallet}
+                onClick={async () => {
+                  setBindingWallet(true);
+                  setError(null);
+                  try {
+                    let addr = wallet.address;
+                    if (!wallet.isConnected || !addr) {
+                      await wallet.connect();
+                      const eth = (window as any).ethereum;
+                      if (eth) {
+                        const accs = (await eth.request({ method: "eth_accounts" })) as string[];
+                        if (accs && accs.length > 0) addr = accs[0];
+                      }
+                    }
+                    if (!addr) {
+                      alert("Please connect your MetaMask wallet first.");
+                      return;
+                    }
+                    await linkWallet(addr);
+                    alert("✅ MetaMask wallet successfully bound to your account! You can now sign on Sepolia.");
+                  } catch (e: any) {
+                    setError(e.message || "Failed to bind wallet");
+                  } finally {
+                    setBindingWallet(false);
+                  }
+                }}
+                className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] cursor-pointer bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600"
+              >
+                {bindingWallet ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-[#1C1308] border-t-transparent rounded-full animate-spin" />
+                    <span>{isHi ? "वॉलेट लिंक किया जा रहा है..." : "Binding MetaMask Wallet..."}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🔗</span>
+                    <span>{isHi ? "हार्वेस्ट दर्ज करने के लिए मेटामास्क लिंक करें" : "Bind MetaMask Wallet to Harvest"}</span>
+                  </>
+                )}
+              </button>
+            ) : !wallet.isConnected ? (
+              <button
+                type="button"
+                onClick={wallet.connect}
+                className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] cursor-pointer bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600"
+              >
+                <span>🔌</span>
+                <span>{isHi ? "हार्वेस्ट दर्ज करने के लिए वॉलेट कनेक्ट करें" : "Connect Bound Wallet to Harvest"}</span>
+              </button>
+            ) : wallet.address?.toLowerCase() !== user.walletAddress.toLowerCase() ? (
+              <button
+                type="button"
+                onClick={wallet.openModal}
+                className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-white shadow-md hover:shadow-lg transition-all active:scale-[0.99] cursor-pointer bg-rose-600 hover:bg-rose-700"
+              >
+                <span>⚠️</span>
+                <span>{isHi ? "मेटामास्क में लिंक किया गया खाता चुनें" : "Switch MetaMask to Linked Wallet"}</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={loading || selectedHiveCodes.length === 0 || isExceedingGross}
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }
+                }}
+                className="btn-primary !min-h-[50px] w-full text-sm sm:text-base font-black justify-center flex items-center gap-2.5 rounded-2xl text-[#1C1308] shadow-md hover:shadow-lg transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-[#1C1308] border-t-transparent rounded-full animate-spin" />
+                    <span>{isHi ? "ब्लॉकचेन पर निकासी दर्ज की जा रही है..." : "Minting batch on Sepolia blockchain..."}</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={18} className="text-[#1C1308]" />
+                    <span>{isHi ? "शहद निकासी सुरक्षित रूप से दर्ज करें" : "Securely Record Harvest"}</span>
+                    <ArrowRight size={17} className="text-[#1C1308]" />
+                  </>
+                )}
+              </button>
+            )}
             {isExceedingGross ? (
               <p className="text-center text-xs text-rose-700 font-bold mt-2">
                 {isHi
@@ -1788,8 +1870,7 @@ export default function BeekeeperHarvestPage() {
                       type="button"
                       onClick={() =>
                         handleCopy(
-                          createdBatch.metadataHash ||
-                            "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014",
+                          createdBatch.metadataHash || createdBatch.blockchainTx || createdBatch.batchId,
                           "hash"
                         )
                       }
@@ -1810,8 +1891,7 @@ export default function BeekeeperHarvestPage() {
                   </div>
 
                   <p className="font-mono text-xs text-gray-700 break-all bg-white p-2 rounded-xl border border-gray-200">
-                    {createdBatch.metadataHash ||
-                      "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014"}
+                    {createdBatch.metadataHash || createdBatch.blockchainTx || "On-Chain Verified"}
                   </p>
 
                   <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1">
@@ -2108,11 +2188,11 @@ export default function BeekeeperHarvestPage() {
                 </div>
                 <div className="flex justify-between border-b border-gray-200 pb-1">
                   <span className="text-gray-500 font-medium">Registered Beekeeper:</span>
-                  <span className="font-bold text-gray-900">{user?.name || "Ramesh Kumar"}</span>
+                  <span className="font-bold text-gray-900">{user?.name || "Verified Beekeeper"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500 font-medium">KVIC Node / Station:</span>
-                  <span className="font-bold text-emerald-800">KVIC Sonipat Node · Active</span>
+                  <span className="font-bold text-emerald-800">KVIC Apiary Node · Active</span>
                 </div>
               </div>
 
@@ -2123,7 +2203,7 @@ export default function BeekeeperHarvestPage() {
                   <span className="text-emerald-700 font-semibold">Sepolia Ethereum L2</span>
                 </div>
                 <div className="font-mono text-[9px] text-gray-700 break-all bg-white p-1.5 rounded border border-amber-200">
-                  {createdBatch.metadataHash || "0x8f2a9c41b802e3a1d94f72bc940173e6a94f28e5c71a39d084b172a6e9f28014"}
+                  {createdBatch.metadataHash || createdBatch.blockchainTx || "On-Chain Verified"}
                 </div>
               </div>
             </div>
@@ -2139,7 +2219,7 @@ export default function BeekeeperHarvestPage() {
                 I hereby verify that this raw surplus honey was extracted directly from the verified hive boxes.
               </p>
               <div className="pt-2 text-[10px] space-y-1 font-mono text-gray-800">
-                <div>Beekeeper: <span className="font-bold font-sans">{user?.name || "Ramesh Kumar"}</span></div>
+                <div>Beekeeper: <span className="font-bold font-sans">{user?.name || "Verified Beekeeper"}</span></div>
                 <div>Signature / Thumb: ___________________________</div>
                 <div>Dispatch Date: ______________________________</div>
               </div>

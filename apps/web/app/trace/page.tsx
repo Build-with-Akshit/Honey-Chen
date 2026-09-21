@@ -19,53 +19,14 @@ interface BatchItem {
   date?: string;
 }
 
-
-const SAMPLE_BATCHES: BatchItem[] = [
-  {
-    batchId: "HC-2026-350525",
-    honeyType: "Mustard Flower (Sarson)",
-    quantity: "20.2 kg",
-    beekeeperName: "Ramesh Kumar",
-    location: "Sonipat, Haryana",
-    trustScore: 98,
-    date: "17 Sep 2026",
-  },
-  {
-    batchId: "HC-2026-987600",
-    honeyType: "Rose Garden, MSIT",
-    quantity: "41.0 kg",
-    beekeeperName: "Ramesh Kumar",
-    location: "Janakpuri, Delhi",
-    trustScore: 95,
-    date: "16 Sep 2026",
-  },
-  {
-    batchId: "HC-2026-room",
-    honeyType: "Lotus Floral Blend",
-    quantity: "42.0 kg",
-    beekeeperName: "Sunil Verma",
-    location: "Karnal, Haryana",
-    trustScore: 94,
-    date: "15 Sep 2026",
-  },
-  {
-    batchId: "HC-2026-000127",
-    honeyType: "Acacia Raw Honey",
-    quantity: "35.5 kg",
-    beekeeperName: "Ramesh Kumar",
-    location: "Sonipat, Haryana",
-    trustScore: 99,
-    date: "14 Sep 2026",
-  },
-];
-
 export default function ConsumerTraceBoard() {
   const router = useRouter();
   const { language, cycleLanguage } = useLanguage();
   const isHi = language === "hi";
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [batches, setBatches] = useState<BatchItem[]>(SAMPLE_BATCHES);
+  const [batches, setBatches] = useState<BatchItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [scannerOpen, setScannerOpen] = useState(false);
 
   useEffect(() => {
@@ -88,23 +49,31 @@ export default function ConsumerTraceBoard() {
   }, [scannerOpen]);
 
   useEffect(() => {
+    setLoading(true);
     fetch("/api/batches")
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          const mapped: BatchItem[] = data.slice(0, 8).map((b: any, idx: number) => ({
+          const mapped: BatchItem[] = data.slice(0, 9).map((b: any, idx: number) => ({
             batchId: b.batchId || b.id,
             honeyType: b.honeyType || "Pure Raw Honey",
             quantity: b.quantity ? `${b.quantity} kg` : "20.0 kg",
-            beekeeperName: b.beekeeper?.name || "Ramesh Kumar",
-            location: b.location || "Sonipat, Haryana",
+            beekeeperName: b.beekeeper?.name || "Verified Beekeeper",
+            location: b.location || "KVIC Apiary Cluster",
             trustScore: 94 + ((idx * 3) % 6),
             date: b.createdAt ? new Date(b.createdAt).toLocaleDateString() : "Sep 2026",
           }));
           setBatches(mapped);
+        } else {
+          setBatches([]);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setBatches([]);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -222,67 +191,85 @@ export default function ConsumerTraceBoard() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {batches.map((batch) => (
-              <div
-                key={batch.batchId}
-                className="card !p-5 hover:border-amber-400 hover:shadow-md transition-all flex flex-col justify-between group"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs font-bold text-amber-900 bg-amber-100/70 px-2 py-0.5 rounded-md border border-amber-200">
-                      {batch.batchId}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      <span>✓ {batch.trustScore}/100</span>
-                    </span>
-                  </div>
-
-                  <h4 className="font-extrabold text-sm sm:text-base text-gray-900 group-hover:text-amber-800 transition-colors">
-                    {batch.honeyType}
-                  </h4>
-
-                  <div className="space-y-1.5 mt-3 text-xs text-gray-600">
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-400">{isHi ? "मधुमक्खी पालक:" : "Beekeeper:"}</span>
-                      <span className="font-semibold text-gray-800">{batch.beekeeperName}</span>
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="card !p-5 animate-pulse space-y-3 bg-white/70">
+                  <div className="h-5 bg-amber-100/70 rounded w-1/3"></div>
+                  <div className="h-6 bg-amber-100/50 rounded w-2/3"></div>
+                  <div className="h-4 bg-amber-50 rounded w-1/2"></div>
+                </div>
+              ))}
+            </div>
+          ) : batches.length === 0 ? (
+            <div className="card !p-8 text-center text-gray-500 bg-white/80 border border-amber-200/60 rounded-2xl">
+              <span className="text-3xl mb-2 block">🐝</span>
+              <p className="font-semibold text-gray-700">{isHi ? "अभी कोई सत्यापित बैच उपलब्ध नहीं है।" : "No verified batches available yet."}</p>
+              <p className="text-xs text-gray-500 mt-1">{isHi ? "जैसे ही मधुमक्खी पालक बैच हार्वेस्ट करेंगे, वे यहाँ दिखाई देंगे।" : "Batches will appear here once harvested on-chain."}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {batches.map((batch) => (
+                <div
+                  key={batch.batchId}
+                  className="card !p-5 hover:border-amber-400 hover:shadow-md transition-all flex flex-col justify-between group"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-mono text-xs font-bold text-amber-900 bg-amber-100/70 px-2 py-0.5 rounded-md border border-amber-200">
+                        {batch.batchId}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                        <span>✓ {batch.trustScore}/100</span>
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-400">{isHi ? "क्षेत्र:" : "Region:"}</span>
-                      <span className="font-medium text-gray-700">{batch.location}</span>
-                    </div>
-                    {batch.quantity && (
+
+                    <h4 className="font-extrabold text-sm sm:text-base text-gray-900 group-hover:text-amber-800 transition-colors">
+                      {batch.honeyType}
+                    </h4>
+
+                    <div className="space-y-1.5 mt-3 text-xs text-gray-600">
                       <div className="flex items-center justify-between">
-                        <span className="text-gray-400">{isHi ? "मात्रा:" : "Quantity:"}</span>
-                        <span className="font-medium text-gray-700">{batch.quantity}</span>
+                        <span className="text-gray-400">{isHi ? "मधुमक्खी पालक:" : "Beekeeper:"}</span>
+                        <span className="font-semibold text-gray-800">{batch.beekeeperName}</span>
                       </div>
-                    )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-gray-400">{isHi ? "क्षेत्र:" : "Region:"}</span>
+                        <span className="font-medium text-gray-700">{batch.location}</span>
+                      </div>
+                      {batch.quantity && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-400">{isHi ? "मात्रा:" : "Quantity:"}</span>
+                          <span className="font-medium text-gray-700">{batch.quantity}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between gap-2">
+                    <Link
+                      href={`/trace/${batch.batchId}`}
+                      target="_blank"
+                      className="flex-1 bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-2.5 px-3.5 rounded-full text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                    >
+                      <span>🔍</span>
+                      <span>{isHi ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport"}</span>
+                      <ExternalLink size={13} />
+                    </Link>
+
+                    <Link
+                      href={`/verify/${batch.batchId}`}
+                      target="_blank"
+                      className="p-2.5 rounded-xl border border-gray-200 hover:bg-amber-50 hover:border-amber-300 text-gray-700 text-xs transition-colors shrink-0"
+                      title="Audit Ledger"
+                    >
+                      <Lock size={14} />
+                    </Link>
                   </div>
                 </div>
-
-                <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between gap-2">
-                  <Link
-                    href={`/trace/${batch.batchId}`}
-                    target="_blank"
-                    className="flex-1 bg-[#D97706] hover:bg-[#B45309] active:scale-[0.98] text-white py-2.5 px-3.5 rounded-full text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
-                  >
-                    <span>🔍</span>
-                    <span>{isHi ? "उपभोक्ता पासपोर्ट देखें" : "View Consumer Passport"}</span>
-                    <ExternalLink size={13} />
-                  </Link>
-
-                  <Link
-                    href={`/verify/${batch.batchId}`}
-                    target="_blank"
-                    className="p-2.5 rounded-xl border border-gray-200 hover:bg-amber-50 hover:border-amber-300 text-gray-700 text-xs transition-colors shrink-0"
-                    title="Audit Ledger"
-                  >
-                    <Lock size={14} />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
 

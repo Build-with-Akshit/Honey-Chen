@@ -27,16 +27,79 @@ const JOURNEY: { icon: IconKey; key: string }[] = [
   { icon: "store", key: "verdict.journey.step.retail" },
 ];
 
-/** Role → dashboard route (unchanged behavior). */
-function dashboardFor(role?: string) {
-  if (role === "BEEKEEPER") return "/dashboard/beekeeper";
-  if (role === "ADMIN") return "/dashboard/admin";
-  return "/dashboard/supply-chain";
+interface RoleNavConfig {
+  href: string;
+  icon: IconKey;
+  titleKey: string;
+  subKey: string;
+}
+
+/** Modular Role → dashboard config with role-specific icon, route & translations. */
+function getRoleNavigation(role?: string): RoleNavConfig {
+  switch (role?.toUpperCase()) {
+    case "BEEKEEPER":
+      return {
+        href: "/dashboard/beekeeper",
+        icon: "hives",
+        titleKey: "role.beekeeper",
+        subKey: "role.beekeeperSub",
+      };
+    case "ADMIN":
+      return {
+        href: "/dashboard/admin",
+        icon: "verify",
+        titleKey: "role.admin",
+        subKey: "role.adminSub",
+      };
+    case "PROCESSOR":
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "factory",
+        titleKey: "role.processor",
+        subKey: "role.processorSub",
+      };
+    case "LAB":
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "lab",
+        titleKey: "role.lab",
+        subKey: "role.labSub",
+      };
+    case "DISTRIBUTOR":
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "truck",
+        titleKey: "role.distributor",
+        subKey: "role.distributorSub",
+      };
+    case "WHOLESALER":
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "store",
+        titleKey: "role.wholesaler",
+        subKey: "role.wholesalerSub",
+      };
+    case "RETAILER":
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "store",
+        titleKey: "role.retailer",
+        subKey: "role.retailerSub",
+      };
+    default:
+      return {
+        href: "/dashboard/supply-chain",
+        icon: "home",
+        titleKey: "role.dashboard",
+        subKey: "role.dashboardSub",
+      };
+  }
 }
 
 export default function Home() {
   const { user, isLoading, logout } = useAuth();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
+  const userNav = user ? getRoleNavigation(user.role) : null;
 
   const header = (
     <>
@@ -88,8 +151,13 @@ export default function Home() {
           <AppIcon name="language" size={16} ariaLabel="" />
           {t("lang.toggle")}
         </button>
-        {!isLoading && user ? (
+
+        {!isLoading && user && userNav ? (
           <>
+            <Link href={userNav.href} className="nav-link">
+              <AppIcon name={userNav.icon} size={16} ariaLabel="" />
+              {t(userNav.titleKey)}
+            </Link>
             <button type="button" onClick={logout} className="nav-link">
               {t("logout")}
             </button>
@@ -243,7 +311,6 @@ export default function Home() {
           >
             {header}
           </header>
-
           <div className="mx-auto w-full max-w-[1200px] ">
             {/* Hero: copy left, scan card right */}
             <div className="flex flex-col items-center md:gap-16 md:pt-20 md:flex-row">
@@ -251,18 +318,18 @@ export default function Home() {
               <div className="w-full md:flex-[0.85]">{scanCard}</div>
             </div>
 
-            {!isLoading && user && (
-            <section className="mt-8 ">
-              <Link href={dashboardFor(user.role)} className="btn-primary w-full">
-                <AppIcon name="home" size={24} ariaLabel="" />
-                {user.role=="BEEKEEPER" ? ( t("land.tile.beekeeperSub")) : t("land.tile.dashboardSub")}
-              </Link>
-              <button onClick={logout} className="btn-ghost mt-2 w-full text-[14px]">
-                <AppIcon name="logout" size={20} ariaLabel="" />
-                {t("logout")}
-              </button>
-            </section>
-          )}
+            {!isLoading && user && userNav && (
+              <section className="mt-8 ">
+                <Link href={userNav.href} className="btn-primary w-full">
+                  <AppIcon name={userNav.icon} size={24} ariaLabel="" />
+                  {t(userNav.subKey)}
+                </Link>
+                <button onClick={logout} className="btn-ghost mt-2 w-full text-[14px]">
+                  <AppIcon name="logout" size={20} ariaLabel="" />
+                  {t("logout")}
+                </button>
+              </section>
+            )}
 
             {entryTiles}
             {journey}

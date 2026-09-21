@@ -23,6 +23,7 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import Footer from "@/components/Footer";
 import BeekeeperVoiceButton from "@/components/ui/BeekeeperVoiceButton";
 import WalletGuideModal from "@/components/wallet/WalletGuideModal";
+import MetaMaskIcon from "@/components/icons/MetaMaskIcon";
 import BeeBot from "@/components/beekeeper/beebot";
 import {
   House,
@@ -627,7 +628,56 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <AppIcon name="language" size={15} ariaLabel="" />
               <span className="text-[9px] sm:text-[12px]">{t("lang.toggle")}</span>
             </button>
-            {wallet.isConnected ? (
+            {!wallet.isConnected ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!wallet.hasMetaMask || wallet.isConnecting) {
+                      wallet.openModal();
+                      return;
+                    }
+                    try {
+                      await wallet.connect();
+                      const eth = (window as any).ethereum;
+                      if (eth && !user?.walletAddress) {
+                        const accounts = (await eth.request({ method: "eth_accounts" })) as string[];
+                        if (accounts && accounts[0]) {
+                          await linkWallet(accounts[0]);
+                        }
+                      }
+                    } catch (err) {
+                      console.error("Wallet connect error:", err);
+                    }
+                  }}
+                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 sm:px-3.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+                    wallet.isConnecting
+                      ? "bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200 active:scale-[0.98] shadow-xs"
+                      : "bg-amber-500 hover:bg-amber-600 text-white shadow-xs hover:shadow-sm active:scale-[0.98] border-amber-600/30"
+                  }`}
+                  title={
+                    wallet.isConnecting
+                      ? "Approval pending in MetaMask - Click to view status or cancel"
+                      : "Connect your MetaMask wallet"
+                  }
+                >
+                  {wallet.isConnecting ? (
+                    <>
+                      <span className="relative flex h-2.5 w-2.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-600" />
+                      </span>
+                      <span>{t("wallet.connecting")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <MetaMaskIcon size={18} className="shrink-0 drop-shadow-xs" />
+                      <span className="text-[11px] sm:text-[12px] font-bold">{t("wallet.connect")}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {!wallet.isCorrectNetwork && (
                   <button
@@ -641,49 +691,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <button
                   type="button"
                   onClick={wallet.openModal}
-                  className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-lg border border-gray-200 bg-gray-50 hover:bg-gray-100 px-2 sm:px-3 text-xs font-mono font-semibold text-gray-800 shadow-xs transition-colors cursor-pointer max-w-[130px] sm:max-w-none"
-                  title="View wallet details"
+                  className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-2 sm:px-3 text-xs font-mono font-semibold text-emerald-900 shadow-xs transition-colors cursor-pointer max-w-[140px] sm:max-w-none"
+                  title="Verified On-Chain Wallet"
                 >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                  <MetaMaskIcon size={16} className="shrink-0" />
                   <span className="truncate">{wallet.shortAddress}</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!wallet.hasMetaMask || wallet.isConnecting) {
-                      wallet.openModal();
-                    } else {
-                      wallet.connect();
-                    }
-                  }}
-                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 sm:px-4 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
-                    wallet.isConnecting
-                      ? "bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200 active:scale-[0.98] shadow-xs"
-                      : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-sm hover:shadow-md active:scale-[0.98] border-amber-600/30"
-                  }`}
-                  title={
-                    wallet.isConnecting
-                      ? "Approval pending in MetaMask - Click to view status or cancel"
-                      : undefined
-                  }
-                >
-                  {wallet.isConnecting ? (
-                    <>
-                      <span className="relative flex h-2.5 w-2.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-600" />
-                      </span>
-                      <span>{t("wallet.connecting")}</span>
-                    </>
-                  ) : (
-                    <>
-                      <AppIcon name="wallet" size={15} ariaLabel="" />
-                      <span className="text-[9px] sm:text-[12px]">{t("wallet.connect")}</span>
-                    </>
-                  )}
                 </button>
               </div>
             )}
