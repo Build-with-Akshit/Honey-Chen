@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
       "recharts",
       "ethers",
       "leaflet",
+      "maplibre-gl",
       "canvas-confetti",
       "gsap",
     ],

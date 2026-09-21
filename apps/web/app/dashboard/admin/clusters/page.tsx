@@ -1,6 +1,17 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
+import { LayoutGrid, MapPin } from "lucide-react";
+
+const AdminMap = dynamic(() => import("../AdminMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[500px] w-full bg-amber-50/50 rounded-2xl flex items-center justify-center text-gray-400 text-xs">
+      Loading OpenFreeMap Vector Layer...
+    </div>
+  ),
+});
 
 interface ClusterData {
   id: number | string;
@@ -96,6 +107,7 @@ export default function AdminClustersPage() {
   const [selectedState, setSelectedState] = useState("ALL");
   const [filterHealth, setFilterHealth] = useState<"ALL" | "OPTIMAL" | "ACTION_REQUIRED">("ALL");
   const [reportModal, setReportModal] = useState(false);
+  const [viewMode, setViewMode] = useState<"grid" | "map">("grid");
 
   useEffect(() => {
     const fetchClusters = async () => {
@@ -257,22 +269,57 @@ export default function AdminClustersPage() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-gray-500 text-[11px]">Status:</span>
-          <select
-            value={filterHealth}
-            onChange={(e) => setFilterHealth(e.target.value as any)}
-            className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-xs font-semibold text-gray-800 focus:outline-none"
-          >
-            <option value="ALL">All Health States</option>
-            <option value="OPTIMAL">Optimal (≥85%)</option>
-            <option value="ACTION_REQUIRED">Action Required (&lt;85%)</option>
-          </select>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-gray-500 text-[11px]">Status:</span>
+            <select
+              value={filterHealth}
+              onChange={(e) => setFilterHealth(e.target.value as any)}
+              className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1 text-xs font-semibold text-gray-800 focus:outline-none"
+            >
+              <option value="ALL">All Health States</option>
+              <option value="OPTIMAL">Optimal (≥85%)</option>
+              <option value="ACTION_REQUIRED">Action Required (&lt;85%)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center bg-gray-100 p-0.5 rounded-xl border border-gray-200">
+            <button
+              onClick={() => setViewMode("grid")}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-white text-gray-900 shadow-xs"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              <LayoutGrid size={13} />
+              <span>Cards</span>
+            </button>
+            <button
+              onClick={() => setViewMode("map")}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "map"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              <MapPin size={13} />
+              <span>OpenFreeMap</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* ── Clusters Grid ── */}
-      {loading ? (
+      {/* ── Clusters Content: Map or Grid ── */}
+      {viewMode === "map" ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs px-1 text-gray-500">
+            <span>Displaying {filteredClusters.length} clusters on OpenFreeMap vector layer</span>
+            <span className="text-[11px] text-amber-700 font-semibold">Click markers to inspect apiary telemetry</span>
+          </div>
+          <AdminMap clusters={filteredClusters} height="520px" initialStyle="liberty" />
+        </div>
+      ) : loading ? (
         <div className="p-12 flex justify-center bg-white rounded-2xl border border-gray-100">
           <div className="animate-spin h-8 w-8 border-4 border-amber-500 border-t-transparent rounded-full" />
         </div>
