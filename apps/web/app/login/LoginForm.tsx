@@ -22,8 +22,9 @@ const DEMO_ACCOUNTS = [
   { label: "Processor", email: "contact@abchoney.in", icon: "🏭" },
   { label: "Lab Officer", email: "lab.verify@fssai-approved.gov.in", icon: "🧪" },
   { label: "Distributor", email: "distributor@honeychain.in", icon: "🚚" },
+  { label: "Wholesaler", email: "wholesaler@honeychain.in", icon: "📦" },
   { label: "Retailer", email: "store@freshmart.in", icon: "🏪" },
-  { label: "Admin Console", email: "admin@honeychain.gov.in", icon: "🏛️" },
+  { label: "Admin Console", email: "admin@honeychain.gov.in", icon: "🏛️", colSpan: "col-span-3" },
 ];
 
 interface LoginFormProps {
@@ -359,7 +360,9 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
                     setEmail(account.email);
                     setPassword("password123");
                   }}
-                  className="flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-medium rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white hover:border-[var(--honey-400)] hover:bg-[var(--honey-50)] text-[var(--text-primary)] transition-all cursor-pointer shadow-xs"
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-medium rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white hover:border-[var(--honey-400)] hover:bg-[var(--honey-50)] text-[var(--text-primary)] transition-all cursor-pointer shadow-xs ${
+                    account.colSpan || ""
+                  }`}
                 >
                   <span>{account.icon}</span>
                   <span className="truncate">{account.label}</span>
