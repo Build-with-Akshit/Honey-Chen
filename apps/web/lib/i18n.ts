@@ -58,21 +58,13 @@ export const translations = {
 
     /* ── Role Dashboards ── */
     "role.beekeeper": "Beekeeper",
-    "role.beekeeperSub": "See your hives & harvests",
     "role.admin": "Admin Console",
-    "role.adminSub": "KVIC Admin Governance",
     "role.processor": "Processor Portal",
-    "role.processorSub": "Facility & Processing Queue",
     "role.lab": "Lab Officer",
-    "role.labSub": "Quality Testing & CBRTI",
     "role.distributor": "Distributor Portal",
-    "role.distributorSub": "Shipments & Logistics",
     "role.wholesaler": "Wholesaler Portal",
-    "role.wholesalerSub": "Wholesale Trade & Inventory",
     "role.retailer": "Retailer Portal",
-    "role.retailerSub": "Store Inventory & Sales",
     "role.dashboard": "Dashboard",
-    "role.dashboardSub": "Go to your dashboard",
 
     /* ── v2 beekeeper home ── */
     "bk.greeting": "Namaste",
@@ -412,21 +404,13 @@ export const translations = {
 
     /* ── Role Dashboards ── */
     "role.beekeeper": "मधुमक्खी पालक",
-    "role.beekeeperSub": "अपने छत्ते और हार्वेस्ट देखें",
     "role.admin": "एडमिन कंसोल",
-    "role.adminSub": "KVIC प्रशासनिक नियंत्रण",
     "role.processor": "प्रोसेसर पोर्टल",
-    "role.processorSub": "प्रोसेसिंग एवं रिफाइनिंग",
     "role.lab": "गुणवत्ता लैब",
-    "role.labSub": "CBRTI लैब टेस्ट और प्रमाणन",
     "role.distributor": "वितरक पोर्टल",
-    "role.distributorSub": "परिवहन एवं लॉजिस्टिक्स",
     "role.wholesaler": "थोक व्यापारी पोर्टल",
-    "role.wholesalerSub": "थोक इन्वेंटरी एवं व्यापार",
     "role.retailer": "खुदरा विक्रेता पोर्टल",
-    "role.retailerSub": "दुकान स्टॉक एवं बिक्री",
     "role.dashboard": "डैशबोर्ड",
-    "role.dashboardSub": "अपने डैशबोर्ड पर जाएँ",
 
     /* ── v2 beekeeper home ── */
     "bk.greeting": "नमस्ते",
