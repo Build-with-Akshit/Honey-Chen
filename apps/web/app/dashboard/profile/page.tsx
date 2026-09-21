@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useLanguage } from "@/context/LanguageContext";
 import type { Language } from "@/lib/i18n";
-import { speakSpeechText, loadVoices, pickBestVoice } from "@/lib/speech";
+import { speakSpeechText } from "@/lib/speech";
 import {
   User,
   Mail,
@@ -24,7 +24,6 @@ import {
   CheckCircle2,
   Volume2,
   VolumeX,
-  Sparkles,
   Check,
   Settings,
 } from "lucide-react";
@@ -42,7 +41,6 @@ export default function ProfilePage() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceRate, setVoiceRate] = useState<number>(0.95);
   const [langSavedToast, setLangSavedToast] = useState(false);
-  const [activeVoiceInfo, setActiveVoiceInfo] = useState<string>("Detecting audio engine...");
   const cancelSpeechRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -51,26 +49,13 @@ export default function ProfilePage() {
       setVoiceRate(parseFloat(savedRate));
     }
 
-    loadVoices().then((voices) => {
-      const { voice, isNativeHindi } = pickBestVoice(language as "hi" | "en", voices);
-      if (language === "hi") {
-        if (isNativeHindi && voice) {
-          setActiveVoiceInfo(`${voice.name} (Native Hindi)`);
-        } else {
-          setActiveVoiceInfo(`${voice?.name || "Standard TTS"} (Hinglish/Phonetic Audio)`);
-        }
-      } else {
-        setActiveVoiceInfo(`${voice?.name || "English Audio"}`);
-      }
-    });
-
     return () => {
       if (cancelSpeechRef.current) {
         cancelSpeechRef.current();
         cancelSpeechRef.current = null;
       }
     };
-  }, [language]);
+  }, []);
 
   const handleEditClick = () => {
     setPhoneInput(user?.phone || "");
@@ -358,17 +343,6 @@ export default function ProfilePage() {
                   {isSpeaking ? t("profile.voice.testing") : t("profile.voice.testBtn")}
                 </Button>
               </div>
-            </div>
-
-            {/* Active Speech Engine Status Indicator */}
-            <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
-              <span className="flex items-center gap-1.5">
-                <Sparkles size={12} className="text-amber-600" />
-                <span>{language === "hi" ? "सक्रिय ऑडियो इंजन:" : "Active Audio Engine:"}</span>
-              </span>
-              <span className="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                {activeVoiceInfo}
-              </span>
             </div>
           </Card>
 
