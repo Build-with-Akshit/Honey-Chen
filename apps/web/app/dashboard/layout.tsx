@@ -641,17 +641,33 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     {language === "hi" ? "सेटिंग्स" : "Settings"}
                   </span>
                 </div>
-                {user.walletAddress ? (
+                {wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() === user.walletAddress.toLowerCase() ? (
                   <div
-                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold"
-                    style={{ borderColor: "var(--line)", color: "var(--ink-soft)" }}
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-700 bg-emerald-50 border-emerald-200"
                   >
                     <AppIcon name="check" size={11} ariaLabel="" /> On-Chain Linked
                   </div>
+                ) : wallet.isConnected && !user.walletAddress ? (
+                  <div
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-700 bg-amber-50 border-amber-200"
+                  >
+                    <AppIcon name="pending" size={11} ariaLabel="" /> Connected (Unbound)
+                  </div>
+                ) : wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() !== user.walletAddress.toLowerCase() ? (
+                  <div
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold text-rose-700 bg-rose-50 border-rose-200"
+                  >
+                    <AppIcon name="warn" size={11} ariaLabel="" /> Wallet Mismatch
+                  </div>
+                ) : !wallet.isConnected && user.walletAddress ? (
+                  <div
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold text-stone-600 bg-stone-100 border-stone-200"
+                  >
+                    <AppIcon name="wallet" size={11} ariaLabel="" /> Bound (Disconnected)
+                  </div>
                 ) : (
                   <div
-                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold"
-                    style={{ borderColor: "var(--line)", color: "var(--ink-mute)" }}
+                    className="mt-1 flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 text-[9.5px] font-semibold text-stone-400 bg-stone-50 border-stone-200"
                   >
                     <AppIcon name="pending" size={11} ariaLabel="" /> No Wallet Linked
                   </div>

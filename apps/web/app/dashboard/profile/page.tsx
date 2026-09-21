@@ -26,10 +26,12 @@ import {
   VolumeX,
   Check,
   Settings,
+  AlertTriangle,
+  LogOut,
 } from "lucide-react";
 
 export default function ProfilePage() {
-  const { user, unlinkWallet } = useAuth();
+  const { user, linkWallet, unlinkWallet } = useAuth();
   const wallet = useWallet();
   const { language, setLanguage, t } = useLanguage();
 
@@ -41,6 +43,8 @@ export default function ProfilePage() {
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isBinding, setIsBinding] = useState(false);
+  const [bindingError, setBindingError] = useState<string | null>(null);
 
   // Voice Test & Speed state
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -79,6 +83,71 @@ export default function ProfilePage() {
     setConfirmPassword("");
     setFormError("");
     setFormSuccess("");
+  };
+
+  const handleUnlink = async () => {
+    const confirmUnlink = window.confirm(
+      language === "hi"
+        ? "क्या आप वाकई इस वॉलेट को अपने खाते से अलग (Unlink) करना चाहते हैं?"
+        : "Are you sure you want to unlink this wallet from your account?"
+    );
+    if (!confirmUnlink) return;
+    try {
+      await unlinkWallet();
+      wallet.disconnect();
+      window.location.reload();
+    } catch (err: any) {
+      alert("Failed to unlink wallet: " + (err?.message || "Error"));
+    }
+  };
+
+  const handleSignAndBind = async () => {
+    setIsBinding(true);
+    setBindingError(null);
+    try {
+      const eth = (window as any).ethereum;
+      if (!eth) {
+        wallet.openModal();
+        setIsBinding(false);
+        return;
+      }
+
+      // 1. Ensure wallet is connected in browser
+      let targetAddress = wallet.address;
+      if (!wallet.isConnected || !targetAddress) {
+        await wallet.connect();
+        const accounts = (await eth.request({ method: "eth_accounts" })) as string[];
+        if (accounts && accounts.length > 0) {
+          targetAddress = accounts[0];
+        }
+      }
+
+      if (!targetAddress) {
+        throw new Error("No wallet address authorized from MetaMask.");
+      }
+
+      // 2. Request cryptographic signature - THIS EXPLICITLY OPENS METAMASK SIDE PANEL / POPUP!
+      const { BrowserProvider } = await import("ethers");
+      const provider = new BrowserProvider(eth);
+      const signer = await provider.getSigner();
+      const message = `HoneyChain Verification:\nConfirm linking wallet ${targetAddress} to account ${user?.email}\nTimestamp: ${Date.now()}`;
+
+      const signature = await signer.signMessage(message);
+
+      // 3. Send verified payload to backend
+      await linkWallet(targetAddress, signature, message);
+      alert(language === "hi" ? "वॉलेट सफलतापूर्वक सत्यापित और लिंक हो गया!" : "Wallet verified and bound successfully!");
+      window.location.reload();
+    } catch (err: any) {
+      console.error("Binding error:", err);
+      if (err.code === 4001 || (err.message && err.message.toLowerCase().includes("reject"))) {
+        setBindingError(language === "hi" ? "MetaMask में हस्ताक्षर अनुरोध रद्द/अस्वीकार कर दिया गया।" : "Signature request was rejected in MetaMask.");
+      } else {
+        setBindingError(err.message || "Failed to bind wallet.");
+      }
+    } finally {
+      setIsBinding(false);
+    }
   };
 
   const handleSaveDetails = async () => {
@@ -246,9 +315,21 @@ export default function ProfilePage() {
                 </h2>
                 <div className="flex items-center justify-center sm:justify-start gap-2">
                   <StatusBadge state="pass" label={user.role} />
-                  {user.walletAddress && (
+                  {wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() === user.walletAddress.toLowerCase() ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                      <span>✓</span> On-Chain Linked
+                      <span>✓</span> On-Chain Linked & Active
+                    </span>
+                  ) : wallet.isConnected && !user.walletAddress ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span>⚡</span> Connected (Unbound)
+                    </span>
+                  ) : !wallet.isConnected && user.walletAddress ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-stone-600 border border-stone-200">
+                      <span>🔗</span> Bound (Disconnected)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-stone-50 text-stone-500 border border-stone-200">
+                      No Wallet Bound
                     </span>
                   )}
                 </div>
@@ -548,110 +629,232 @@ export default function ProfilePage() {
 
           {/* 4. Web3 Identity (Blockchain Signature & Traceability) */}
           <Card className="p-6 space-y-4 shadow-sm border border-[var(--line)]">
-            <div className="flex items-center gap-2 pb-3 border-b border-[var(--line)]">
-              <Wallet size={16} className="text-amber-600" />
-              <div>
-                <h3 className="font-bold text-sm text-[var(--text-primary)]">{t("profile.web3.title")}</h3>
-                <p className="text-[11px] text-[var(--text-secondary)]">{t("profile.web3.desc")}</p>
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+              <div className="flex items-center gap-2">
+                <Wallet size={18} className="text-amber-600" />
+                <div>
+                  <h3 className="font-bold text-sm text-[var(--text-primary)]">{t("profile.web3.title")}</h3>
+                  <p className="text-[11px] text-[var(--text-secondary)]">{t("profile.web3.desc")}</p>
+                </div>
               </div>
             </div>
 
-            <div className="p-4 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-muted)]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold text-[var(--text-primary)]">Linked Smart Contract Wallet</span>
-                {user.walletAddress ? (
-                  <StatusBadge state="pass" label="On-Chain Linked" />
-                ) : (
-                  <StatusBadge state="pending" label="Not Linked" />
-                )}
+            {/* Dual Status Panels: MetaMask Browser Connection vs Account Bound Record */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 1. Browser Connection */}
+              <div className="p-3.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-muted)] space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">MetaMask in Browser</span>
+                  {wallet.isConnected ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-100/90 px-2.5 py-0.5 rounded-full">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Connected
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 bg-stone-200/80 px-2.5 py-0.5 rounded-full">
+                      <span className="h-1.5 w-1.5 rounded-full bg-stone-400" />
+                      Disconnected
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-xs text-[var(--text-secondary)] truncate" title={wallet.address || undefined}>
+                  {wallet.address || "No active wallet session"}
+                </div>
               </div>
-              <div className="font-mono text-xs text-[var(--text-secondary)] break-all">
-                {user.walletAddress || "No Web3 wallet bound to this account."}
+
+              {/* 2. Account Binding (Database) */}
+              <div className="p-3.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-muted)] space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">Account Bound Wallet</span>
+                  {user.walletAddress ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100/90 px-2.5 py-0.5 rounded-full">
+                      ✓ Bound to Profile
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-100/90 px-2.5 py-0.5 rounded-full">
+                      Not Bound
+                    </span>
+                  )}
+                </div>
+                <div className="font-mono text-xs text-[var(--text-secondary)] truncate" title={user.walletAddress || undefined}>
+                  {user.walletAddress || "None bound to account yet"}
+                </div>
               </div>
             </div>
 
-            {!user.walletAddress ? (
-              <div className="p-4 rounded-[var(--radius-lg)] border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)]">
-                <h4 className="text-sm font-bold text-[var(--text-primary)] mb-1 flex items-center gap-1.5">
-                  <Lock size={14} />
-                  On-Chain Minting Requires Linked Wallet
-                </h4>
-                <p className="text-xs text-[var(--text-secondary)] mb-3">
-                  Bind your MetaMask wallet to sign off on harvest batches and verify KVIC biosecurity certificates on Sepolia blockchain.
-                </p>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  leftIcon={Link2}
-                  onClick={async () => {
-                    await wallet.connect();
-                    if (wallet.address) {
-                      const res = await fetch("/api/auth/link-wallet", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ walletAddress: wallet.address }),
-                      });
-                      if (res.ok) window.location.reload();
-                      else alert("Failed to link wallet: " + (await res.json()).error);
-                    }
-                  }}
-                  className="w-full"
+            {/* Error banner if signature request fails */}
+            {bindingError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle size={15} className="shrink-0 text-rose-500" />
+                  <span>{bindingError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBindingError(null)}
+                  className="text-rose-500 hover:text-rose-700 font-bold text-xs"
                 >
-                  Bind MetaMask Wallet
-                </Button>
+                  ✕
+                </button>
               </div>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={async () => {
-                    await wallet.connect();
-                    if (wallet.address) {
-                      const res = await fetch("/api/auth/link-wallet", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ walletAddress: wallet.address }),
-                      });
-                      if (res.ok) {
-                        alert("Wallet synced successfully!");
-                        window.location.reload();
-                      } else {
-                        alert("Failed to sync wallet: " + (await res.json()).error);
-                      }
-                    }
-                  }}
-                  className="w-full"
-                >
-                  Sync Active MetaMask Wallet
-                </Button>
+            )}
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={async () => {
-                    const confirmUnlink = window.confirm(
-                      language === "hi"
-                        ? "क्या आप वाकई इस वॉलेट को अपने खाते से अलग (Unlink) करना चाहते हैं?"
-                        : "Are you sure you want to unlink this wallet from your account?"
-                    );
-                    if (!confirmUnlink) return;
-                    try {
-                      await unlinkWallet();
-                      wallet.disconnect();
-                      window.location.reload();
-                    } catch (err: any) {
-                      alert("Failed to unlink wallet: " + (err?.message || "Error"));
-                    }
-                  }}
-                  className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200"
-                >
-                  {language === "hi" ? "वॉलेट अलग करें (Unlink Wallet)" : "Unlink Wallet from Account"}
-                </Button>
+            {/* Contextual Action Panels */}
+            {/* Case 1: Active in Browser AND Bound to Account */}
+            {wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() === user.walletAddress.toLowerCase() && (
+              <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/70 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-900 text-xs font-bold">
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                  <span>
+                    {language === "hi"
+                      ? "वॉलेट पूरी तरह से सत्यापित और सक्रिय है! आप सेपोलिया ब्लॉकचेन पर बैच साइन कर सकते हैं।"
+                      : "Wallet is fully verified & active! You can sign batches on Sepolia blockchain."}
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={wallet.disconnect}
+                    className="flex-1 text-xs"
+                  >
+                    <LogOut size={13} className="mr-1.5" />
+                    {language === "hi" ? "मेटामास्क डिस्कनेक्ट करें" : "Disconnect MetaMask"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleUnlink}
+                    className="flex-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200"
+                  >
+                    {language === "hi" ? "खाते से अलग करें (Unlink)" : "Unlink Wallet from Account"}
+                  </Button>
+                </div>
+              </div>
+            )}
 
-                <p className="text-xs text-[var(--text-muted)] text-center">
-                  Wallet bound for signing supply chain events on the HoneyChain smart contract.
-                </p>
+            {/* Case 2: Connected in Browser, but NOT YET BOUND to Account */}
+            {wallet.isConnected && !user.walletAddress && (
+              <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/80 space-y-3">
+                <div className="text-amber-950 text-xs space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <Lock size={14} className="text-amber-700" />
+                    {language === "hi"
+                      ? `मेटामास्क (${wallet.shortAddress}) कनेक्टेड है, लेकिन प्रोफाइल से बंधा नहीं है।`
+                      : `MetaMask wallet (${wallet.shortAddress}) is connected, but not bound to your account.`}
+                  </p>
+                  <p className="text-amber-800 text-[11px]">
+                    {language === "hi"
+                      ? "अधिकारिक सप्लाई-चेन बैच साइन करने के लिए नीचे दिए बटन पर क्लिक करें। मेटामास्क साइड पैनल खुलेगा जिसमें आपको डिजिटल हस्ताक्षर (Sign) करना होगा।"
+                      : "Click below to authenticate. MetaMask will open its side panel requesting your signature confirmation."}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={Link2}
+                    disabled={isBinding}
+                    onClick={handleSignAndBind}
+                    className="flex-1 text-xs bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
+                  >
+                    {isBinding
+                      ? (language === "hi" ? "मेटामास्क साइड पैनल में पुष्टि करें..." : "Confirm in MetaMask Side Panel...")
+                      : (language === "hi" ? "हस्ताक्षर करके लिंक करें (Sign & Bind Wallet)" : "Sign & Bind Wallet (Opens MetaMask)")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={wallet.disconnect}
+                    className="text-xs"
+                  >
+                    {language === "hi" ? "डिस्कनेक्ट" : "Disconnect"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Case 3: Connected in Browser, but MISMATCH with previously bound address */}
+            {wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() !== user.walletAddress.toLowerCase() && (
+              <div className="p-4 rounded-xl border border-rose-300 bg-rose-50/80 space-y-3">
+                <div className="text-rose-950 text-xs space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle size={14} className="text-rose-600" />
+                    {language === "hi"
+                      ? "वॉलेट मिसमैच: सक्रिय मेटामास्क पता और लिंक्ड पता अलग हैं!"
+                      : "Wallet Mismatch: Active MetaMask address differs from bound wallet."}
+                  </p>
+                  <p className="text-rose-800 text-[11px] font-mono">
+                    Active: {wallet.shortAddress} | Bound: {user.walletAddress.slice(0, 6)}...{user.walletAddress.slice(-4)}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={Link2}
+                    disabled={isBinding}
+                    onClick={handleSignAndBind}
+                    className="flex-1 text-xs bg-rose-600 hover:bg-rose-700 text-white"
+                  >
+                    {language === "hi" ? "सक्रिय पते से अपडेट करें (Sign in MetaMask)" : "Update Bound Wallet (Sign in MetaMask)"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleUnlink}
+                    className="text-xs text-rose-700 border-rose-200"
+                  >
+                    {language === "hi" ? "अनलिंक करें" : "Unlink"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={wallet.disconnect}
+                    className="text-xs"
+                  >
+                    {language === "hi" ? "डिस्कनेक्ट" : "Disconnect"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Case 4: Disconnected in Browser */}
+            {!wallet.isConnected && (
+              <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 space-y-3">
+                <div className="text-stone-700 text-xs space-y-1">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <Wallet size={14} className="text-stone-500" />
+                    {user.walletAddress
+                      ? (language === "hi"
+                          ? `खाता ${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)} से लिंक्ड है, लेकिन मेटामास्क डिस्कनेक्ट है।`
+                          : `Account is bound to ${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)}, but MetaMask is disconnected.`)
+                      : (language === "hi"
+                          ? "मेटामास्क डिस्कनेक्ट है। सत्यापन के लिए वॉलेट कनेक्ट करें।"
+                          : "MetaMask is disconnected. Connect wallet to verify on-chain credentials.")}
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={Wallet}
+                    onClick={wallet.connect}
+                    className="flex-1 text-xs bg-amber-500 hover:bg-amber-600 text-white"
+                  >
+                    {language === "hi" ? "मेटामास्क कनेक्ट करें (Connect Wallet)" : "Connect MetaMask Wallet"}
+                  </Button>
+                  {user.walletAddress && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleUnlink}
+                      className="text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200"
+                    >
+                      {language === "hi" ? "खाते से अलग करें (Unlink)" : "Unlink Wallet"}
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
           </Card>

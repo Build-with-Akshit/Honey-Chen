@@ -20,7 +20,7 @@ interface AuthContextType {
   login: (credentials: any) => Promise<void>;
   register: (data: any) => Promise<void>;
   logout: () => Promise<void>;
-  linkWallet: (walletAddress: string) => Promise<void>;
+  linkWallet: (walletAddress: string, signature?: string, message?: string) => Promise<void>;
   unlinkWallet: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
@@ -146,11 +146,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push("/");
   };
 
-  const linkWallet = async (walletAddress: string) => {
+  const linkWallet = async (walletAddress: string, signature?: string, message?: string) => {
     const res = await fetch("/api/auth/link-wallet", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ walletAddress }),
+      body: JSON.stringify({ walletAddress, signature, message }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);

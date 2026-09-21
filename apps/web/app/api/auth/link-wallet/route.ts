@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { walletAddress } = await request.json();
+    const { walletAddress, signature, message } = await request.json();
 
     if (!walletAddress) {
       return NextResponse.json(
@@ -30,6 +30,25 @@ export async function POST(request: Request) {
         { error: "Invalid Ethereum wallet address format" },
         { status: 400 }
       );
+    }
+
+    // Cryptographic signature verification
+    if (signature && message) {
+      try {
+        const { verifyMessage } = await import("ethers");
+        const recovered = verifyMessage(message, signature);
+        if (recovered.toLowerCase() !== checksumAddress.toLowerCase()) {
+          return NextResponse.json(
+            { error: "Cryptographic signature does not match wallet address." },
+            { status: 401 }
+          );
+        }
+      } catch (sigErr: any) {
+        return NextResponse.json(
+          { error: "Invalid cryptographic signature: " + (sigErr.message || "Failed to verify") },
+          { status: 401 }
+        );
+      }
     }
 
     // Check if wallet is already linked to another user
