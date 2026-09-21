@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      const res = await fetch("/api/auth/me");
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data.user) {
@@ -76,6 +76,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {}
 
     checkAuth();
+
+    // Re-check auth whenever window/tab gains focus or becomes visible
+    // (so editing in /dev tab immediately syncs when switching back!)
+    const handleRecheck = () => {
+      checkAuth();
+    };
+
+    window.addEventListener("focus", handleRecheck);
+    const handleVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        checkAuth();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.removeEventListener("focus", handleRecheck);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   const login = async (credentials: any) => {

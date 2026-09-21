@@ -74,6 +74,14 @@ export async function POST(request: Request) {
         where: { email: normalizedEmail },
       });
 
+      // If demo beekeeper email was edited/customized in /dev, resolve to the primary beekeeper
+      if (!user && normalizedEmail === "ramesh.sonipat@gmail.com") {
+        user = await prisma.user.findFirst({
+          where: { role: "BEEKEEPER" },
+          orderBy: { id: "asc" },
+        });
+      }
+
       // Auto-provision demo accounts on-demand if database hasn't been re-seeded
       if (!user && DEMO_USERS_MAP[normalizedEmail] && password === "password123") {
         const demoConfig = DEMO_USERS_MAP[normalizedEmail];

@@ -258,6 +258,22 @@ export default function DevControlCenter() {
         setItems((prev) =>
           prev.map((it) => (getItemIdentifier(it) === id ? { ...it, ...inlineRowData } : it))
         );
+
+        // Keep localStorage in sync if the edited record is the active user
+        if (activeTab === "users") {
+          try {
+            const cachedStr = localStorage.getItem("honeychain_user");
+            if (cachedStr) {
+              const parsed = JSON.parse(cachedStr);
+              if (parsed && Number(parsed.id) === Number(id)) {
+                localStorage.setItem(
+                  "honeychain_user",
+                  JSON.stringify({ ...parsed, ...inlineRowData })
+                );
+              }
+            }
+          } catch (err) {}
+        }
       } else {
         setStatusMessage({ type: "error", text: data.error || "Failed to update record." });
       }

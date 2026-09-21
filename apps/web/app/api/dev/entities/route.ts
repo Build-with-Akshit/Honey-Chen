@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { requireDevAdmin } from "@/lib/dev-guard";
+import { encrypt } from "@/lib/auth";
 import {
   getEntityList,
   updateEntityRecord,
@@ -51,6 +53,33 @@ export async function PUT(request: NextRequest) {
     }
 
     const updated = await updateEntityRecord(entity, id, data);
+
+    // If updating current active user in dev console, refresh session cookie immediately
+    if (entity === "users" && id && guard.user && Number(guard.user.id) === Number(id)) {
+      try {
+        const { password: _, ...userWithoutPassword } = updated as any;
+        const session = await encrypt({
+          user: {
+            ...userWithoutPassword,
+            impersonatedBy: (guard.user as any).impersonatedBy,
+            isImpersonated: (guard.user as any).isImpersonated,
+          },
+          time: new Date().getTime(),
+        });
+        const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        const cookieStore = await cookies();
+        cookieStore.set("session", session, {
+          expires,
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+        });
+      } catch (cookieErr) {
+        console.warn("[dev-api] Could not update active session cookie:", cookieErr);
+      }
+    }
+
     return NextResponse.json({ success: true, entity, updated });
   } catch (err: any) {
     console.error("[dev-api] updateEntityRecord error:", err);
