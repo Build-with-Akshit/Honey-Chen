@@ -6,6 +6,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import { BeekeeperAudioProvider } from "@/context/BeekeeperAudioContext";
 import { WalletProvider } from "@/hooks/useWallet";
 import RouteTracker from "@/components/RouteTracker";
+import { DevImpersonationBanner } from "@/components/dev/DevImpersonationBanner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -55,6 +56,7 @@ export default function RootLayout({
           <AuthProvider>
             <WalletProvider>
               <BeekeeperAudioProvider>
+                <DevImpersonationBanner />
                 <RouteTracker />
                 {children}
               </BeekeeperAudioProvider>
