@@ -159,7 +159,8 @@ export async function getAdminOrganizations(roleFilter?: string) {
     isVerified: u.isVerified,
     walletAddress: u.walletAddress,
     createdAt: u.createdAt,
-    batchesHandled: u._count.honeyBatches + u._count.supplyEvents,
+    batchesHandled: u.role === "BEEKEEPER" ? u._count.honeyBatches : u._count.supplyEvents,
+    supplyEventsCount: u._count.supplyEvents,
     hivesCount: u._count.hives,
     testsConducted: u._count.qualityTests,
   }));

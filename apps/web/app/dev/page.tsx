@@ -975,7 +975,13 @@ function renderTableCells(tab: EntityKey, item: any) {
           </td>
           <td className="py-2.5 px-3 text-stone-400">{item.phone || "—"}</td>
           <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
-            {item._count?.honeyBatches || 0} batches · {item._count?.hives || 0} hives
+            {item.role === "BEEKEEPER"
+              ? `${item._count?.honeyBatches || 0} batches · ${item._count?.hives || 0} hives`
+              : item.role === "LAB"
+                ? `${item._count?.qualityTests || 0} lab tests`
+                : ["PROCESSOR", "DISTRIBUTOR", "RETAILER"].includes(item.role)
+                  ? `${item._count?.supplyEvents || 0} supply events`
+                  : `${item._count?.honeyBatches || 0} batches · ${item._count?.hives || 0} hives`}
           </td>
         </>
       );

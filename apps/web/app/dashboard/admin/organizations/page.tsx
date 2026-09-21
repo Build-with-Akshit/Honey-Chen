@@ -186,7 +186,13 @@ export default function AdminOrganizationsPage() {
                     <div className="text-right">
                       <span className="text-gray-400 text-[11px] block flex items-center gap-1 justify-end">
                         <Package size={12} />
-                        Batches Handled
+                        {org.role === "BEEKEEPER"
+                          ? isHindi
+                            ? "कुल बैच"
+                            : "Batches"
+                          : isHindi
+                            ? "हैंडल किए गए बैच"
+                            : "Batches Handled"}
                       </span>
                       <span className="text-sm font-bold text-gray-900">{org.batchesHandled}</span>
                     </div>
