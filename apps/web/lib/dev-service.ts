@@ -361,7 +361,75 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
       if (updateData.healthScore !== undefined) updateData.healthScore = Number(updateData.healthScore);
 
       return prisma.aiPrediction.update({
-        where: { id },
+        where: { id: Number(id) },
+        data: updateData,
+      });
+    }
+
+    case "lineage": {
+      const updateData: any = { ...data };
+      delete updateData.id;
+      delete updateData.batch;
+      delete updateData.parent;
+      delete updateData.children;
+      delete updateData.createdAt;
+
+      return prisma.lineageNode.update({
+        where: { id: Number(id) },
+        data: updateData,
+      });
+    }
+
+    case "batchHives": {
+      const updateData: any = { ...data };
+      delete updateData.batch;
+      delete updateData.hive;
+      const bId = Number(data.batchId || id);
+      const hId = Number(data.hiveId);
+      if (updateData.weightKg !== undefined) updateData.weightKg = Number(updateData.weightKg);
+
+      return prisma.batchHive.update({
+        where: { batchId_hiveId: { batchId: bId, hiveId: hId } },
+        data: { weightKg: updateData.weightKg },
+      });
+    }
+
+    case "feedback": {
+      const updateData: any = { ...data };
+      delete updateData.id;
+      delete updateData.hive;
+      delete updateData.createdAt;
+
+      return prisma.alertFeedback.update({
+        where: { id: Number(id) },
+        data: updateData,
+      });
+    }
+
+    case "chatSessions": {
+      const updateData: any = { ...data };
+      delete updateData.id;
+      delete updateData.user;
+      delete updateData.messages;
+      delete updateData._count;
+      delete updateData.createdAt;
+      delete updateData.updatedAt;
+
+      return prisma.aiChatSession.update({
+        where: { id: String(id) },
+        data: updateData,
+      });
+    }
+
+    case "encryptedChats": {
+      const updateData: any = { ...data };
+      delete updateData.id;
+      delete updateData.user;
+      delete updateData.session;
+      delete updateData.createdAt;
+
+      return prisma.aiEncryptedChat.update({
+        where: { id: Number(id) },
         data: updateData,
       });
     }
@@ -371,65 +439,90 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
   }
 }
 
-export async function deleteEntityRecord(entityType: string, id: number) {
+export async function deleteEntityRecord(entityType: string, id: number | string) {
   switch (entityType) {
     case "users": {
-      // Cascading unlink
-      await prisma.hive.updateMany({ where: { beekeeperId: id }, data: { beekeeperId: null } });
-      await prisma.honeyBatch.updateMany({ where: { beekeeperId: id }, data: { beekeeperId: null } });
-      await prisma.supplyChainEvent.deleteMany({ where: { actorId: id } });
-      await prisma.qualityTest.deleteMany({ where: { labId: id } });
-      await prisma.aiEncryptedChat.deleteMany({ where: { userId: id } });
-      await prisma.aiChatSession.deleteMany({ where: { userId: id } });
-      return prisma.user.delete({ where: { id } });
+      const numId = Number(id);
+      await prisma.hive.updateMany({ where: { beekeeperId: numId }, data: { beekeeperId: null } });
+      await prisma.honeyBatch.updateMany({ where: { beekeeperId: numId }, data: { beekeeperId: null } });
+      await prisma.supplyChainEvent.deleteMany({ where: { actorId: numId } });
+      await prisma.qualityTest.deleteMany({ where: { labId: numId } });
+      await prisma.aiEncryptedChat.deleteMany({ where: { userId: numId } });
+      await prisma.aiChatSession.deleteMany({ where: { userId: numId } });
+      return prisma.user.delete({ where: { id: numId } });
     }
 
     case "batches": {
-      await prisma.jarUnit.deleteMany({ where: { batchId: id } });
-      await prisma.lineageNode.deleteMany({ where: { batchId: id } });
-      await prisma.batchHive.deleteMany({ where: { batchId: id } });
-      await prisma.qRScan.deleteMany({ where: { batchId: id } });
-      await prisma.qualityTest.deleteMany({ where: { batchId: id } });
-      await prisma.supplyChainEvent.deleteMany({ where: { batchId: id } });
-      return prisma.honeyBatch.delete({ where: { id } });
+      const numId = Number(id);
+      await prisma.jarUnit.deleteMany({ where: { batchId: numId } });
+      await prisma.lineageNode.deleteMany({ where: { batchId: numId } });
+      await prisma.batchHive.deleteMany({ where: { batchId: numId } });
+      await prisma.qRScan.deleteMany({ where: { batchId: numId } });
+      await prisma.qualityTest.deleteMany({ where: { batchId: numId } });
+      await prisma.supplyChainEvent.deleteMany({ where: { batchId: numId } });
+      return prisma.honeyBatch.delete({ where: { id: numId } });
     }
 
     case "hives": {
-      await prisma.batchHive.deleteMany({ where: { hiveId: id } });
-      await prisma.aiPrediction.deleteMany({ where: { hiveId: id } });
-      await prisma.sensorReading.deleteMany({ where: { hiveId: id } });
-      await prisma.alertFeedback.deleteMany({ where: { hiveId: id } });
-      await prisma.honeyBatch.updateMany({ where: { hiveId: id }, data: { hiveId: null } });
-      return prisma.hive.delete({ where: { id } });
+      const numId = Number(id);
+      await prisma.batchHive.deleteMany({ where: { hiveId: numId } });
+      await prisma.aiPrediction.deleteMany({ where: { hiveId: numId } });
+      await prisma.sensorReading.deleteMany({ where: { hiveId: numId } });
+      await prisma.alertFeedback.deleteMany({ where: { hiveId: numId } });
+      await prisma.honeyBatch.updateMany({ where: { hiveId: numId }, data: { hiveId: null } });
+      return prisma.hive.delete({ where: { id: numId } });
     }
 
     case "clusters": {
-      await prisma.hive.updateMany({ where: { clusterId: id }, data: { clusterId: null } });
-      return prisma.cluster.delete({ where: { id } });
+      const numId = Number(id);
+      await prisma.hive.updateMany({ where: { clusterId: numId }, data: { clusterId: null } });
+      return prisma.cluster.delete({ where: { id: numId } });
     }
 
     case "qualityTests": {
-      return prisma.qualityTest.delete({ where: { id } });
+      return prisma.qualityTest.delete({ where: { id: Number(id) } });
     }
 
     case "events": {
-      return prisma.supplyChainEvent.delete({ where: { id } });
+      return prisma.supplyChainEvent.delete({ where: { id: Number(id) } });
     }
 
     case "jars": {
-      return prisma.jarUnit.delete({ where: { id } });
+      return prisma.jarUnit.delete({ where: { id: Number(id) } });
     }
 
     case "scans": {
-      return prisma.qRScan.delete({ where: { id } });
+      return prisma.qRScan.delete({ where: { id: Number(id) } });
     }
 
     case "sensors": {
-      return prisma.sensorReading.delete({ where: { id } });
+      return prisma.sensorReading.delete({ where: { id: Number(id) } });
     }
 
     case "ai": {
-      return prisma.aiPrediction.delete({ where: { id } });
+      return prisma.aiPrediction.delete({ where: { id: Number(id) } });
+    }
+
+    case "lineage": {
+      return prisma.lineageNode.delete({ where: { id: Number(id) } });
+    }
+
+    case "batchHives": {
+      const idStr = String(id);
+      const [b, h] = idStr.includes("_") ? idStr.split("_").map(Number) : [Number(id), 0];
+      return prisma.batchHive.deleteMany({ where: { batchId: b, hiveId: h || undefined } });
+    }
+
+    case "feedback": {
+      return prisma.alertFeedback.delete({ where: { id: Number(id) } });
+    }
+
+    case "chatSessions": {
+      return prisma.aiChatSession.delete({ where: { id: String(id) } });
+    }
+
+    case "encryptedChats": {
+      return prisma.aiEncryptedChat.delete({ where: { id: Number(id) } });
     }
 
     default:

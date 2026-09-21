@@ -27,6 +27,10 @@ import {
   ExternalLink,
   Layers,
   ChevronRight,
+  GitBranch,
+  Network,
+  ShieldCheck,
+  MessageSquare,
 } from "lucide-react";
 
 type EntityKey =
@@ -39,7 +43,12 @@ type EntityKey =
   | "jars"
   | "scans"
   | "sensors"
-  | "ai";
+  | "ai"
+  | "lineage"
+  | "batchHives"
+  | "feedback"
+  | "chatSessions"
+  | "encryptedChats";
 
 const ENTITY_CONFIGS: {
   key: EntityKey;
@@ -58,6 +67,11 @@ const ENTITY_CONFIGS: {
   { key: "scans", label: "QR Scans", icon: QrCode, description: "Consumer verification scan telemetry", color: "from-fuchsia-500 to-pink-600" },
   { key: "sensors", label: "IoT Telemetry", icon: Cpu, description: "Live temperature, humidity & acoustic readings", color: "from-sky-500 to-cyan-600" },
   { key: "ai", label: "AI Predictions", icon: Sparkles, description: "XGBoost colony health & productivity forecasts", color: "from-emerald-600 to-green-700" },
+  { key: "lineage", label: "DAG Lineage", icon: GitBranch, description: "Batch provenance DAG tree, nodes & cryptographic hashes", color: "from-teal-600 to-cyan-700" },
+  { key: "batchHives", label: "Batch ↔ Hives", icon: Network, description: "Multi-hive origin extraction weights & mappings", color: "from-orange-600 to-amber-700" },
+  { key: "feedback", label: "Alert Feedback", icon: ShieldCheck, description: "Beekeeper confirmation on colony risks & treatments", color: "from-red-600 to-rose-700" },
+  { key: "chatSessions", label: "Agronomist Chats", icon: MessageSquare, description: "AI Agronomist advisory sessions & hive topics", color: "from-indigo-600 to-purple-700" },
+  { key: "encryptedChats", label: "Encrypted Chats", icon: Lock, description: "AES-256 encrypted chat messages & auth tags", color: "from-stone-600 to-zinc-700" },
 ];
 
 export default function DevControlCenter() {
@@ -646,6 +660,54 @@ function renderTableHeaders(tab: EntityKey) {
           <th className="py-3 px-4">Confidence</th>
         </>
       );
+    case "lineage":
+      return (
+        <>
+          <th className="py-3 px-4">Batch ID</th>
+          <th className="py-3 px-4">Node Type</th>
+          <th className="py-3 px-4">Data Hash</th>
+          <th className="py-3 px-4">Parent Node</th>
+          <th className="py-3 px-4">Jar Serial</th>
+        </>
+      );
+    case "batchHives":
+      return (
+        <>
+          <th className="py-3 px-4">Batch ID</th>
+          <th className="py-3 px-4">Hive Code</th>
+          <th className="py-3 px-4">Contribution Weight</th>
+        </>
+      );
+    case "feedback":
+      return (
+        <>
+          <th className="py-3 px-4">Alert Key</th>
+          <th className="py-3 px-4">Hive</th>
+          <th className="py-3 px-4">Outcome</th>
+          <th className="py-3 px-4">Beekeeper Note</th>
+          <th className="py-3 px-4">Logged At</th>
+        </>
+      );
+    case "chatSessions":
+      return (
+        <>
+          <th className="py-3 px-4">Session UUID</th>
+          <th className="py-3 px-4">User</th>
+          <th className="py-3 px-4">Session Title</th>
+          <th className="py-3 px-4">Hive Code</th>
+          <th className="py-3 px-4">Message Count</th>
+        </>
+      );
+    case "encryptedChats":
+      return (
+        <>
+          <th className="py-3 px-4">User</th>
+          <th className="py-3 px-4">Role</th>
+          <th className="py-3 px-4">Hive</th>
+          <th className="py-3 px-4">AES-256 Ciphertext</th>
+          <th className="py-3 px-4">Auth Tag</th>
+        </>
+      );
     default:
       return null;
   }
@@ -809,6 +871,60 @@ function renderTableCells(tab: EntityKey, item: any) {
           </td>
           <td className="py-3 px-4 font-mono">{item.productivityPrediction ? `${item.productivityPrediction} kg` : "—"}</td>
           <td className="py-3 px-4 font-mono">{item.productivityConfidence ? `${(Number(item.productivityConfidence) * 100).toFixed(0)}%` : "—"}</td>
+        </>
+      );
+    case "lineage":
+      return (
+        <>
+          <td className="py-3 px-4 font-mono text-teal-300">{item.batch?.batchId}</td>
+          <td className="py-3 px-4 font-bold text-stone-200">{item.nodeType}</td>
+          <td className="py-3 px-4 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">{item.dataHash ? `${item.dataHash.slice(0, 14)}...` : "—"}</td>
+          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">{item.parent ? `#${item.parent.id} (${item.parent.nodeType})` : "Root (Origin)"}</td>
+          <td className="py-3 px-4 font-mono text-stone-300">{item.jarSerial || "—"}</td>
+        </>
+      );
+    case "batchHives":
+      return (
+        <>
+          <td className="py-3 px-4 font-mono text-amber-300">{item.batch?.batchId}</td>
+          <td className="py-3 px-4 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
+          <td className="py-3 px-4 font-mono text-stone-200">{item.weightKg ? `${item.weightKg} kg` : "—"}</td>
+        </>
+      );
+    case "feedback":
+      return (
+        <>
+          <td className="py-3 px-4 font-mono text-stone-300">{item.alertKey}</td>
+          <td className="py-3 px-4 font-mono text-emerald-300">{item.hive?.hiveCode}</td>
+          <td className="py-3 px-4">
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+              item.outcome === "CONFIRMED" ? "bg-red-950/80 text-red-300 border border-red-800" : "bg-emerald-950/80 text-emerald-300 border border-emerald-800"
+            }`}>
+              {item.outcome}
+            </span>
+          </td>
+          <td className="py-3 px-4 text-stone-400 truncate max-w-[200px]">{item.note || "—"}</td>
+          <td className="py-3 px-4 text-stone-400 font-mono text-[11px]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}</td>
+        </>
+      );
+    case "chatSessions":
+      return (
+        <>
+          <td className="py-3 px-4 font-mono text-[11px] text-indigo-300 truncate max-w-[100px]">{item.id ? `${item.id.slice(0, 8)}...` : "—"}</td>
+          <td className="py-3 px-4 text-white font-medium">{item.user?.name}</td>
+          <td className="py-3 px-4 text-stone-200">{item.title}</td>
+          <td className="py-3 px-4 font-mono text-emerald-300">{item.hiveCode}</td>
+          <td className="py-3 px-4 font-mono text-stone-400">{item._count?.messages || 0} messages</td>
+        </>
+      );
+    case "encryptedChats":
+      return (
+        <>
+          <td className="py-3 px-4 text-white font-medium">{item.user?.name}</td>
+          <td className="py-3 px-4 font-mono text-stone-300">{item.role}</td>
+          <td className="py-3 px-4 font-mono text-emerald-300">{item.hiveCode}</td>
+          <td className="py-3 px-4 font-mono text-[11px] text-stone-400 truncate max-w-[160px]">{item.encryptedText ? `${item.encryptedText.slice(0, 24)}...` : "—"}</td>
+          <td className="py-3 px-4 font-mono text-[11px] text-stone-500 truncate max-w-[80px]">{item.tag}</td>
         </>
       );
     default:

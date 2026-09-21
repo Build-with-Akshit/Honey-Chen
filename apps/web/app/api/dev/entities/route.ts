@@ -41,7 +41,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const updated = await updateEntityRecord(entity, Number(id), data);
+    const updated = await updateEntityRecord(entity, id, data);
     return NextResponse.json({ success: true, entity, updated });
   } catch (err: any) {
     console.error("[dev-api] updateEntityRecord error:", err);
@@ -68,7 +68,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const result = await deleteEntityRecord(entity, Number(id));
+    const result = await deleteEntityRecord(entity, id);
     return NextResponse.json({ success: true, entity, result });
   } catch (err: any) {
     console.error("[dev-api] deleteEntityRecord error:", err);

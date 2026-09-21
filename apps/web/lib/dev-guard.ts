@@ -49,8 +49,8 @@ export async function requireDevAdmin(): Promise<{
     };
   }
 
-  // Admins or users in dev mode have access
-  if (sessionUser.role !== "ADMIN" && !sessionUser.impersonatedBy && process.env.NODE_ENV === "production") {
+  // Admins or impersonated dev sessions have access; regular non-admin roles are rejected with 403
+  if (sessionUser.role !== "ADMIN" && !sessionUser.impersonatedBy) {
     return {
       user: null,
       errorResponse: NextResponse.json(
