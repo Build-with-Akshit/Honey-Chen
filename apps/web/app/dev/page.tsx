@@ -39,6 +39,9 @@ import {
   CheckSquare,
   Square,
   ChevronDown,
+  ShieldAlert,
+  LogIn,
+  Unlock,
 } from "lucide-react";
 import { useWallet } from "@/hooks/useWallet";
 import { formatPhoneInput, formatPhoneDisplay } from "@/lib/phone";
@@ -91,6 +94,15 @@ export default function DevControlCenter() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // Dev Master Key & Admin Gate State
+  const [authChecking, setAuthChecking] = useState(true);
+  const [sessionUser, setSessionUser] = useState<any>(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [enteredPassword, setEnteredPassword] = useState("");
+  const [showMasterPassword, setShowMasterPassword] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+
   // Row-wise Inline Editing State
   const [editingRowId, setEditingRowId] = useState<number | string | null>(null);
   const [inlineRowData, setInlineRowData] = useState<any>({});
@@ -106,6 +118,76 @@ export default function DevControlCenter() {
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const toggleShowPassword = (id: number) => {
     setShowPasswordMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const checkDevAuth = async () => {
+    setAuthChecking(true);
+    try {
+      const res = await fetch("/api/dev/auth");
+      const data = await res.json();
+      if (data.authenticated) {
+        setSessionUser(data.user);
+        if (data.isAdmin && data.unlocked) {
+          setIsUnlocked(true);
+        } else {
+          setIsUnlocked(false);
+        }
+      } else {
+        setSessionUser(null);
+        setIsUnlocked(false);
+      }
+    } catch (err) {
+      console.error("Dev auth check error:", err);
+      setIsUnlocked(false);
+    } finally {
+      setAuthChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    checkDevAuth();
+  }, []);
+
+  const handleUnlockMasterGate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!enteredPassword.trim()) {
+      setAuthError("Please enter the Master Developer Password.");
+      return;
+    }
+
+    setUnlocking(true);
+    setAuthError(null);
+
+    try {
+      const res = await fetch("/api/dev/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: enteredPassword }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.unlocked) {
+        setIsUnlocked(true);
+        setEnteredPassword("");
+        setAuthError(null);
+      } else {
+        setAuthError(data.error || "Incorrect Master Security Key.");
+      }
+    } catch (err: any) {
+      setAuthError("Network error while validating Master Key.");
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  const handleLockDev = async () => {
+    try {
+      await fetch("/api/dev/auth", { method: "DELETE" });
+    } catch (err) {}
+    setIsUnlocked(false);
+    setItems([]);
+    setEnteredPassword("");
+    setAuthError(null);
   };
 
   const handleSyncMetaMaskToUser = async (userItem: any) => {
@@ -171,6 +253,13 @@ export default function DevControlCenter() {
 
       const res = await fetch(url.toString());
       const data = await res.json();
+
+      if (res.status === 423 || data.locked) {
+        setIsUnlocked(false);
+        setStatusMessage({ type: "error", text: "Dev Control Center is locked. Master Security Key required." });
+        return;
+      }
+
       if (data.success) {
         setItems(data.data || []);
       } else {
@@ -187,8 +276,10 @@ export default function DevControlCenter() {
   };
 
   useEffect(() => {
-    fetchEntities(activeTab, searchQuery);
-  }, [activeTab]);
+    if (isUnlocked) {
+      fetchEntities(activeTab, searchQuery);
+    }
+  }, [activeTab, isUnlocked]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -466,6 +557,178 @@ export default function DevControlCenter() {
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-stone-950 flex flex-col items-center justify-center p-4 text-stone-100 font-sans">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-600 flex items-center justify-center shadow-xl shadow-amber-500/20 text-black font-black text-3xl mb-6 animate-pulse">
+          🍯
+        </div>
+        <h2 className="text-lg font-bold tracking-tight text-white mb-2">HoneyChain Dev Control Center</h2>
+        <p className="text-xs text-stone-400 font-mono flex items-center gap-2">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-400" />
+          Verifying Super Admin clearance...
+        </p>
+      </div>
+    );
+  }
+
+  if (!sessionUser || (sessionUser.role !== "ADMIN" && !sessionUser.impersonatedBy)) {
+    return (
+      <div className="min-h-screen bg-stone-950 flex flex-col items-center justify-center p-4 sm:p-6 text-stone-100 font-sans relative overflow-hidden">
+        <div className="absolute -top-32 -left-32 w-96 h-96 bg-red-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="max-w-md w-full bg-stone-900/90 border border-red-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl text-center space-y-5 relative">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto text-red-400 shadow-lg shadow-red-500/10">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-white tracking-tight">KVIC Admin Clearance Required</h2>
+            <p className="text-xs text-stone-400 mt-2 leading-relaxed">
+              The Dev Control Center contains internal multi-tenant database tables and blockchain management controls. You must be signed in with an authorized <strong className="text-stone-200">KVIC Admin</strong> account to access this plane.
+            </p>
+          </div>
+
+          {sessionUser && (
+            <div className="bg-stone-950/80 border border-stone-800 rounded-xl p-3 text-left text-xs font-mono text-stone-400">
+              <div className="text-[10px] uppercase text-stone-500 font-semibold mb-1">Current Session:</div>
+              <div className="text-stone-200 font-medium truncate">{sessionUser.name} ({sessionUser.email})</div>
+              <div className="text-amber-400 text-[11px] mt-0.5">Role: {sessionUser.role} (Elevation Required)</div>
+            </div>
+          )}
+
+          <div className="pt-2 flex flex-col gap-2.5">
+            <a
+              href="/login?redirect=/dev"
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-stone-950 font-bold text-xs tracking-wide shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all"
+            >
+              <LogIn className="w-4 h-4" /> Sign In as KVIC Admin
+            </a>
+            <a
+              href="/dashboard/supply-chain"
+              className="w-full py-2 px-4 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-medium transition-colors"
+            >
+              Return to Public Portal
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isUnlocked) {
+    return (
+      <div className="min-h-screen bg-stone-950 flex flex-col items-center justify-center p-4 sm:p-6 text-stone-100 font-sans relative overflow-hidden">
+        <div className="absolute -top-32 -left-32 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-orange-600/10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="max-w-md w-full bg-stone-900/90 border border-amber-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-amber-500/5 backdrop-blur-2xl space-y-6 text-center relative">
+          <div className="relative mx-auto w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-orange-500/20 border border-amber-500/40 flex items-center justify-center shadow-xl shadow-amber-500/10">
+            <Lock className="w-8 h-8 text-amber-400 animate-pulse" />
+            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-500"></span>
+            </span>
+          </div>
+
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-mono uppercase tracking-wider mb-2">
+              <Shield className="w-3 h-3" /> Super Admin Security Gate
+            </div>
+            <h2 className="text-2xl font-black text-white tracking-tight">DEV CONTROL CENTER</h2>
+            <p className="text-xs text-stone-400 mt-2 leading-relaxed">
+              Enter your Master Developer Password to decrypt and access the HoneyChain Universal Data & Blockchain Control Plane.
+            </p>
+          </div>
+
+          {sessionUser && (
+            <div className="bg-stone-950/80 border border-stone-800 rounded-xl p-3 text-left text-xs font-mono text-stone-300">
+              <div className="text-[10px] uppercase text-stone-500 font-semibold mb-1 flex items-center justify-between">
+                <span>Verified KVIC Admin</span>
+                <span className="flex items-center gap-1 text-emerald-400 font-sans">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Authenticated
+                </span>
+              </div>
+              <div className="font-semibold text-white truncate">{sessionUser.name}</div>
+              <div className="text-stone-400 text-[11px] truncate">{sessionUser.email}</div>
+            </div>
+          )}
+
+          <form onSubmit={handleUnlockMasterGate} className="space-y-4 text-left">
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 flex items-center justify-between">
+                <span>Master Security Key</span>
+                <span className="text-[10px] font-normal text-stone-500 lowercase">zero-knowledge protected</span>
+              </label>
+              <div className="relative">
+                <Key className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showMasterPassword ? "text" : "password"}
+                  value={enteredPassword}
+                  onChange={(e) => {
+                    setEnteredPassword(e.target.value);
+                    setAuthError(null);
+                  }}
+                  autoFocus
+                  placeholder="Enter master developer password..."
+                  className="w-full bg-stone-950 border border-stone-700/80 rounded-xl pl-10 pr-10 py-3 text-xs text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/50 transition-all font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowMasterPassword(!showMasterPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-300 transition-colors p-1"
+                  tabIndex={-1}
+                  title={showMasterPassword ? "Hide password" : "Show password"}
+                >
+                  {showMasterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-red-950/60 border border-red-500/50 text-red-300 text-xs font-medium">
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={unlocking || !enteredPassword.trim()}
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-stone-950 font-bold text-xs tracking-wide shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {unlocking ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Verifying Master Key...</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="w-4 h-4" />
+                  <span>Unlock Dev Control Center</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-2 border-t border-stone-800/80 flex items-center justify-between text-xs text-stone-400">
+            <a
+              href="/login?redirect=/dev"
+              className="hover:text-amber-400 transition-colors flex items-center gap-1"
+            >
+              <LogIn className="w-3.5 h-3.5" /> Switch Account
+            </a>
+            <a
+              href="/dashboard/admin"
+              className="hover:text-amber-400 transition-colors flex items-center gap-1"
+            >
+              Admin Dashboard <ArrowRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const currentTabConfig = ENTITY_CONFIGS.find((c) => c.key === activeTab)!;
   const allSelected = items.length > 0 && selectedIds.size === items.length;
 
@@ -506,6 +769,15 @@ export default function DevControlCenter() {
             <span className="text-stone-400">Env:</span>
             <span className="font-mono text-amber-300 font-semibold">DEV GOD MODE</span>
           </div>
+
+          <button
+            onClick={handleLockDev}
+            title="Lock Dev Control Center"
+            className="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 px-3 py-1.5 rounded-lg border border-red-500/30 text-xs font-semibold transition-all shadow-sm active:scale-95"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Lock Dev</span>
+          </button>
 
           <a
             href="/dashboard/admin"
