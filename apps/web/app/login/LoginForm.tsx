@@ -23,8 +23,8 @@ const DEMO_ACCOUNTS = [
   { label: "Processor", email: "akshit9359@gmail.com", icon: "🏭" },
   { label: "Lab Officer", email: "hacknology4@gmail.com", icon: "🧪" },
   { label: "Distributor", email: "akshit9359beta@gmail.com", icon: "🚚" },
-  { label: "Wholesaler", email: "wholesaler@honeychain.in", icon: "📦" },
-  { label: "Retailer", email: "store@freshmart.in", icon: "🏪" },
+  { label: "Wholesaler", email: "controlerxyz@gmail.com", icon: "📦" },
+  { label: "Retailer", email: "my.lib.pc@gmail.com", icon: "🏪" },
   { label: "Admin Console", email: "akshitgupta9359@gmail.com", icon: "🏛️", colSpan: "col-span-3" },
 ];
 
