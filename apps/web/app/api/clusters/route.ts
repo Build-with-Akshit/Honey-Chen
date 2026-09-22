@@ -10,7 +10,7 @@ export async function GET() {
         hives: {
           include: {
             honeyBatches: {
-              select: { quantity: true },
+              select: { id: true, quantity: true, blockchainTx: true },
             },
           },
         },
@@ -24,11 +24,15 @@ export async function GET() {
         let totalHealth = 0;
         let healthCount = 0;
         let totalBatches = 0;
+        let anchoredBatches = 0;
+        const batchIds: number[] = [];
 
         for (const hive of cluster.hives) {
           hive.honeyBatches.forEach((batch) => {
             totalProductionKg += Number(batch.quantity || 0);
             totalBatches++;
+            if (batch.blockchainTx) anchoredBatches++;
+            batchIds.push(batch.id);
           });
 
           // Fetch latest prediction
@@ -37,32 +41,32 @@ export async function GET() {
             orderBy: { createdAt: "desc" },
           });
 
-          if (latestPrediction?.healthScore) {
+          if (latestPrediction?.healthScore !== null && latestPrediction?.healthScore !== undefined) {
             totalHealth += latestPrediction.healthScore;
             healthCount++;
           }
         }
 
-        const avgHealth =
-          healthCount > 0
-            ? Math.round(totalHealth / healthCount)
-            : 85;
+        const avgHealth = healthCount > 0 ? Math.round(totalHealth / healthCount) : 0;
+        const totalProductionTons = (totalProductionKg / 1000).toFixed(1);
+        const blockchainAuditCoverage = totalBatches > 0 ? Number(((anchoredBatches / totalBatches) * 100).toFixed(1)) : 0;
 
-        const totalProductionTons = (
-          totalProductionKg / 1000
-        ).toFixed(1);
+        let labPassRate = 0;
+        if (batchIds.length > 0) {
+          const [totalTests, passedTests] = await Promise.all([
+            prisma.qualityTest.count({ where: { batchId: { in: batchIds } } }),
+            prisma.qualityTest.count({ where: { batchId: { in: batchIds }, result: "PASS" } }),
+          ]);
+          labPassRate = totalTests > 0 ? Number(((passedTests / totalTests) * 100).toFixed(1)) : (totalBatches > 0 ? 100 : 0);
+        }
 
         return {
           ...cluster,
-
-          // Calculated values
           avgHealth,
           totalProductionTons,
           batches: totalBatches,
-
-          // IMPORTANT:
-          // totalBeekeepers and totalHives are NOT overwritten.
-          // They remain the values stored in the clusters table.
+          labPassRate,
+          blockchainAuditCoverage,
         };
       })
     );

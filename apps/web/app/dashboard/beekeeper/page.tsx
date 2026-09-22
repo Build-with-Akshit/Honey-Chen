@@ -17,7 +17,8 @@ import {
   Cpu, 
   FileText, 
   Package, 
-  PlusCircle 
+  PlusCircle,
+  ShieldCheck,
 } from "lucide-react";
 
 export default function BeekeeperDashboard() {
@@ -167,9 +168,22 @@ export default function BeekeeperDashboard() {
       {/* ── Top Header: Welcoming Greeting ── */}
       <section className="bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-transparent p-4 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
-            {isHi ? "नमस्ते" : "Namaste"}, {userName}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
+              {isHi ? "नमस्ते" : "Namaste"}, {userName}
+            </h1>
+            {user?.isVerified ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                <ShieldCheck size={12} className="text-amber-700" />
+                <span>{isHi ? "केवीआईसी अधिकृत" : "KVIC Verified"}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+                <AlertTriangle size={12} className="text-rose-600" />
+                <span>{isHi ? "सत्यापन लंबित" : "KYC Pending"}</span>
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-xs sm:text-sm text-gray-600 font-medium flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1">
               <MapPin size={13} className="text-amber-700 shrink-0" /> 

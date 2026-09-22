@@ -271,7 +271,7 @@ export async function getAdminBatches(params?: {
 }
 
 export async function getAdminQRAnalytics() {
-  const [totalScans, scans, jarCloneStats] = await Promise.all([
+  const [totalScans, scans, jarCloneStats, totalFlaggedJars] = await Promise.all([
     prisma.qRScan.count(),
     prisma.qRScan.findMany({
       take: 50,
@@ -292,24 +292,48 @@ export async function getAdminQRAnalytics() {
         batch: { select: { batchId: true, honeyType: true } },
       },
     }),
+    prisma.jarUnit.count({
+      where: {
+        OR: [
+          { scannedCount: { gt: 1 } },
+          { status: "FLAGGED" },
+        ],
+      },
+    }),
   ]);
 
-  // Group scans by batch
+  // Group scans by batch and identify distinct verified geo-locations
   const batchScansMap: Record<string, number> = {};
+  const validLocationsSet = new Set<string>();
+  let gpsVerifiedScans = 0;
+
   for (const s of scans) {
     const bId = s.batch?.batchId || "UNKNOWN";
     batchScansMap[bId] = (batchScansMap[bId] || 0) + 1;
+    if (s.location && s.location.trim() && !s.location.includes("Unknown") && !s.location.includes("Undisclosed")) {
+      validLocationsSet.add(s.location.trim());
+      gpsVerifiedScans++;
+    }
   }
+
+  // Dynamic authenticity rate calculated strictly from real scanned data and counterfeit anomalies
+  const authenticityRate =
+    totalScans > 0
+      ? `${Math.max(0, Math.min(100, ((totalScans - totalFlaggedJars) / totalScans) * 100)).toFixed(1)}%`
+      : "100%";
 
   return {
     totalScans,
+    authenticityRate,
+    gpsVerifiedScans,
+    uniqueLocationsCount: validLocationsSet.size,
     recentScans: scans.map((s) => ({
       id: s.id,
       batchId: s.batch?.batchId || "UNKNOWN",
       honeyType: s.batch?.honeyType || "Natural Honey",
-      ipAddress: s.ipAddress,
-      location: s.location || "India (GPS Verified)",
-      userAgent: s.userAgent,
+      ipAddress: s.ipAddress || "Direct Scan",
+      location: s.location || "Undisclosed Location",
+      userAgent: s.userAgent || "Browser Client",
       scannedAt: s.scannedAt,
     })),
     flaggedOrRepeatedJars: jarCloneStats.map((j) => ({
@@ -328,36 +352,43 @@ export async function getAdminQRAnalytics() {
 }
 
 export async function getAdminIoTMonitoring() {
-  const hives = await prisma.hive.findMany({
-    include: {
-      cluster: { select: { name: true, state: true } },
-      beekeeper: { select: { name: true, phone: true } },
-      sensorReadings: {
-        orderBy: { timestamp: "desc" },
-        take: 1,
+  const [hives, totalAiPredictions] = await Promise.all([
+    prisma.hive.findMany({
+      include: {
+        cluster: { select: { name: true, state: true } },
+        beekeeper: { select: { name: true, phone: true } },
+        sensorReadings: {
+          orderBy: { timestamp: "desc" },
+          take: 1,
+        },
+        aiPredictions: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+        },
+        _count: {
+          select: { sensorReadings: true, honeyBatches: true },
+        },
       },
-      aiPredictions: {
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-      _count: {
-        select: { sensorReadings: true, honeyBatches: true },
-      },
-    },
-    orderBy: { hiveCode: "asc" },
-  });
+      orderBy: { hiveCode: "asc" },
+    }),
+    prisma.aiPrediction.count(),
+  ]);
 
   const totalHives = hives.length;
   let activeHives = 0;
   let totalHealth = 0;
+  let hivesWithHealthCount = 0;
 
   const hiveList = hives.map((h) => {
     const latestReading = h.sensorReadings[0] || null;
     const latestAI = h.aiPredictions[0] || null;
     const isOnline = h.status === "ACTIVE";
     if (isOnline) activeHives++;
-    const health = latestAI?.healthScore ?? 92;
-    totalHealth += health;
+    const health = latestAI?.healthScore ?? null;
+    if (health !== null) {
+      totalHealth += health;
+      hivesWithHealthCount++;
+    }
 
     return {
       id: h.id,
@@ -371,15 +402,16 @@ export async function getAdminIoTMonitoring() {
       temperature: latestReading?.temperature ? Number(latestReading.temperature) : null,
       humidity: latestReading?.humidity ? Number(latestReading.humidity) : null,
       weightKg: latestReading?.weight ? Number(latestReading.weight) : null,
-      battery: latestReading?.battery ? Number(latestReading.battery) : 95,
-      latestReadingAt: latestReading?.timestamp,
+      battery: latestReading?.battery ? Number(latestReading.battery) : null,
+      beeActivity: latestReading?.beeActivity ? Number(latestReading.beeActivity) : null,
+      latestReadingAt: latestReading?.timestamp || null,
       healthScore: health,
-      riskLevel: latestAI?.riskLevel || "LOW",
-      recommendation: latestAI?.recommendation || "Colony is stable and productive.",
+      riskLevel: latestAI?.riskLevel || (health !== null ? (health < 70 ? "HIGH" : health < 85 ? "MODERATE" : "LOW") : "NO_DATA"),
+      recommendation: latestAI?.recommendation || (health !== null ? "Colony telemetry monitored." : "No sensor or AI prediction records yet."),
     };
   });
 
-  const avgHealthScore = totalHives > 0 ? Math.round(totalHealth / totalHives) : 90;
+  const avgHealthScore = hivesWithHealthCount > 0 ? Math.round(totalHealth / hivesWithHealthCount) : null;
 
   return {
     summary: {
@@ -387,6 +419,8 @@ export async function getAdminIoTMonitoring() {
       activeHives,
       offlineHives: totalHives - activeHives,
       avgHealthScore,
+      totalAiPredictions,
+      aiModelStatus: totalAiPredictions > 0 ? "Active" : totalHives > 0 ? "Standby" : "No Hives",
     },
     hives: hiveList,
   };

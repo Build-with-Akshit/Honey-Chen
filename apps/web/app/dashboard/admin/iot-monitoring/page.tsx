@@ -89,9 +89,11 @@ export default function AdminIoTMonitoringPage() {
             <Heart size={16} />
           </div>
           <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : `${summary?.avgHealthScore ?? 92}%`}
+            {loading ? "..." : summary?.avgHealthScore !== null && summary?.avgHealthScore !== undefined ? `${summary.avgHealthScore}%` : "0%"}
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">Average Colony Health</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            {summary?.totalHives === 0 ? "0 Hives in Registry" : "Average Colony Health"}
+          </p>
         </Card>
 
         <Card className="p-4 text-center">
@@ -99,9 +101,11 @@ export default function AdminIoTMonitoringPage() {
             <Brain size={16} />
           </div>
           <p className="text-2xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
-            Active
+            {loading ? "..." : (summary?.totalAiPredictions > 0 ? `${summary.totalAiPredictions} Runs` : summary?.aiModelStatus ?? "Standby")}
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">AI Disease Prediction Model</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            {summary?.totalAiPredictions > 0 ? "AI Disease Predictions Synced" : "AI Disease Model (0 Runs)"}
+          </p>
         </Card>
       </div>
 
@@ -117,7 +121,7 @@ export default function AdminIoTMonitoringPage() {
           </div>
         ) : (
           hives.map((hive: any) => {
-            const isGood = hive.healthScore >= 85;
+            const isGood = hive.healthScore !== null ? hive.healthScore >= 85 : false;
             return (
               <Card key={hive.id} className="p-5 hover:border-amber-300 transition-all space-y-4">
                 <div className="flex items-start justify-between">
@@ -150,7 +154,7 @@ export default function AdminIoTMonitoringPage() {
                         isGood ? "text-emerald-700" : "text-amber-600"
                       }`}
                     >
-                      {hive.healthScore}%
+                      {hive.healthScore !== null ? `${hive.healthScore}%` : "N/A"}
                     </span>
                   </div>
                 </div>
@@ -162,7 +166,7 @@ export default function AdminIoTMonitoringPage() {
                       <Thermometer size={10} className="text-rose-500" /> Temp
                     </span>
                     <span className="font-bold text-gray-800 mt-0.5 block">
-                      {hive.temperature ? `${hive.temperature}°C` : "34.2°C"}
+                      {hive.temperature !== null ? `${hive.temperature}°C` : "N/A"}
                     </span>
                   </div>
                   <div>
@@ -170,7 +174,7 @@ export default function AdminIoTMonitoringPage() {
                       <Droplets size={10} className="text-blue-500" /> Humidity
                     </span>
                     <span className="font-bold text-gray-800 mt-0.5 block">
-                      {hive.humidity ? `${hive.humidity}%` : "58%"}
+                      {hive.humidity !== null ? `${hive.humidity}%` : "N/A"}
                     </span>
                   </div>
                   <div>
@@ -178,7 +182,7 @@ export default function AdminIoTMonitoringPage() {
                       <Scale size={10} className="text-amber-500" /> Weight
                     </span>
                     <span className="font-bold text-amber-700 mt-0.5 block">
-                      {hive.weightKg ? `${hive.weightKg} KG` : "42.5 KG"}
+                      {hive.weightKg !== null ? `${hive.weightKg} KG` : "N/A"}
                     </span>
                   </div>
                 </div>

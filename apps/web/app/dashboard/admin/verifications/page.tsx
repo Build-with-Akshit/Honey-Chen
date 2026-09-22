@@ -176,7 +176,7 @@ export default function AdminVerificationsPage() {
       <div className="space-y-3">
         <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
           <ShieldCheck size={16} className="text-emerald-600" />
-          KVIC Accredited Stakeholders ({verified.length})
+          KVIC Verified Stakeholders ({verified.length})
         </h2>
 
         <Card className="!p-0 overflow-hidden">

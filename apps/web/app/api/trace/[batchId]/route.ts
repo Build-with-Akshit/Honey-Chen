@@ -67,8 +67,20 @@ export async function GET(
     }
 
     // 3. QR Scan Tracking & Anti-Counterfeit (Excessive scan velocity detection)
-    const ip = request.headers.get("x-forwarded-for") || "127.0.0.1";
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
     const userAgent = request.headers.get("user-agent") || "unknown";
+    const city = request.headers.get("x-vercel-ip-city");
+    const region = request.headers.get("x-vercel-ip-country-region");
+    const country = request.headers.get("x-vercel-ip-country");
+
+    let location = "India (Network Scan)";
+    if (city && country) {
+      location = `${decodeURIComponent(city)}, ${region ? decodeURIComponent(region) + " " : ""}(${country})`;
+    } else if (country) {
+      location = `${country} (Cloud IP Telemetry)`;
+    } else if (ip === "127.0.0.1" || ip === "::1") {
+      location = "Localhost (Dev Scan)";
+    }
     let anomalyWarning = false;
 
     if (dbBatch) {
@@ -78,7 +90,7 @@ export async function GET(
             batchId: dbBatch.id,
             ipAddress: ip,
             userAgent: userAgent,
-            location: "India (GPS Verified)",
+            location: location,
           },
         });
 

@@ -67,6 +67,35 @@ export async function GET(
       );
     }
 
+    // Record real-time cloud QR Scan telemetry
+    const clientIp = _req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
+    const userAgent = _req.headers.get("user-agent") || "unknown";
+    const city = _req.headers.get("x-vercel-ip-city");
+    const region = _req.headers.get("x-vercel-ip-country-region");
+    const country = _req.headers.get("x-vercel-ip-country");
+
+    let scanLocation = "India (Network Scan)";
+    if (city && country) {
+      scanLocation = `${decodeURIComponent(city)}, ${region ? decodeURIComponent(region) + " " : ""}(${country})`;
+    } else if (country) {
+      scanLocation = `${country} (Cloud IP Telemetry)`;
+    } else if (clientIp === "127.0.0.1" || clientIp === "::1") {
+      scanLocation = "Localhost (Dev Scan)";
+    }
+
+    try {
+      await prisma.qRScan.create({
+        data: {
+          batchId: batch.id,
+          ipAddress: clientIp,
+          userAgent,
+          location: scanLocation,
+        },
+      });
+    } catch (scanErr) {
+      console.warn("QR scan recording error:", scanErr);
+    }
+
     // ── Stakeholder Authorization Guard ──
     const sessionUser = await getSession();
     if (!sessionUser) {

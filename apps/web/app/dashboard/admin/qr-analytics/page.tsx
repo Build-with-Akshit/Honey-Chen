@@ -80,9 +80,11 @@ export default function AdminQRAnalyticsPage() {
             <ShieldCheck size={16} />
           </div>
           <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
-            98.5%
+            {loading ? "..." : (analytics?.authenticityRate ?? (totalScans === 0 ? "100%" : "0%"))}
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">Authenticity Rate</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            {totalScans === 0 ? "Authenticity (0 Alerts)" : "Authenticity Rate"}
+          </p>
         </Card>
 
         <Card className="p-4 text-center">
@@ -90,9 +92,11 @@ export default function AdminQRAnalyticsPage() {
             <MapPin size={16} />
           </div>
           <p className="text-2xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
-            GPS Verified
+            {loading ? "..." : `${analytics?.uniqueLocationsCount ?? 0} Regions`}
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">India Nationwide Scans</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            {loading ? "..." : `${analytics?.gpsVerifiedScans ?? 0} Cloud IP / GPS Logs`}
+          </p>
         </Card>
 
         <Card className="p-4 text-center">

@@ -17,81 +17,8 @@ interface ClusterData {
   status: "OPTIMAL" | "ACTION_REQUIRED" | "WATCH";
 }
 
-const DEFAULT_KVIC_CLUSTERS: ClusterData[] = [
-  {
-    id: "KVIC-HR-01",
-    name: "Kurukshetra Mustard Honey Cluster",
-    district: "Kurukshetra",
-    state: "Haryana",
-    totalBeekeepers: 142,
-    totalHives: 1420,
-    avgHealth: 92,
-    totalProductionTons: "38.4",
-    labPassRate: 98.5,
-    blockchainAuditCoverage: 99.1,
-    activeAlerts: 1,
-    status: "OPTIMAL",
-  },
-  {
-    id: "KVIC-HP-03",
-    name: "Kangra Valley Multiflora & Forest Apiary",
-    district: "Kangra",
-    state: "Himachal Pradesh",
-    totalBeekeepers: 89,
-    totalHives: 890,
-    avgHealth: 88,
-    totalProductionTons: "24.6",
-    labPassRate: 97.0,
-    blockchainAuditCoverage: 98.4,
-    activeAlerts: 2,
-    status: "OPTIMAL",
-  },
-  {
-    id: "KVIC-PB-02",
-    name: "Ludhiana Agro-Flora Apiary Cooperative",
-    district: "Ludhiana",
-    state: "Punjab",
-    totalBeekeepers: 115,
-    totalHives: 1150,
-    avgHealth: 76,
-    totalProductionTons: "31.2",
-    labPassRate: 94.2,
-    blockchainAuditCoverage: 96.8,
-    activeAlerts: 5,
-    status: "ACTION_REQUIRED",
-  },
-  {
-    id: "KVIC-RJ-04",
-    name: "Bharatpur Single-Flora Apiary Zone",
-    district: "Bharatpur",
-    state: "Rajasthan",
-    totalBeekeepers: 96,
-    totalHives: 960,
-    avgHealth: 84,
-    totalProductionTons: "28.5",
-    labPassRate: 96.5,
-    blockchainAuditCoverage: 97.5,
-    activeAlerts: 3,
-    status: "WATCH",
-  },
-  {
-    id: "KVIC-BR-05",
-    name: "Muzaffarpur Litchi Honey Mission Cluster",
-    district: "Muzaffarpur",
-    state: "Bihar",
-    totalBeekeepers: 128,
-    totalHives: 1280,
-    avgHealth: 94,
-    totalProductionTons: "41.0",
-    labPassRate: 99.2,
-    blockchainAuditCoverage: 99.5,
-    activeAlerts: 0,
-    status: "OPTIMAL",
-  },
-];
-
 export default function AdminClustersPage() {
-  const [clusters, setClusters] = useState<ClusterData[]>(DEFAULT_KVIC_CLUSTERS);
+  const [clusters, setClusters] = useState<ClusterData[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedState, setSelectedState] = useState("ALL");
   const [filterHealth, setFilterHealth] = useState<"ALL" | "OPTIMAL" | "ACTION_REQUIRED">("ALL");
@@ -103,30 +30,22 @@ export default function AdminClustersPage() {
         const res = await fetch("/api/clusters", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            // Merge database clusters with KVIC benchmarks
+          if (Array.isArray(data)) {
             const enriched = data.map((c: any, index: number) => ({
               id: c.id || `CL-${index + 1}`,
               name: c.name || "Regional Beekeeping Cluster",
               district: c.district || "District Center",
               state: c.state || "Northern Region",
-              totalBeekeepers: c.totalBeekeepers || 65,
-              totalHives: c.totalHives || 650,
-              avgHealth: c.avgHealth || 87,
-              totalProductionTons: c.totalProductionTons || "18.2",
-              labPassRate: 97.5,
-              blockchainAuditCoverage: 98.9,
-              activeAlerts: c.avgHealth < 80 ? 4 : 1,
-              status: (c.avgHealth >= 85 ? "OPTIMAL" : c.avgHealth >= 80 ? "WATCH" : "ACTION_REQUIRED") as "OPTIMAL" | "ACTION_REQUIRED" | "WATCH",
+              totalBeekeepers: c.totalBeekeepers || 0,
+              totalHives: c.totalHives || (c.hives ? c.hives.length : 0),
+              avgHealth: c.avgHealth || 0,
+              totalProductionTons: c.totalProductionTons || "0.0",
+              labPassRate: c.labPassRate || 0,
+              blockchainAuditCoverage: c.blockchainAuditCoverage || 0,
+              activeAlerts: c.avgHealth > 0 && c.avgHealth < 80 ? 2 : 0,
+              status: (c.avgHealth >= 85 ? "OPTIMAL" : c.avgHealth >= 75 ? "WATCH" : "ACTION_REQUIRED") as "OPTIMAL" | "ACTION_REQUIRED" | "WATCH",
             }));
-            // Combine with default flagship clusters if DB has few
-            const combined: ClusterData[] = [...enriched];
-            DEFAULT_KVIC_CLUSTERS.forEach((def) => {
-              if (!combined.some((x) => x.name === def.name)) {
-                combined.push(def);
-              }
-            });
-            setClusters(combined);
+            setClusters(enriched);
           }
         }
       } catch (err) {
@@ -138,7 +57,7 @@ export default function AdminClustersPage() {
     fetchClusters();
   }, []);
 
-  const states = ["ALL", ...Array.from(new Set(clusters.map((c) => c.state)))];
+  const states = ["ALL", ...Array.from(new Set(clusters.map((c) => c.state).filter(Boolean)))];
 
   const filteredClusters = clusters.filter((c) => {
     const stateMatch = selectedState === "ALL" || c.state === selectedState;
@@ -154,9 +73,9 @@ export default function AdminClustersPage() {
   const totalProduction = clusters
     .reduce((acc, c) => acc + parseFloat(c.totalProductionTons || "0"), 0)
     .toFixed(1);
-  const overallAvgHealth = Math.round(
-    clusters.reduce((acc, c) => acc + c.avgHealth, 0) / (clusters.length || 1)
-  );
+  const overallAvgHealth = clusters.length > 0
+    ? Math.round(clusters.reduce((acc, c) => acc + c.avgHealth, 0) / clusters.length)
+    : 0;
 
   return (
     <div className="space-y-6 page-enter">
@@ -174,7 +93,7 @@ export default function AdminClustersPage() {
               </span>
             </div>
             <p className="text-xs text-amber-900/70 mt-2 max-w-2xl leading-relaxed">
-              Institutional oversight portal for the National Honey Mission. Tracking <strong>2,03,989+</strong> bee
+              Institutional oversight portal for the National Honey Mission. Tracking <strong>{totalHivesCount.toLocaleString()}</strong> registered bee
               boxes, IoT microclimate streams, NABL quality certification, and blockchain-anchored batch custody.
             </p>
           </div>
@@ -199,9 +118,9 @@ export default function AdminClustersPage() {
           </span>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-amber-950">{totalBeekeepersCount.toLocaleString()}</span>
-            <span className="text-emerald-700 font-bold text-[11px]">↑ +18% YOY</span>
+            <span className="text-emerald-700 font-bold text-[11px]">{totalBeekeepersCount > 0 ? "Active Registry" : "0 Registered"}</span>
           </div>
-          <p className="text-[10px] text-gray-500">Beneficiaries with digital passports</p>
+          <p className="text-[10px] text-gray-500">Beneficiaries with digital credentials</p>
         </div>
 
         <div className="card p-4 bg-white border-amber-100 shadow-sm space-y-1">
@@ -210,9 +129,9 @@ export default function AdminClustersPage() {
           </span>
           <div className="flex flex-col items-baseline justify-between md:flex-row">
             <span className="text-2xl font-black text-emerald-800">{totalHivesCount.toLocaleString()}</span>
-            <span className="badge badge-verified !min-h-1 !text-[9px]">98.4% Telemetry</span>
+            <span className="badge badge-verified !min-h-1 !text-[9px]">{totalHivesCount > 0 ? "Edge Sensors Synced" : "0 Sensors"}</span>
           </div>
-          <p className="text-[10px] text-gray-500">ESP32 & LoRaWAN edge monitoring</p>
+          <p className="text-[10px] text-gray-500">ESP32 & IoT telemetry monitoring</p>
         </div>
 
         <div className="card p-4 bg-white border-amber-100 shadow-sm space-y-1">
@@ -232,9 +151,9 @@ export default function AdminClustersPage() {
           </span>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-blue-800">{overallAvgHealth}%</span>
-            <span className="text-emerald-700 font-bold text-[11px]">Colony Safe</span>
+            <span className="text-emerald-700 font-bold text-[11px]">{overallAvgHealth >= 80 ? "Optimal Health" : overallAvgHealth > 0 ? "Action Required" : "No Telemetry"}</span>
           </div>
-          <p className="text-[10px] text-gray-500">XGBoost real-time AI index</p>
+          <p className="text-[10px] text-gray-500">AI prediction model index</p>
         </div>
       </div>
 

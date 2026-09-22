@@ -28,6 +28,7 @@ import {
   Settings,
   AlertTriangle,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { formatPhoneInput, formatLocalPhoneInput, formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
 import { generateWalletBindingMessage } from "@/lib/signature";
@@ -356,8 +357,19 @@ export default function ProfilePage() {
                 <h2 className="text-xl font-bold text-[var(--text-primary)] font-[family-name:var(--font-outfit)]">
                   {user.name}
                 </h2>
-                <div className="flex items-center justify-center sm:justify-start gap-2">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <StatusBadge state="pass" label={user.role} />
+                  {user.isVerified ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                      <ShieldCheck size={12} className="text-amber-700" />
+                      <span>{language === "hi" ? "केवीआईसी मान्यता प्राप्त" : "KVIC Verified"}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+                      <AlertTriangle size={12} className="text-rose-600" />
+                      <span>{language === "hi" ? "सत्यापन लंबित" : "Verification Pending"}</span>
+                    </span>
+                  )}
                   {wallet.isConnected && user.walletAddress && wallet.address?.toLowerCase() === user.walletAddress.toLowerCase() ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                       <span>✓</span> On-Chain Linked & Active
