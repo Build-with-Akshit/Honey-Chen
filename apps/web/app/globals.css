@@ -735,13 +735,13 @@ textarea:focus {
   .sidebar,
   #app-mobile-nav,
   button,
-  .print\\:hidden {
+  .print\:hidden {
     display: none !important;
     visibility: hidden !important;
   }
 
   .print-only,
-  .print\\:block {
+  .print\:block {
     display: block !important;
     visibility: visible !important;
   }
