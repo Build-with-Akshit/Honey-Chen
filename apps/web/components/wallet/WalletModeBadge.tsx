@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useWallet } from "@/hooks/useWallet";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
@@ -126,8 +126,123 @@ export function WalletModeBadge({
     );
   }
 
-  // Case 2: Matching verified wallet connected
+  const [hasOnChainRole, setHasOnChainRole] = useState<boolean | null>(null);
+  const [isCheckingRole, setIsCheckingRole] = useState(false);
+  const [isSyncingRole, setIsSyncingRole] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!isMatching || !wallet.address || !user?.role || user.role === "ADMIN") {
+      setHasOnChainRole(null);
+      return;
+    }
+
+    const checkRole = async () => {
+      try {
+        setIsCheckingRole(true);
+        const { keccak256, toUtf8Bytes } = await import("ethers");
+        const roleMap: Record<string, string> = {
+          BEEKEEPER: "BEEKEEPER_ROLE",
+          PROCESSOR: "PROCESSOR_ROLE",
+          LAB: "LAB_ROLE",
+          DISTRIBUTOR: "DISTRIBUTOR_ROLE",
+          WHOLESALER: "DISTRIBUTOR_ROLE",
+          RETAILER: "RETAILER_ROLE",
+        };
+        const roleString = roleMap[user.role];
+        if (!roleString) return;
+
+        const roleHash = keccak256(toUtf8Bytes(roleString));
+        const { getContract } = await import("@/lib/blockchain");
+        const contract = getContract();
+        const verified = await contract.hasRole(roleHash, wallet.address);
+        if (active) {
+          setHasOnChainRole(Boolean(verified));
+        }
+      } catch (err) {
+        console.warn("[WalletModeBadge] Role verification check failed:", err);
+      } finally {
+        if (active) setIsCheckingRole(false);
+      }
+    };
+
+    checkRole();
+    return () => {
+      active = false;
+    };
+  }, [isMatching, wallet.address, user?.role]);
+
+  const handleSyncRole = async () => {
+    setIsSyncingRole(true);
+    setSyncError(null);
+    try {
+      const res = await fetch("/api/blockchain/register-role", {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to register role on-chain.");
+      }
+      setHasOnChainRole(true);
+    } catch (err: any) {
+      setSyncError(err?.message || "Sync failed.");
+    } finally {
+      setIsSyncingRole(false);
+    }
+  };
+
+  // Case 2: Matching wallet connected
   if (isMatching) {
+    // Sub-case 2A: On-chain role check failed (not yet registered on smart contract)
+    if (hasOnChainRole === false) {
+      return (
+        <div className={`rounded-2xl p-4 border-2 border-amber-300 bg-amber-50/90 text-xs shadow-xs space-y-2.5 ${className}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-amber-950">
+              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-200 text-amber-900 text-xs font-black shrink-0 shadow-2xs mt-0.5">
+                ⚠️
+              </span>
+              <div>
+                <span className="font-extrabold text-amber-950 text-sm block">
+                  On-Chain Role Authorization Required
+                </span>
+                <span className="text-[11px] text-amber-900/80 block mt-0.5">
+                  Wallet <span className="font-mono font-bold">{wallet.shortAddress}</span> is linked to your profile, but does not yet possess the <span className="font-semibold">{user?.role}_ROLE</span> on Sepolia smart contract.
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSyncRole}
+              disabled={isSyncingRole}
+              className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              {isSyncingRole ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>Authorizing on Sepolia...</span>
+                </>
+              ) : (
+                <>
+                  <span>⚡</span>
+                  <span>Authorize On-Chain Role</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {syncError && (
+            <p className="text-[11px] text-rose-700 font-semibold bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1">
+              {syncError}
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    // Sub-case 2B: Fully verified on-chain
     return (
       <div className={`rounded-2xl p-3.5 border border-emerald-300/80 bg-emerald-50/70 text-xs flex items-center justify-between gap-3 shadow-2xs ${className}`}>
         <div className="flex items-center gap-2.5 text-emerald-900">

@@ -6,7 +6,7 @@
  * fetch on-chain data for the consumer QR verification page.
  */
 
-import { JsonRpcProvider, Contract, getAddress, keccak256, toUtf8Bytes } from "ethers";
+import { JsonRpcProvider, Contract, getAddress, keccak256, toUtf8Bytes, Interface } from "ethers";
 import { HONEY_CHAIN_ABI, CONTRACT_ADDRESS, NETWORK_CONFIG } from "./contracts";
 
 // Server-side read-only provider (no wallet needed)
@@ -284,5 +284,72 @@ export async function isJarConsumedOnChain(
     console.error("[Blockchain] isJarConsumed error:", error);
     return false;
   }
+}
+
+/**
+ * Decodes raw blockchain / ethers.js / RPC errors into clean, human-readable explanations.
+ * Specifically parses custom errors such as AccessControlUnauthorizedAccount and BatchAlreadyExists.
+ */
+export function parseBlockchainError(err: any, contract?: Contract): string {
+  if (!err) return "Unknown blockchain error occurred.";
+
+  // 1. User rejection
+  if (
+    err.code === "ACTION_REJECTED" ||
+    err.code === 4001 ||
+    (err.message && err.message.toLowerCase().includes("reject"))
+  ) {
+    return "Transaction was rejected by user in MetaMask.";
+  }
+
+  // 2. Extract error data from multiple possible ethers / RPC locations
+  const rawData =
+    err.data ||
+    err.error?.data ||
+    err.info?.error?.data ||
+    err.receipt?.data;
+
+  if (typeof rawData === "string" && rawData.startsWith("0x")) {
+    try {
+      const iface = contract?.interface || new Interface(HONEY_CHAIN_ABI);
+      const parsed = iface.parseError(rawData);
+      if (parsed) {
+        if (parsed.name === "AccessControlUnauthorizedAccount") {
+          const account = parsed.args[0];
+          const roleHash = parsed.args[1];
+          let roleName = "the required role";
+          if (roleHash === keccak256(toUtf8Bytes("BEEKEEPER_ROLE"))) roleName = "BEEKEEPER_ROLE";
+          else if (roleHash === keccak256(toUtf8Bytes("PROCESSOR_ROLE"))) roleName = "PROCESSOR_ROLE";
+          else if (roleHash === keccak256(toUtf8Bytes("LAB_ROLE"))) roleName = "LAB_ROLE";
+          else if (roleHash === keccak256(toUtf8Bytes("DISTRIBUTOR_ROLE"))) roleName = "DISTRIBUTOR_ROLE";
+          else if (roleHash === keccak256(toUtf8Bytes("RETAILER_ROLE"))) roleName = "RETAILER_ROLE";
+          return `Access Denied: Wallet ${account.slice(0, 6)}...${account.slice(-4)} does not have ${roleName} granted on Sepolia smart contract. Please contact KVIC Admin to authorize your wallet on-chain.`;
+        }
+        if (parsed.name === "BatchAlreadyExists") {
+          return `Batch "${parsed.args[0]}" is already registered on the blockchain.`;
+        }
+        if (parsed.name === "BatchNotFound") {
+          return `Batch "${parsed.args[0]}" was not found on the blockchain.`;
+        }
+        if (parsed.name === "InvalidQuantity") {
+          return "Invalid quantity: honey batch quantity must be greater than zero.";
+        }
+        if (parsed.name === "InvalidBatchId") {
+          return "Invalid batch ID: batch identifier cannot be empty.";
+        }
+        if (parsed.name === "QualityNotVerified") {
+          return "Quality test has not been verified by an accredited lab for this batch.";
+        }
+        return `Smart Contract Revert: ${parsed.name}`;
+      }
+    } catch (parseErr) {
+      console.warn("[Blockchain] Could not parse custom error data:", parseErr);
+    }
+  }
+
+  // 3. Fallbacks
+  if (err.reason) return String(err.reason);
+  if (err.shortMessage) return String(err.shortMessage);
+  return err.message ? String(err.message).split("\n")[0] : "Blockchain transaction failed.";
 }
 

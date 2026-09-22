@@ -332,9 +332,10 @@ export default function BeekeeperHarvestPage() {
       }
 
       // Requirement 4: Execute on-chain transaction on Sepolia
+      let contract: any = null;
       try {
         const { getContractWithSigner } = await import("@/lib/blockchain");
-        const contract = await getContractWithSigner();
+        contract = await getContractWithSigner();
 
         const quantityGrams = Math.floor(Number(formData.quantityKg) * 1000);
         const harvestTimestamp = Math.floor(
@@ -353,15 +354,11 @@ export default function BeekeeperHarvestPage() {
         console.log("Blockchain transaction successful:", txHash);
       } catch (blockchainErr: any) {
         console.error("Blockchain error:", blockchainErr);
-        if (
-          blockchainErr.code === "ACTION_REJECTED" ||
-          blockchainErr.code === 4001
-        ) {
-          throw new Error(isHi ? "लेन-देन मेटामास्क में अस्वीकार कर दिया गया।" : "Transaction rejected in MetaMask.");
-        }
+        const { parseBlockchainError } = await import("@/lib/blockchain");
+        const parsedMessage = parseBlockchainError(blockchainErr, contract);
         throw new Error(
           (isHi ? "ब्लॉकचेन पर दर्ज करने में त्रुटि: " : "Blockchain registration error: ") +
-          (blockchainErr.reason || blockchainErr.message)
+          parsedMessage
         );
       }
 

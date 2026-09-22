@@ -847,7 +847,33 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <AppIcon name="language" size={15} ariaLabel="" />
               <span className="text-[9px] sm:text-[12px]">{t("lang.toggle")}</span>
             </button>
-            {!wallet.isConnected ? (
+            {/* ── Web3 Wallet Action in Top Bar (Strictly Account-Bound Context) ── */}
+            {!user?.walletAddress ? (
+              // Case 1: Account has NO wallet bound yet
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <Link
+                  href="/dashboard/profile"
+                  className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-2.5 sm:px-3.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
+                    wallet.isConnected
+                      ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                      : "bg-amber-500 hover:bg-amber-600 text-white border-amber-600/30 shadow-xs"
+                  }`}
+                  title={
+                    wallet.isConnected
+                      ? `MetaMask is active (${wallet.shortAddress}), but not bound to your HoneyChain account. Click to bind.`
+                      : "No wallet bound to your account. Click to setup and link MetaMask."
+                  }
+                >
+                  <MetaMaskIcon size={16} className="shrink-0" />
+                  <span className="text-[11px] sm:text-[12px]">
+                    {wallet.isConnected
+                      ? (language === "hi" ? `अनबाउन्ड: ${wallet.shortAddress} (लिंक करें)` : `Unbound: ${wallet.shortAddress} (Bind)`)
+                      : (language === "hi" ? "वॉलेट लिंक करें" : "Bind Wallet")}
+                  </span>
+                </Link>
+              </div>
+            ) : !wallet.isConnected ? (
+              // Case 2: Account has bound wallet, but MetaMask is disconnected
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -865,13 +891,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 sm:px-3.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                     wallet.isConnecting
                       ? "bg-amber-100 border-amber-300 text-amber-900 hover:bg-amber-200 active:scale-[0.98] shadow-xs"
-                      : "bg-amber-500 hover:bg-amber-600 text-white shadow-xs hover:shadow-sm active:scale-[0.98] border-amber-600/30"
+                      : "bg-stone-800 hover:bg-stone-900 text-white shadow-xs hover:shadow-sm active:scale-[0.98] border-stone-950"
                   }`}
-                  title={
-                    wallet.isConnecting
-                      ? "Approval pending in MetaMask - Click to view status or cancel"
-                      : "Connect your MetaMask wallet"
-                  }
+                  title={`Connect bound wallet (${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)})`}
                 >
                   {wallet.isConnecting ? (
                     <>
@@ -884,12 +906,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   ) : (
                     <>
                       <MetaMaskIcon size={18} className="shrink-0 drop-shadow-xs" />
-                      <span className="text-[11px] sm:text-[12px] font-bold">{t("wallet.connect")}</span>
+                      <span className="text-[11px] sm:text-[12px] font-bold">
+                        {language === "hi"
+                          ? `कनेक्ट (${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)})`
+                          : `Connect (${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)})`}
+                      </span>
                     </>
                   )}
                 </button>
               </div>
-            ) : (
+            ) : wallet.address?.toLowerCase() === user.walletAddress.toLowerCase() ? (
+              // Case 3: Connected & Bound Matching Wallet
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {!wallet.isCorrectNetwork && (
                   <button
@@ -904,10 +931,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   type="button"
                   onClick={wallet.openModal}
                   className="inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-2 sm:px-3 text-xs font-mono font-semibold text-emerald-900 shadow-xs transition-colors cursor-pointer max-w-[140px] sm:max-w-none"
-                  title="Verified On-Chain Wallet"
+                  title="Verified On-Chain Wallet (Active & Linked)"
                 >
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                   <MetaMaskIcon size={16} className="shrink-0" />
                   <span className="truncate">{wallet.shortAddress}</span>
+                </button>
+              </div>
+            ) : (
+              // Case 4: Connected, but Mismatched with bound wallet
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={wallet.openModal}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-2 sm:px-3 text-xs font-semibold text-rose-800 shadow-xs transition-colors cursor-pointer max-w-[170px] sm:max-w-none"
+                  title={`Active wallet (${wallet.shortAddress}) does not match bound wallet (${user.walletAddress.slice(0, 6)}...${user.walletAddress.slice(-4)})`}
+                >
+                  <AppIcon name="warn" size={14} ariaLabel="" />
+                  <span className="truncate text-[11px]">
+                    {language === "hi" ? `वॉलेट बेमेल (${wallet.shortAddress})` : `Mismatch (${wallet.shortAddress})`}
+                  </span>
                 </button>
               </div>
             )}

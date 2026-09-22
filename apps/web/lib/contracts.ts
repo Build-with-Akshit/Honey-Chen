@@ -12,7 +12,9 @@ export const NETWORK_CONFIG = {
   chainId: parseInt(process.env.NEXT_PUBLIC_CHAIN_ID || "11155111"),
   chainIdHex: `0x${parseInt(process.env.NEXT_PUBLIC_CHAIN_ID || "11155111").toString(16)}`,
   networkName: "Sepolia",
-  rpcUrl: process.env.NEXT_PUBLIC_RPC_URL || "https://rpc2.sepolia.org",
+  rpcUrl:
+    process.env.NEXT_PUBLIC_RPC_URL ||
+    "https://eth-sepolia.g.alchemy.com/v2/alch_NjOgwXx5A-WCqKXRTXSfP",
   currencySymbol: "ETH",
   blockExplorerUrl: "",
 };
