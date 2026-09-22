@@ -9,6 +9,7 @@ import { ethers } from "ethers";
 import { useWallet } from "@/hooks/useWallet";
 import WalletGuideModal from "@/components/wallet/WalletGuideModal";
 import { PublicStats } from "@/lib/public-stats";
+import { generateWalletLoginMessage } from "@/lib/signature";
 import {
   Eye,
   EyeOff,
@@ -127,7 +128,7 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
       const walletAddress = await signer.getAddress();
 
       // 2. Sign a message
-      const message = `Please sign this message to authenticate with HoneyChain.\n\nTimestamp: ${Date.now()}`;
+      const message = generateWalletLoginMessage({ walletAddress });
       const signature = await signer.signMessage(message);
 
       // 3. Send to backend

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useWallet } from "@/hooks/useWallet";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
+import { generateWalletBindingMessage } from "@/lib/signature";
 
 interface WalletModeBadgeProps {
   actionName?: string;
@@ -56,11 +57,32 @@ export function WalletModeBadge({
         throw new Error("No wallet address available from MetaMask.");
       }
 
-      await linkWallet(targetAddress);
+      let signature: string | undefined;
+      let message: string | undefined;
+
+      const eth = (window as any).ethereum;
+      if (eth) {
+        const { BrowserProvider } = await import("ethers");
+        const provider = new BrowserProvider(eth);
+        const signer = await provider.getSigner();
+        message = generateWalletBindingMessage({
+          userName: user?.name,
+          userEmail: user?.email,
+          userRole: user?.role,
+          walletAddress: targetAddress,
+        });
+        signature = await signer.signMessage(message);
+      }
+
+      await linkWallet(targetAddress, signature, message);
       if (onWalletBound) onWalletBound();
     } catch (err: any) {
       console.error("Failed to quick-bind wallet:", err);
-      setLinkError(err.message || "Failed to link wallet");
+      if (err.code === 4001 || (err.message && err.message.toLowerCase().includes("reject"))) {
+        setLinkError("Signature request was cancelled in MetaMask.");
+      } else {
+        setLinkError(err.message || "Failed to link wallet");
+      }
     } finally {
       setLinking(false);
     }

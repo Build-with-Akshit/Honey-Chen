@@ -30,6 +30,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { formatPhoneInput, formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
+import { generateWalletBindingMessage } from "@/lib/signature";
 
 export default function ProfilePage() {
   const { user, linkWallet, unlinkWallet } = useAuth();
@@ -131,7 +132,12 @@ export default function ProfilePage() {
       const { BrowserProvider } = await import("ethers");
       const provider = new BrowserProvider(eth);
       const signer = await provider.getSigner();
-      const message = `HoneyChain Verification:\nConfirm linking wallet ${targetAddress} to account ${user?.email}\nTimestamp: ${Date.now()}`;
+      const message = generateWalletBindingMessage({
+        userName: user?.name,
+        userEmail: user?.email,
+        userRole: user?.role,
+        walletAddress: targetAddress,
+      });
 
       const signature = await signer.signMessage(message);
 
