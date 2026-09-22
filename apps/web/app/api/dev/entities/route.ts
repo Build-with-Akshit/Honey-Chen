@@ -83,8 +83,15 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ success: true, entity, updated });
   } catch (err: any) {
     console.error("[dev-api] updateEntityRecord error:", err);
+    let errorMessage = err.message || "Failed to update record.";
+    if (err?.code === "P2002") {
+      const field = Array.isArray(err.meta?.target)
+        ? err.meta.target.join(", ")
+        : err.meta?.target || "field";
+      errorMessage = `Duplicate value: Another account or record is already registered with this ${field}. Email and wallet addresses must be unique.`;
+    }
     return NextResponse.json(
-      { success: false, error: err.message || "Failed to update record." },
+      { success: false, error: errorMessage },
       { status: 400 }
     );
   }

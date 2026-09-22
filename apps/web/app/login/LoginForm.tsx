@@ -18,13 +18,13 @@ import {
 } from "lucide-react";
 
 const DEMO_ACCOUNTS = [
-  { label: "Beekeeper", email: "ramesh.sonipat@gmail.com", icon: "🐝" },
+  { label: "Beekeeper", email: "kumarritesh2006912@gmail.com", icon: "🐝" },
   { label: "Processor", email: "contact@abchoney.in", icon: "🏭" },
   { label: "Lab Officer", email: "lab.verify@fssai-approved.gov.in", icon: "🧪" },
   { label: "Distributor", email: "distributor@honeychain.in", icon: "🚚" },
   { label: "Wholesaler", email: "wholesaler@honeychain.in", icon: "📦" },
   { label: "Retailer", email: "store@freshmart.in", icon: "🏪" },
-  { label: "Admin Console", email: "admin@honeychain.gov.in", icon: "🏛️", colSpan: "col-span-3" },
+  { label: "Admin Console", email: "akshitgupta9359@gmail.com", icon: "🏛️", colSpan: "col-span-3" },
 ];
 
 interface LoginFormProps {
