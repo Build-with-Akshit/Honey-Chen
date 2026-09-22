@@ -29,7 +29,7 @@ import {
   AlertTriangle,
   LogOut,
 } from "lucide-react";
-import { formatPhoneInput, formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
+import { formatPhoneInput, formatLocalPhoneInput, formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
 import { generateWalletBindingMessage } from "@/lib/signature";
 
 export default function ProfilePage() {
@@ -69,7 +69,7 @@ export default function ProfilePage() {
   }, []);
 
   const handleEditClick = () => {
-    setPhoneInput(user?.phone ? formatPhoneDisplay(user.phone, "") : "");
+    setPhoneInput(user?.phone ? formatLocalPhoneInput(user.phone) : "");
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
@@ -165,8 +165,8 @@ export default function ProfilePage() {
       if (!isValidIndianMobile(phoneInput)) {
         setFormError(
           language === "hi"
-            ? "कृपया एक मान्य 10-अंकों का मोबाइल नंबर दर्ज करें (उदा. +91 97192 97192)।"
-            : "Please enter a valid 10-digit mobile number in +91 XXXXX XXXXX format."
+            ? "कृपया एक मान्य 10-अंकों का मोबाइल नंबर दर्ज करें (उदा. 97192 97192)।"
+            : "Please enter a valid 10-digit mobile number (e.g. 97192 97192)."
         );
         return;
       }
@@ -202,7 +202,7 @@ export default function ProfilePage() {
     try {
       setIsSaving(true);
       const payload: { phone: string; currentPassword?: string; newPassword?: string } = {
-        phone: phoneInput,
+        phone: phoneInput.trim() ? formatPhoneDisplay(phoneInput) : "",
       };
       if (newPassword) {
         payload.currentPassword = currentPassword;
@@ -557,19 +557,25 @@ export default function ProfilePage() {
                   {t("profile.phone")}
                 </label>
                 {isEditing ? (
-                  <div className="space-y-1">
-                    <Input
-                      type="text"
-                      value={phoneInput}
-                      onChange={(e) => setPhoneInput(formatPhoneInput(e.target.value))}
-                      placeholder="+91 97192 97192"
-                      leftIcon={Phone}
-                      maxLength={16}
-                    />
+                  <div className="space-y-1.5">
+                    <div className="flex rounded-xl border border-[var(--border-default)] bg-white overflow-hidden shadow-2xs focus-within:ring-2 focus-within:ring-amber-500 focus-within:border-amber-500 transition-all">
+                      <div className="flex items-center gap-1.5 px-3.5 py-2.5 bg-amber-50/80 border-r border-amber-200/80 text-amber-950 font-bold text-sm select-none shrink-0">
+                        <span>🇮🇳</span>
+                        <span>+91</span>
+                      </div>
+                      <input
+                        type="tel"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(formatLocalPhoneInput(e.target.value))}
+                        placeholder="97192 97192"
+                        maxLength={11}
+                        className="w-full px-3.5 py-2.5 text-sm font-semibold tracking-wider text-gray-900 bg-transparent outline-hidden font-mono"
+                      />
+                    </div>
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {language === "hi"
-                        ? "केवल 10 अंकों का मोबाइल नंबर दर्ज करें (प्रारूप: +91 97192 97192)"
-                        : "Enter 10-digit mobile number in format: +91 XXXXX XXXXX"}
+                        ? "केवल 10 अंकों का मोबाइल नंबर दर्ज करें (उदा. 97192 97192)"
+                        : "Enter 10-digit mobile number in format: XXXXX XXXXX"}
                     </p>
                   </div>
                 ) : (

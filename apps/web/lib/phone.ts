@@ -7,14 +7,27 @@
  */
 export function extractPhoneDigits(input: string | null | undefined): string {
   if (!input) return "";
-  let digits = input.replace(/\D/g, "");
+  let str = input.trim();
 
-  // If user pasted with 91 prefix (12 digits) or 0 prefix (11 digits):
-  if (digits.length === 12 && digits.startsWith("91")) {
-    digits = digits.slice(2);
-  } else if (digits.length === 11 && digits.startsWith("0")) {
+  // 1. Explicit country code with plus: "+91", "+ 91", or just "+"
+  if (/^\+\s*91[\s\-\.]*/.test(str)) {
+    str = str.replace(/^\+\s*91[\s\-\.]*/, "");
+  } else if (/^91[\s\-\.]+/.test(str)) {
+    // "91 " followed by space or separator
+    str = str.replace(/^91[\s\-\.]+/, "");
+  } else if (/^\+/.test(str)) {
+    str = str.replace(/^\+/, "");
+  }
+
+  // 2. Extract digits only
+  let digits = str.replace(/\D/g, "");
+
+  // 3. If user entered 11 digits starting with 0 (e.g. 09719297192)
+  if (digits.length === 11 && digits.startsWith("0")) {
     digits = digits.slice(1);
-  } else if (digits.length > 10 && digits.startsWith("91")) {
+  }
+  // 4. If user entered 12 digits starting with 91 (e.g. 919719297192)
+  else if (digits.length >= 12 && digits.startsWith("91")) {
     digits = digits.slice(2);
   }
 
@@ -23,7 +36,19 @@ export function extractPhoneDigits(input: string | null | undefined): string {
 }
 
 /**
- * Realtime input formatter for phone fields.
+ * Formats digits into local 10-digit format: "XXXXX XXXXX" (ideal for inputs with fixed +91 badge)
+ */
+export function formatLocalPhoneInput(value: string): string {
+  if (!value || !value.trim()) return "";
+  const digits = extractPhoneDigits(value);
+
+  if (digits.length === 0) return "";
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)} ${digits.slice(5, 10)}`;
+}
+
+/**
+ * Realtime input formatter for phone fields when +91 is embedded.
  * Formats digits strictly into: "+91 XXXXX XXXXX"
  */
 export function formatPhoneInput(value: string): string {
