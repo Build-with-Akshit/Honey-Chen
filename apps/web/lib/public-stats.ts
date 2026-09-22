@@ -45,10 +45,10 @@ export async function getPublicStats(): Promise<PublicStats> {
 
     console.warn("[public-stats] Supabase pooler transient notice (using fallback defaults):", error?.message || error);
     return {
-      beekeepers: 7,
-      activeHives: 18,
-      batches: 12,
-      totalHoneyKg: "340.0 kg",
+      beekeepers: 1,
+      activeHives: 3,
+      batches: 26,
+      totalHoneyKg: "1024.0 kg",
     };
   }
 }
