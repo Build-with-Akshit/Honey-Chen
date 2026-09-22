@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import bcrypt from "bcryptjs";
 
+import { formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
+
 export async function POST(req: Request) {
   try {
     const { user, errorResponse } = await requireAuth();
@@ -20,11 +22,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const updateData: { phone?: string; password?: string } = {};
+    const updateData: { phone?: string | null; password?: string } = {};
 
     // 1. Phone update
     if (phone !== undefined) {
-      updateData.phone = String(phone).trim();
+      const trimmed = String(phone).trim();
+      if (trimmed !== "") {
+        if (!isValidIndianMobile(trimmed)) {
+          return NextResponse.json(
+            { error: "Invalid mobile number. Must be a valid 10-digit number in +91 XXXXX XXXXX format." },
+            { status: 400 }
+          );
+        }
+        updateData.phone = formatPhoneDisplay(trimmed);
+      } else {
+        updateData.phone = null;
+      }
     }
 
     // 2. Password update

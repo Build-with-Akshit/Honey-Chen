@@ -19,7 +19,7 @@ import {
 
 const DEMO_ACCOUNTS = [
   { label: "Beekeeper", email: "kumarritesh2006912@gmail.com", icon: "🐝" },
-  { label: "Processor", email: "contact@abchoney.in", icon: "🏭" },
+  { label: "Processor", email: "akshit9359@gmail.com", icon: "🏭" },
   { label: "Lab Officer", email: "lab.verify@fssai-approved.gov.in", icon: "🧪" },
   { label: "Distributor", email: "distributor@honeychain.in", icon: "🚚" },
   { label: "Wholesaler", email: "wholesaler@honeychain.in", icon: "📦" },

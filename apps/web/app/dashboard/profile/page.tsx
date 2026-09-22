@@ -29,6 +29,7 @@ import {
   AlertTriangle,
   LogOut,
 } from "lucide-react";
+import { formatPhoneInput, formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
 
 export default function ProfilePage() {
   const { user, linkWallet, unlinkWallet } = useAuth();
@@ -67,7 +68,7 @@ export default function ProfilePage() {
   }, []);
 
   const handleEditClick = () => {
-    setPhoneInput(user?.phone || "");
+    setPhoneInput(user?.phone ? formatPhoneDisplay(user.phone, "") : "");
     setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
@@ -153,6 +154,17 @@ export default function ProfilePage() {
   const handleSaveDetails = async () => {
     setFormError("");
     setFormSuccess("");
+
+    if (phoneInput && phoneInput.trim() !== "") {
+      if (!isValidIndianMobile(phoneInput)) {
+        setFormError(
+          language === "hi"
+            ? "कृपया एक मान्य 10-अंकों का मोबाइल नंबर दर्ज करें (उदा. +91 97192 97192)।"
+            : "Please enter a valid 10-digit mobile number in +91 XXXXX XXXXX format."
+        );
+        return;
+      }
+    }
 
     if (newPassword) {
       if (newPassword.length < 6) {
@@ -539,17 +551,31 @@ export default function ProfilePage() {
                   {t("profile.phone")}
                 </label>
                 {isEditing ? (
-                  <Input
-                    type="text"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder={t("profile.phonePlaceholder")}
-                    leftIcon={Phone}
-                  />
+                  <div className="space-y-1">
+                    <Input
+                      type="text"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(formatPhoneInput(e.target.value))}
+                      placeholder="+91 97192 97192"
+                      leftIcon={Phone}
+                      maxLength={16}
+                    />
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {language === "hi"
+                        ? "केवल 10 अंकों का मोबाइल नंबर दर्ज करें (प्रारूप: +91 97192 97192)"
+                        : "Enter 10-digit mobile number in format: +91 XXXXX XXXXX"}
+                    </p>
+                  </div>
                 ) : (
-                  <div className="flex items-center gap-2 px-4 py-2.5 bg-[var(--bg-muted)] rounded-[var(--radius-md)] border border-[var(--border-default)] text-sm text-[var(--text-primary)]">
-                    <Phone size={14} className="text-[var(--text-muted)]" />
-                    {user.phone || <span className="text-[var(--text-muted)] italic">Not provided</span>}
+                  <div className="flex items-center gap-2 px-4 py-2.5 bg-[var(--bg-muted)] rounded-[var(--radius-md)] border border-[var(--border-default)] text-sm text-[var(--text-primary)] font-mono">
+                    <Phone size={14} className="text-[var(--text-muted)] shrink-0" />
+                    {user.phone ? (
+                      formatPhoneDisplay(user.phone)
+                    ) : (
+                      <span className="text-[var(--text-muted)] italic font-sans">
+                        {language === "hi" ? "दर्ज नहीं है" : "Not provided"}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
 
 /**
  * Honey Chain — Dev Super Admin Mutation & Inspection Engine
@@ -243,6 +244,19 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
         delete updateData.password;
       }
       delete updateData.newPassword;
+
+      // Handle phone update
+      if (updateData.phone !== undefined) {
+        if (!updateData.phone || typeof updateData.phone !== "string" || updateData.phone.trim() === "") {
+          updateData.phone = null;
+        } else {
+          const trimmed = updateData.phone.trim();
+          if (!isValidIndianMobile(trimmed)) {
+            throw new Error("Invalid mobile number. Must be a valid 10-digit number in +91 XXXXX XXXXX format.");
+          }
+          updateData.phone = formatPhoneDisplay(trimmed);
+        }
+      }
 
       // Handle wallet address update
       if (updateData.walletAddress !== undefined) {

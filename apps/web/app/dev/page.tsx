@@ -41,6 +41,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useWallet } from "@/hooks/useWallet";
+import { formatPhoneInput, formatPhoneDisplay } from "@/lib/phone";
 
 type EntityKey =
   | "users"
@@ -1067,7 +1068,7 @@ function renderTableCells(
               {item.role}
             </span>
           </td>
-          <td className="py-2.5 px-3 text-stone-400">{item.phone || "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300 whitespace-nowrap">{formatPhoneDisplay(item.phone)}</td>
 
           {/* Password (bcrypt hash) */}
           <td className="py-2.5 px-3">
@@ -1384,9 +1385,10 @@ function renderInlineEditCells(
             <input
               type="text"
               value={item.phone || ""}
-              onChange={(e) => onChange("phone", e.target.value)}
-              className={inputClass}
-              placeholder="Phone"
+              onChange={(e) => onChange("phone", formatPhoneInput(e.target.value))}
+              className={`${inputClass} font-mono`}
+              placeholder="+91 97192 97192"
+              maxLength={16}
             />
           </td>
           {/* Inline Edit Password */}
