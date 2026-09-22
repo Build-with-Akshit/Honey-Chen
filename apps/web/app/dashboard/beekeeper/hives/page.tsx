@@ -243,7 +243,15 @@ export default function BeekeeperHivesPage() {
     if (!confirm(`Are you sure you want to remove ${code} from your apiary?`)) return;
     try {
       await honeyApi.deleteHive(id);
-      loadHives();
+      // Immediately purge from local state & cache
+      setHives((prev) => {
+        const next = prev.filter((h) => h.id !== id && h.hiveCode !== code);
+        try {
+          localStorage.setItem("honeychain_cache_hives", JSON.stringify(next));
+        } catch (e) {}
+        return next;
+      });
+      loadHives(true);
       if (typeof window !== "undefined") {
         const active = localStorage.getItem("honeychain_active_hive");
         if (active === code) {
@@ -252,6 +260,17 @@ export default function BeekeeperHivesPage() {
         window.dispatchEvent(new CustomEvent("honeychain:data-sync"));
       }
     } catch (err: any) {
+      // If 404 / not found, it is already deleted in the database - clean up local ghost entry
+      if (err.message?.includes("404") || err.message?.toLowerCase().includes("not found")) {
+        setHives((prev) => {
+          const next = prev.filter((h) => h.id !== id && h.hiveCode !== code);
+          try {
+            localStorage.setItem("honeychain_cache_hives", JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
+        return;
+      }
       alert("Failed to delete hive: " + err.message);
     }
   };

@@ -1189,6 +1189,7 @@ function renderTableHeaders(tab: EntityKey) {
       return (
         <>
           <th className="py-3 px-3">Hive Code</th>
+          <th className="py-3 px-3">Status</th>
           <th className="py-3 px-3">Beekeeper</th>
           <th className="py-3 px-3">Cluster</th>
           <th className="py-3 px-3">Location</th>
@@ -1447,6 +1448,17 @@ function renderTableCells(
       return (
         <>
           <td className="py-2.5 px-3 font-mono font-bold text-emerald-300">{item.hiveCode}</td>
+          <td className="py-2.5 px-3">
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                item.status === "ACTIVE"
+                  ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800"
+                  : "bg-red-950/80 text-red-300 border border-red-800"
+              }`}
+            >
+              {item.status || "ACTIVE"}
+            </span>
+          </td>
           <td className="py-2.5 px-3 text-stone-300">{item.beekeeper?.name || "Unassigned"}</td>
           <td className="py-2.5 px-3 text-stone-300">{item.cluster?.name || "None"}</td>
           <td className="py-2.5 px-3 text-stone-400">{item.location || "—"}</td>
@@ -1781,6 +1793,16 @@ function renderInlineEditCells(
               className={`${inputClass} font-mono`}
             />
           </td>
+          <td className="py-1.5 px-2">
+            <select
+              value={item.status || "ACTIVE"}
+              onChange={(e) => onChange("status", e.target.value)}
+              className={selectClass}
+            >
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="DELETED">DELETED</option>
+            </select>
+          </td>
           <td className="py-1.5 px-2 text-stone-400">
             {item.beekeeper?.name || `ID #${item.beekeeperId || "—"}`}
           </td>
@@ -1795,8 +1817,8 @@ function renderInlineEditCells(
               className={inputClass}
             />
           </td>
-          <td className="py-1.5 px-2 text-stone-500 text-[11px]">
-            Active
+          <td className="py-1.5 px-2 text-stone-500 text-[11px] font-mono">
+            {item._count?.sensorReadings || 0} telemetry
           </td>
         </>
       );

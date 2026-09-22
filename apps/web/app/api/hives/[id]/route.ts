@@ -27,13 +27,25 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized to delete this hive" }, { status: 403 });
     }
 
-    // Soft delete the hive to retain historical data and relations for batches
+    const hasBatches = hive.honeyBatches && hive.honeyBatches.length > 0;
+
+    if (!hasBatches) {
+      // 1. Cascading hard delete: frees the hiveCode so it can be re-registered immediately
+      await prisma.batchHive.deleteMany({ where: { hiveId } });
+      await prisma.aiPrediction.deleteMany({ where: { hiveId } });
+      await prisma.sensorReading.deleteMany({ where: { hiveId } });
+      await prisma.alertFeedback.deleteMany({ where: { hiveId } });
+      await prisma.hive.delete({ where: { id: hiveId } });
+      return NextResponse.json({ success: true, mode: "HARD_DELETED" });
+    }
+
+    // 2. Batches exist: soft delete to protect supply chain provenance
     await prisma.hive.update({
       where: { id: hiveId },
       data: { status: "DELETED" }
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, mode: "SOFT_DELETED" });
   } catch (error) {
     console.error("Delete hive error:", error);
     return NextResponse.json({ error: "Failed to delete hive" }, { status: 500 });
