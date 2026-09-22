@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { isBlockchainReachable } from "@/lib/blockchain";
+import { isBlockchainReachable, syncParticipantRoleOnChain } from "@/lib/blockchain";
 import { CONTRACT_ADDRESS, NETWORK_CONFIG, BATCH_STATUS_MAP, SUPPLY_CHAIN_STAGE_MAP } from "@/lib/contracts";
 
 /**
@@ -430,8 +430,21 @@ export async function getAdminVerificationsQueue() {
 }
 
 export async function setUserVerificationStatus(userId: number, isVerified: boolean) {
-  return prisma.user.update({
+  const updated = await prisma.user.update({
     where: { id: userId },
     data: { isVerified },
   });
+
+  if (isVerified && updated.walletAddress && updated.role) {
+    syncParticipantRoleOnChain({
+      walletAddress: updated.walletAddress,
+      role: updated.role,
+      name: updated.name,
+      waitForConfirmation: false,
+    }).catch((err) => {
+      console.error("[admin-service] Failed to auto-sync verified user on-chain:", err);
+    });
+  }
+
+  return updated;
 }

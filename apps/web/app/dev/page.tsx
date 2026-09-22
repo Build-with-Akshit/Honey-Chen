@@ -253,7 +253,13 @@ export default function DevControlCenter() {
       });
       const data = await res.json();
       if (data.success) {
-        setStatusMessage({ type: "success", text: `Row #${id} updated directly in PostgreSQL!` });
+        const isUserSync = activeTab === "users" && (inlineRowData.walletAddress || inlineRowData.role);
+        setStatusMessage({
+          type: "success",
+          text: isUserSync
+            ? `User #${id} updated in PostgreSQL & on-chain smart contract role synced in background!`
+            : `Row #${id} updated directly in PostgreSQL!`,
+        });
         setEditingRowId(null);
         // Live update item in local array without full reload for instant snappy feel
         setItems((prev) =>
@@ -366,7 +372,10 @@ export default function DevControlCenter() {
       });
       const data = await res.json();
       if (data.success) {
-        setStatusMessage({ type: "success", text: `Successfully updated role to ${bulkRole} for ${data.count} users.` });
+        setStatusMessage({
+          type: "success",
+          text: `Successfully updated role to ${bulkRole} for ${data.count} users & syncing smart contract roles on Sepolia in background.`,
+        });
         fetchEntities(activeTab, searchQuery);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Bulk role update failed." });

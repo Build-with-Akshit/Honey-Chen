@@ -55,4 +55,45 @@ describe("contracts.ts", () => {
       expect(CONTRACT_ADDRESS).toMatch(/^0x[0-9a-fA-F]{40}$/);
     });
   });
+
+  describe("Role Mapping & Blockchain Participant Sync", () => {
+    it("maps stakeholder roles correctly to smart contract roles", async () => {
+      const { mapUserRoleToContractRole, ROLE_HASH_MAP } = await import("@/lib/blockchain");
+      expect(mapUserRoleToContractRole("BEEKEEPER")).toBe("BEEKEEPER_ROLE");
+      expect(mapUserRoleToContractRole("PROCESSOR")).toBe("PROCESSOR_ROLE");
+      expect(mapUserRoleToContractRole("LAB")).toBe("LAB_ROLE");
+      expect(mapUserRoleToContractRole("DISTRIBUTOR")).toBe("DISTRIBUTOR_ROLE");
+      expect(mapUserRoleToContractRole("WHOLESALER")).toBe("DISTRIBUTOR_ROLE");
+      expect(mapUserRoleToContractRole("RETAILER")).toBe("RETAILER_ROLE");
+      expect(mapUserRoleToContractRole("CONSUMER")).toBeNull();
+      expect(mapUserRoleToContractRole("ADMIN")).toBeNull();
+
+      expect(ROLE_HASH_MAP.BEEKEEPER_ROLE).toBeTruthy();
+      expect(ROLE_HASH_MAP.PROCESSOR_ROLE).toBeTruthy();
+      expect(ROLE_HASH_MAP.LAB_ROLE).toBeTruthy();
+    });
+
+    it("skips participant sync if wallet address is missing", async () => {
+      const { syncParticipantRoleOnChain } = await import("@/lib/blockchain");
+      const result = await syncParticipantRoleOnChain({
+        walletAddress: null,
+        role: "BEEKEEPER",
+        name: "Test User",
+      });
+      expect(result.synced).toBe(false);
+      expect(result.skipped).toBe(true);
+      expect(result.reason).toContain("No wallet address");
+    });
+
+    it("skips participant sync if role does not require smart contract", async () => {
+      const { syncParticipantRoleOnChain } = await import("@/lib/blockchain");
+      const result = await syncParticipantRoleOnChain({
+        walletAddress: "0x671eC471dd700609Cd344AA2d857Cb4eA427D800",
+        role: "CONSUMER",
+        name: "Test User",
+      });
+      expect(result.synced).toBe(false);
+      expect(result.skipped).toBe(true);
+    });
+  });
 });

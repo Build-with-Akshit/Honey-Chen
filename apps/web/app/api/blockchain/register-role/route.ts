@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getAdminContract } from "@/lib/blockchain";
-import { keccak256, toUtf8Bytes, getAddress } from "ethers";
+import { syncParticipantRoleOnChain } from "@/lib/blockchain";
 
 export async function POST(request: Request) {
   try {
@@ -11,8 +10,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const body = await request.json().catch(() => ({}));
+    const targetUserId = (session.role === "ADMIN" && body.userId) ? Number(body.userId) : session.id;
+
     const user = await prisma.user.findUnique({
-      where: { id: session.id },
+      where: { id: targetUserId },
     });
 
     if (!user || !user.walletAddress) {
@@ -22,45 +24,27 @@ export async function POST(request: Request) {
       );
     }
 
-    const mapRole = (role: string) => {
-      switch (role) {
-        case "BEEKEEPER": return "BEEKEEPER_ROLE";
-        case "PROCESSOR": return "PROCESSOR_ROLE";
-        case "LAB": return "LAB_ROLE";
-        case "DISTRIBUTOR":
-        case "WHOLESALER": return "DISTRIBUTOR_ROLE";
-        case "RETAILER": return "RETAILER_ROLE";
-        default: return null;
-      }
-    };
+    const result = await syncParticipantRoleOnChain({
+      walletAddress: user.walletAddress,
+      role: user.role,
+      name: user.name,
+      waitForConfirmation: true,
+    });
 
-    const onChainRole = mapRole(user.role);
-    if (!onChainRole) {
+    if (!result.synced) {
       return NextResponse.json(
-        { message: "Role does not require smart contract permissions." },
-        { status: 200 }
+        { error: result.error || result.reason || "Failed to sync role on-chain." },
+        { status: 400 }
       );
     }
 
-    const checksumAddress = getAddress(user.walletAddress);
-    const roleHash = keccak256(toUtf8Bytes(onChainRole));
-    const contract = getAdminContract();
-
-    const alreadyHasRole = await contract.hasRole(roleHash, checksumAddress);
-    if (alreadyHasRole) {
-      return NextResponse.json({
-        message: `${checksumAddress} already possesses ${onChainRole} on-chain.`,
-        hasRole: true,
-      });
-    }
-
-    const tx = await contract.registerParticipant(checksumAddress, roleHash, user.name);
-    await tx.wait(1);
-
     return NextResponse.json({
-      message: `Successfully granted ${onChainRole} to ${checksumAddress}`,
+      message: result.alreadyHadRole
+        ? `${result.walletAddress} already possesses ${result.roleName} on-chain.`
+        : `Successfully granted ${result.roleName} to ${result.walletAddress}`,
       hasRole: true,
-      txHash: tx.hash,
+      txHash: result.txHash,
+      alreadyHadRole: result.alreadyHadRole,
     });
   } catch (error: any) {
     console.error("[Register-Role API Error]:", error);

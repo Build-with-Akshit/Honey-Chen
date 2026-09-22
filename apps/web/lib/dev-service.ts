@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { formatPhoneDisplay, isValidIndianMobile } from "@/lib/phone";
+import { syncParticipantRoleOnChain } from "@/lib/blockchain";
 
 /**
  * Honey Chain — Dev Super Admin Mutation & Inspection Engine
@@ -267,10 +268,35 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
         }
       }
 
-      return prisma.user.update({
+      const existingUser = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, role: true, walletAddress: true },
+      });
+
+      const updated = await prisma.user.update({
         where: { id },
         data: updateData,
       });
+
+      // Automatically sync on-chain role in background if user has a wallet address and role
+      if (updated.walletAddress && updated.role) {
+        const oldRole = existingUser?.role;
+        syncParticipantRoleOnChain({
+          walletAddress: updated.walletAddress,
+          role: updated.role,
+          name: updated.name,
+          oldRole: oldRole && oldRole !== updated.role ? oldRole : undefined,
+          waitForConfirmation: false,
+        }).then((res) => {
+          if (res.txHash) {
+            console.log(`[dev-service] Auto-synced on-chain role for User #${id}: Tx ${res.txHash}`);
+          }
+        }).catch((err) => {
+          console.error(`[dev-service] Auto-sync on-chain role error for User #${id}:`, err);
+        });
+      }
+
+      return updated;
     }
 
     case "batches": {

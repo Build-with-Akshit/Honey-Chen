@@ -353,3 +353,184 @@ export function parseBlockchainError(err: any, contract?: Contract): string {
   return err.message ? String(err.message).split("\n")[0] : "Blockchain transaction failed.";
 }
 
+/**
+ * Role hash mapping for HoneyChain AccessControl
+ */
+export const ROLE_HASH_MAP: Record<string, string> = {
+  BEEKEEPER_ROLE: keccak256(toUtf8Bytes("BEEKEEPER_ROLE")),
+  PROCESSOR_ROLE: keccak256(toUtf8Bytes("PROCESSOR_ROLE")),
+  LAB_ROLE: keccak256(toUtf8Bytes("LAB_ROLE")),
+  DISTRIBUTOR_ROLE: keccak256(toUtf8Bytes("DISTRIBUTOR_ROLE")),
+  RETAILER_ROLE: keccak256(toUtf8Bytes("RETAILER_ROLE")),
+};
+
+export function mapUserRoleToContractRole(role: string): string | null {
+  switch (role?.toUpperCase()) {
+    case "BEEKEEPER": return "BEEKEEPER_ROLE";
+    case "PROCESSOR": return "PROCESSOR_ROLE";
+    case "LAB": return "LAB_ROLE";
+    case "DISTRIBUTOR":
+    case "WHOLESALER": return "DISTRIBUTOR_ROLE";
+    case "RETAILER": return "RETAILER_ROLE";
+    default: return null;
+  }
+}
+
+export interface SyncParticipantResult {
+  synced: boolean;
+  walletAddress: string;
+  roleName?: string;
+  txHash?: string;
+  alreadyHadRole?: boolean;
+  skipped?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+// Serialized queue for admin transactions to prevent Sepolia nonce collisions
+let _adminTxQueue: Promise<any> = Promise.resolve();
+
+export function enqueueAdminTx<T>(fn: () => Promise<T>): Promise<T> {
+  const result = _adminTxQueue.then(fn, fn);
+  _adminTxQueue = result.catch(() => {});
+  return result;
+}
+
+/**
+ * Automatically synchronizes a user's role to the Sepolia HoneyChain smart contract.
+ * If the user's wallet does not possess the required on-chain role,
+ * the backend Admin wallet immediately broadcasts a `registerParticipant` transaction.
+ *
+ * Runs sequentially via admin queue to guarantee correct nonce ordering.
+ */
+export async function syncParticipantRoleOnChain(params: {
+  walletAddress?: string | null;
+  role: string;
+  name: string;
+  oldRole?: string | null;
+  waitForConfirmation?: boolean;
+}): Promise<SyncParticipantResult> {
+  const { walletAddress, role, name, oldRole, waitForConfirmation = false } = params;
+
+  if (!walletAddress || typeof walletAddress !== "string" || walletAddress.trim() === "") {
+    return { synced: false, walletAddress: "", skipped: true, reason: "No wallet address provided" };
+  }
+
+  let checksumAddress: string;
+  try {
+    checksumAddress = getAddress(walletAddress.trim());
+  } catch (e: any) {
+    return { synced: false, walletAddress, skipped: true, error: "Invalid Ethereum address format" };
+  }
+
+  const onChainRoleName = mapUserRoleToContractRole(role);
+  if (!onChainRoleName) {
+    return {
+      synced: false,
+      walletAddress: checksumAddress,
+      skipped: true,
+      reason: `Role "${role}" does not require smart contract permissions`,
+    };
+  }
+
+  try {
+    const adminKey = process.env.ADMIN_PRIVATE_KEY;
+    if (!adminKey) {
+      console.warn("[Auto-Sync-Blockchain] ADMIN_PRIVATE_KEY missing, skipping on-chain role registration.");
+      return { synced: false, walletAddress: checksumAddress, skipped: true, reason: "ADMIN_PRIVATE_KEY missing" };
+    }
+
+    const { Wallet } = await import("ethers");
+    const adminWallet = new Wallet(adminKey);
+    if (adminWallet.address.toLowerCase() === checksumAddress.toLowerCase()) {
+      return {
+        synced: true,
+        walletAddress: checksumAddress,
+        alreadyHadRole: true,
+        skipped: true,
+        reason: "Admin/Deployer wallet already holds DEFAULT_ADMIN_ROLE",
+      };
+    }
+
+    const roleHash = ROLE_HASH_MAP[onChainRoleName] || keccak256(toUtf8Bytes(onChainRoleName));
+    const contract = getAdminContract();
+
+    // Check if wallet already has this role on-chain
+    const alreadyHasRole = await contract.hasRole(roleHash, checksumAddress);
+    if (alreadyHasRole) {
+      console.log(`[Auto-Sync-Blockchain] ${checksumAddress} already possesses ${onChainRoleName} on-chain.`);
+      return {
+        synced: true,
+        walletAddress: checksumAddress,
+        roleName: onChainRoleName,
+        alreadyHadRole: true,
+      };
+    }
+
+    // Execute via serialized admin transaction queue to prevent nonce collisions
+    return await enqueueAdminTx(async () => {
+      // Re-check role inside queue in case a prior queued tx granted it
+      const hasRoleNow = await contract.hasRole(roleHash, checksumAddress);
+      if (hasRoleNow) {
+        return {
+          synced: true,
+          walletAddress: checksumAddress,
+          roleName: onChainRoleName,
+          alreadyHadRole: true,
+        };
+      }
+
+      console.log(
+        `[Auto-Sync-Blockchain] Registering ${onChainRoleName} for ${name} (${checksumAddress}) on Sepolia...`
+      );
+      const tx = await contract.registerParticipant(checksumAddress, roleHash, name || "HoneyChain Participant");
+      console.log(`[Auto-Sync-Blockchain] Tx broadcast: ${tx.hash}`);
+
+      // If old role exists and is different from new role, revoke the old role in background
+      if (oldRole && oldRole.toUpperCase() !== role.toUpperCase()) {
+        const oldOnChainRole = mapUserRoleToContractRole(oldRole);
+        if (oldOnChainRole && oldOnChainRole !== onChainRoleName) {
+          const oldRoleHash = ROLE_HASH_MAP[oldOnChainRole] || keccak256(toUtf8Bytes(oldOnChainRole));
+          contract.hasRole(oldRoleHash, checksumAddress).then((hasOld: boolean) => {
+            if (hasOld) {
+              console.log(`[Auto-Sync-Blockchain] Revoking previous role ${oldOnChainRole} for ${checksumAddress}...`);
+              contract.removeParticipant(checksumAddress, oldRoleHash)
+                .then((revokeTx: any) => console.log(`[Auto-Sync-Blockchain] Revoke tx: ${revokeTx.hash}`))
+                .catch((e: any) => console.warn(`[Auto-Sync-Blockchain] Revoke error:`, e));
+            }
+          }).catch(() => {});
+        }
+      }
+
+      if (waitForConfirmation) {
+        const receipt = await tx.wait(1);
+        console.log(`[Auto-Sync-Blockchain] Confirmed in block ${receipt?.blockNumber}: ${tx.hash}`);
+      } else {
+        tx.wait(1)
+          .then((receipt: any) => {
+            console.log(`[Auto-Sync-Blockchain Background] Confirmed in block ${receipt?.blockNumber}: ${tx.hash}`);
+          })
+          .catch((waitErr: any) => {
+            console.error(`[Auto-Sync-Blockchain Background] Wait error for ${tx.hash}:`, waitErr);
+          });
+      }
+
+      return {
+        synced: true,
+        walletAddress: checksumAddress,
+        roleName: onChainRoleName,
+        txHash: tx.hash,
+        alreadyHadRole: false,
+      };
+    });
+  } catch (err: any) {
+    console.error(`[Auto-Sync-Blockchain Error] Failed to sync ${onChainRoleName} for ${checksumAddress}:`, err);
+    return {
+      synced: false,
+      walletAddress: checksumAddress,
+      roleName: onChainRoleName,
+      error: err?.message || "Failed to broadcast registerParticipant transaction",
+    };
+  }
+}
+

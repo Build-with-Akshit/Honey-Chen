@@ -2,8 +2,8 @@ import { getSession, encrypt } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getAdminContract } from "@/lib/blockchain";
-import { keccak256, toUtf8Bytes, getAddress } from "ethers";
+import { syncParticipantRoleOnChain } from "@/lib/blockchain";
+import { getAddress } from "ethers";
 
 export async function POST(request: Request) {
   try {
@@ -71,53 +71,13 @@ export async function POST(request: Request) {
       data: { walletAddress: checksumAddress },
     });
 
-    // Auto-grant role on blockchain if not already present
-    const mapRole = (role: string) => {
-      switch (role) {
-        case "BEEKEEPER": return "BEEKEEPER_ROLE";
-        case "PROCESSOR": return "PROCESSOR_ROLE";
-        case "LAB": return "LAB_ROLE";
-        case "DISTRIBUTOR":
-        case "WHOLESALER": return "DISTRIBUTOR_ROLE";
-        case "RETAILER": return "RETAILER_ROLE";
-        default: return null;
-      }
-    };
-
-    const onChainRole = mapRole(updatedUser.role);
-    if (onChainRole) {
-      try {
-        const contract = getAdminContract();
-
-        // Derive the admin/deployer address from ADMIN_PRIVATE_KEY to prevent
-        // granting supply-chain roles to the admin wallet (it already has
-        // DEFAULT_ADMIN_ROLE from the constructor).
-        const { Wallet: EthWallet } = require("ethers");
-        const adminWallet = new EthWallet(process.env.ADMIN_PRIVATE_KEY!);
-        const isAdminWallet = adminWallet.address.toLowerCase() === checksumAddress.toLowerCase();
-
-        if (isAdminWallet) {
-          console.log(`[Auto-Grant] Skipped: ${checksumAddress} is the Admin/deployer wallet — supply-chain roles not applicable.`);
-        } else {
-          const roleHash = keccak256(toUtf8Bytes(onChainRole));
-          
-          // Check if the wallet already has the role on-chain
-          const alreadyHasRole = await contract.hasRole(roleHash, checksumAddress);
-          if (!alreadyHasRole) {
-            console.log(`[Auto-Grant] Granting ${onChainRole} to ${checksumAddress} for ${updatedUser.name}...`);
-            const tx = await contract.registerParticipant(checksumAddress, roleHash, updatedUser.name);
-            console.log(`[Auto-Grant] Tx broadcast: ${tx.hash}`);
-            // Wait for 1 confirmation to guarantee contract authorization
-            await tx.wait(1);
-            console.log(`[Auto-Grant] Confirmed ${onChainRole} for ${checksumAddress}`);
-          } else {
-            console.log(`[Auto-Grant] ${checksumAddress} already possesses ${onChainRole}`);
-          }
-        }
-      } catch (err) {
-        console.error(`[Auto-Grant] Role check/grant error for ${checksumAddress}:`, err);
-      }
-    }
+    // Auto-sync participant role on Sepolia blockchain
+    await syncParticipantRoleOnChain({
+      walletAddress: checksumAddress,
+      role: updatedUser.role,
+      name: updatedUser.name,
+      waitForConfirmation: true,
+    });
 
     // Update session cookie
     const { password: _, ...userWithoutPassword } = updatedUser;
