@@ -112,6 +112,8 @@ export default function DevControlCenter() {
   const [selectedIds, setSelectedIds] = useState<Set<number | string>>(new Set());
   const [bulkRole, setBulkRole] = useState("BEEKEEPER");
   const [bulkActing, setBulkActing] = useState(false);
+  const [bulkActionType, setBulkActionType] = useState<"delete" | "unlink" | "role" | null>(null);
+  const [deletingRowId, setDeletingRowId] = useState<number | string | null>(null);
 
   // MetaMask & Password Sync State
   const wallet = useWallet();
@@ -239,10 +241,12 @@ export default function DevControlCenter() {
     }
   };
 
-  const fetchEntities = async (tab: EntityKey, search = "") => {
+  const fetchEntities = async (tab: EntityKey, search = "", preserveStatus = false) => {
     setLoading(true);
     setItems([]);
-    setStatusMessage(null);
+    if (!preserveStatus) {
+      setStatusMessage(null);
+    }
     setEditingRowId(null);
     setSelectedIds(new Set());
 
@@ -386,12 +390,14 @@ export default function DevControlCenter() {
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
     const confirmDelete = confirm(
-      `BULK DELETE: Are you sure you want to delete ${selectedIds.size} selected record(s) from "${activeTab}"?\n\nThis will safely cascade and clean up relations in PostgreSQL.`
+      `BULK DELETE: Are you sure you want to delete ${count} selected record(s) from "${activeTab}"?\n\nThis will safely cascade and clean up relations in PostgreSQL.`
     );
     if (!confirmDelete) return;
 
     setBulkActing(true);
+    setBulkActionType("delete");
     try {
       const idsParam = Array.from(selectedIds).join(",");
       const res = await fetch(`/api/dev/entities?entity=${activeTab}&ids=${encodeURIComponent(idsParam)}`, {
@@ -400,7 +406,7 @@ export default function DevControlCenter() {
       const data = await res.json();
       if (data.success) {
         setStatusMessage({ type: "success", text: `Successfully bulk deleted ${data.count} record(s) from ${activeTab}.` });
-        fetchEntities(activeTab, searchQuery);
+        await fetchEntities(activeTab, searchQuery, true);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Bulk deletion failed." });
       }
@@ -408,6 +414,7 @@ export default function DevControlCenter() {
       setStatusMessage({ type: "error", text: e.message });
     } finally {
       setBulkActing(false);
+      setBulkActionType(null);
     }
   };
 
@@ -419,6 +426,7 @@ export default function DevControlCenter() {
     if (!confirmUnlink) return;
 
     setBulkActing(true);
+    setBulkActionType("unlink");
     try {
       const selectedBatches = items.filter((b) => selectedIds.has(getItemIdentifier(b)));
       const batchIds = selectedBatches.map((b) => b.batchId);
@@ -431,7 +439,7 @@ export default function DevControlCenter() {
       const data = await res.json();
       if (data.success) {
         setStatusMessage({ type: "success", text: data.message });
-        fetchEntities(activeTab, searchQuery);
+        await fetchEntities(activeTab, searchQuery, true);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Bulk unlinking failed." });
       }
@@ -439,6 +447,7 @@ export default function DevControlCenter() {
       setStatusMessage({ type: "error", text: e.message });
     } finally {
       setBulkActing(false);
+      setBulkActionType(null);
     }
   };
 
@@ -450,6 +459,7 @@ export default function DevControlCenter() {
     if (!confirmRole) return;
 
     setBulkActing(true);
+    setBulkActionType("role");
     try {
       const ids = Array.from(selectedIds).map(Number);
       const res = await fetch("/api/dev/entities", {
@@ -467,7 +477,7 @@ export default function DevControlCenter() {
           type: "success",
           text: `Successfully updated role to ${bulkRole} for ${data.count} users & syncing smart contract roles on Sepolia in background.`,
         });
-        fetchEntities(activeTab, searchQuery);
+        await fetchEntities(activeTab, searchQuery, true);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Bulk role update failed." });
       }
@@ -475,6 +485,7 @@ export default function DevControlCenter() {
       setStatusMessage({ type: "error", text: e.message });
     } finally {
       setBulkActing(false);
+      setBulkActionType(null);
     }
   };
 
@@ -538,7 +549,7 @@ export default function DevControlCenter() {
     if (!confirm(`DELETE record #${id} from ${entity}?\n\nCascading cleanup will safely detach or remove dependent links in the database.`)) {
       return;
     }
-    setLoading(true);
+    setDeletingRowId(id);
     try {
       const res = await fetch(`/api/dev/entities?entity=${entity}&id=${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -546,14 +557,14 @@ export default function DevControlCenter() {
       const data = await res.json();
       if (data.success) {
         setStatusMessage({ type: "success", text: `Successfully deleted #${id} from ${entity}.` });
-        fetchEntities(activeTab, searchQuery);
+        await fetchEntities(activeTab, searchQuery, true);
       } else {
         setStatusMessage({ type: "error", text: data.error || "Failed to delete record." });
       }
     } catch (e: any) {
       setStatusMessage({ type: "error", text: e.message });
     } finally {
-      setLoading(false);
+      setDeletingRowId(null);
     }
   };
 
@@ -902,6 +913,20 @@ export default function DevControlCenter() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {/* Loader status indicator during bulk action */}
+                {bulkActing && (
+                  <div className="flex items-center gap-1.5 bg-black/50 text-amber-300 font-semibold px-2.5 py-1 rounded-lg border border-amber-500/30 text-xs shadow-inner">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                    <span>
+                      {bulkActionType === "delete"
+                        ? `Deleting ${selectedIds.size} records...`
+                        : bulkActionType === "unlink"
+                        ? `Unlinking ${selectedIds.size} batches...`
+                        : "Applying changes..."}
+                    </span>
+                  </div>
+                )}
+
                 {/* Bulk Role change if Users */}
                 {activeTab === "users" && (
                   <div className="flex items-center gap-1.5 bg-stone-900 border border-amber-500/40 rounded-lg px-2 py-1">
@@ -909,7 +934,8 @@ export default function DevControlCenter() {
                     <select
                       value={bulkRole}
                       onChange={(e) => setBulkRole(e.target.value)}
-                      className="bg-transparent text-amber-300 font-semibold focus:outline-none text-xs"
+                      disabled={bulkActing}
+                      className="bg-transparent text-amber-300 font-semibold focus:outline-none text-xs disabled:opacity-50"
                     >
                       <option value="BEEKEEPER">BEEKEEPER</option>
                       <option value="PROCESSOR">PROCESSOR</option>
@@ -922,9 +948,12 @@ export default function DevControlCenter() {
                     <button
                       onClick={handleBulkChangeRole}
                       disabled={bulkActing}
-                      className="bg-amber-500 hover:bg-amber-400 text-black px-2 py-0.5 rounded text-[11px] font-bold transition-all disabled:opacity-50"
+                      className="flex items-center gap-1 bg-amber-500 hover:bg-amber-400 text-black px-2 py-0.5 rounded text-[11px] font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Apply
+                      {bulkActing && bulkActionType === "role" ? (
+                        <RefreshCw className="w-3 h-3 animate-spin text-black" />
+                      ) : null}
+                      <span>Apply</span>
                     </button>
                   </div>
                 )}
@@ -934,10 +963,18 @@ export default function DevControlCenter() {
                   <button
                     onClick={handleBulkUnlinkBlockchain}
                     disabled={bulkActing}
-                    className="flex items-center gap-1.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50"
+                    className="flex items-center gap-1.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Link2Off className="w-3.5 h-3.5" />
-                    <span>Unlink Chain ({selectedIds.size})</span>
+                    {bulkActing && bulkActionType === "unlink" ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Link2Off className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {bulkActing && bulkActionType === "unlink"
+                        ? `Unlinking (${selectedIds.size})...`
+                        : `Unlink Chain (${selectedIds.size})`}
+                    </span>
                   </button>
                 )}
 
@@ -945,16 +982,25 @@ export default function DevControlCenter() {
                 <button
                   onClick={handleBulkDelete}
                   disabled={bulkActing}
-                  className="flex items-center gap-1.5 bg-red-700 hover:bg-red-600 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50"
+                  className="flex items-center gap-1.5 bg-red-700 hover:bg-red-600 text-white font-semibold px-3 py-1 rounded-lg shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete Selected ({selectedIds.size})</span>
+                  {bulkActing && bulkActionType === "delete" ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {bulkActing && bulkActionType === "delete"
+                      ? `Deleting (${selectedIds.size})...`
+                      : `Delete Selected (${selectedIds.size})`}
+                  </span>
                 </button>
 
                 {/* Deselect All */}
                 <button
                   onClick={() => setSelectedIds(new Set())}
-                  className="text-stone-400 hover:text-white px-2 py-1 transition-colors"
+                  disabled={bulkActing}
+                  className="text-stone-400 hover:text-white px-2 py-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Clear Selection
                 </button>
@@ -1012,7 +1058,29 @@ export default function DevControlCenter() {
                 )}
               </div>
             ) : (
-              <div className="border border-stone-800 rounded-xl overflow-hidden bg-stone-900/20 shadow-xl">
+              <div className="relative border border-stone-800 rounded-xl overflow-hidden bg-stone-900/20 shadow-xl">
+                {/* Overlay Loader during Bulk Action */}
+                {bulkActing && (
+                  <div className="absolute inset-0 bg-stone-950/75 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center gap-3 animate-in fade-in duration-150">
+                    <div className="bg-stone-900/95 border border-stone-700/80 px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3.5 text-stone-200">
+                      <RefreshCw className="w-5 h-5 animate-spin text-red-400 shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-white">
+                          {bulkActionType === "delete"
+                            ? `Deleting ${selectedIds.size} record${selectedIds.size > 1 ? "s" : ""}...`
+                            : bulkActionType === "unlink"
+                            ? `Unlinking ${selectedIds.size} blockchain reference${selectedIds.size > 1 ? "s" : ""}...`
+                            : "Updating selected records..."}
+                        </p>
+                        <p className="text-xs text-stone-400 mt-0.5">
+                          {bulkActionType === "delete"
+                            ? "Cascading database cleanup in progress, please wait"
+                            : "Communicating with database, please wait"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-stone-900/70 border-b border-stone-800 text-stone-400 font-mono text-[11px] uppercase tracking-wider">
@@ -1136,10 +1204,15 @@ export default function DevControlCenter() {
                                 {/* Delete Button */}
                                 <button
                                   onClick={() => handleDeleteItem(activeTab, id)}
+                                  disabled={deletingRowId === id || bulkActing}
                                   title="Delete record with cascading cleanup"
-                                  className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-800 text-red-400 hover:text-white border border-red-800/40 transition-colors"
+                                  className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-800 text-red-400 hover:text-white border border-red-800/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {deletingRowId === id ? (
+                                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-red-400" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
                                 </button>
                               </div>
                             )}
