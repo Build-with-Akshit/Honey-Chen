@@ -131,7 +131,7 @@ export function WalletModeBadge({
               )}
             </button>
             <Link
-              href="/dashboard/profile"
+              href="/dashboard/profile#bind-wallet"
               className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/50 text-amber-900 font-bold text-xs transition-colors"
             >
               Profile

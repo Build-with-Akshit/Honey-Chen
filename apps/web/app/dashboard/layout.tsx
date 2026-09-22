@@ -852,7 +852,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               // Case 1: Account has NO wallet bound yet
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <Link
-                  href="/dashboard/profile"
+                  href="/dashboard/profile#bind-wallet"
+                  onClick={(e) => {
+                    if (pathname === "/dashboard/profile") {
+                      e.preventDefault();
+                      const el = document.getElementById("bind-wallet");
+                      if (el) {
+                        el.scrollIntoView({ behavior: "smooth", block: "center" });
+                        el.classList.add("ring-3", "ring-amber-500", "ring-offset-2");
+                        setTimeout(() => el.classList.remove("ring-3", "ring-amber-500", "ring-offset-2"), 2500);
+                      }
+                    }
+                  }}
                   className={`inline-flex h-9 items-center justify-center gap-2 rounded-lg px-2.5 sm:px-3.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
                     wallet.isConnected
                       ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"

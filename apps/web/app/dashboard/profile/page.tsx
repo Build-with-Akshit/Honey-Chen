@@ -68,6 +68,31 @@ export default function ProfilePage() {
     };
   }, []);
 
+  // Auto-scroll to Web3 Wallet Binding section if requested via URL hash (#bind-wallet)
+  useEffect(() => {
+    const scrollToWallet = () => {
+      if (typeof window !== "undefined") {
+        const hash = window.location.hash;
+        if (hash === "#bind-wallet" || hash === "#wallet") {
+          setTimeout(() => {
+            const el = document.getElementById("bind-wallet");
+            if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "center" });
+              el.classList.add("ring-3", "ring-amber-500", "ring-offset-2");
+              setTimeout(() => {
+                el.classList.remove("ring-3", "ring-amber-500", "ring-offset-2");
+              }, 2500);
+            }
+          }, 200);
+        }
+      }
+    };
+
+    scrollToWallet();
+    window.addEventListener("hashchange", scrollToWallet);
+    return () => window.removeEventListener("hashchange", scrollToWallet);
+  }, []);
+
   const handleEditClick = () => {
     setPhoneInput(user?.phone ? formatLocalPhoneInput(user.phone) : "");
     setCurrentPassword("");
@@ -666,7 +691,7 @@ export default function ProfilePage() {
           </Card>
 
           {/* 4. Web3 Identity (Blockchain Signature & Traceability) */}
-          <Card className="p-6 space-y-4 shadow-sm border border-[var(--line)]">
+          <Card id="bind-wallet" className="p-6 space-y-4 shadow-sm border border-[var(--line)] transition-all duration-500">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
               <div className="flex items-center gap-2">
                 <Wallet size={18} className="text-amber-600" />
