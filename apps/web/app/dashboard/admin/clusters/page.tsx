@@ -100,10 +100,6 @@ export default function AdminClustersPage() {
               <h1 className="text-2xl lg:text-3xl font-black text-amber-950 tracking-tight">
                 KVIC Beekeeping Clusters Directorate
               </h1>
-              <span className="flex items-center gap-2 bg-amber-500/20 text-amber-900 border border-amber-300/80 text-xs font-extrabold px-3 py-1 rounded-full shadow-2xs">
-                <span>🏛️</span>
-                MINISTRY OF MSME • GOVT OF INDIA
-              </span>
             </div>
             <p className="text-xs text-amber-900/70 mt-2 max-w-2xl leading-relaxed">
               Institutional oversight portal for the National Honey Mission. Tracking <strong>{totalHivesCount.toLocaleString()}</strong> registered bee
@@ -131,7 +127,6 @@ export default function AdminClustersPage() {
           </span>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-amber-950">{totalBeekeepersCount.toLocaleString()}</span>
-            <span className="text-emerald-700 font-bold text-[11px]">{totalBeekeepersCount > 0 ? "Active Registry" : "0 Registered"}</span>
           </div>
           <p className="text-[10px] text-gray-500">Beneficiaries with digital credentials</p>
         </div>
@@ -142,7 +137,6 @@ export default function AdminClustersPage() {
           </span>
           <div className="flex flex-col items-baseline justify-between md:flex-row">
             <span className="text-2xl font-black text-emerald-800">{totalHivesCount.toLocaleString()}</span>
-            <span className="badge badge-verified !min-h-1 !text-[9px]">{totalHivesCount > 0 ? "Edge Sensors Synced" : "0 Sensors"}</span>
           </div>
           <p className="text-[10px] text-gray-500">ESP32 & IoT telemetry monitoring</p>
         </div>
@@ -152,8 +146,7 @@ export default function AdminClustersPage() {
             National Honey Harvested
           </span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-amber-800">{totalProduction} MT</span>
-            <span className="text-[10px] text-amber-700 font-bold">Metric Tons</span>
+            <span className="text-2xl font-black text-amber-800">{totalProduction} Metric Tons</span>
           </div>
           <p className="text-[10px] text-gray-500">100% On-chain batch anchored</p>
         </div>
@@ -178,11 +171,10 @@ export default function AdminClustersPage() {
             <button
               key={st}
               onClick={() => setSelectedState(st)}
-              className={`px-3 py-1 rounded-xl font-bold transition-all ${
-                selectedState === st
-                  ? "bg-amber-800 text-white shadow-xs"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-              }`}
+              className={`px-3 py-1 rounded-xl font-bold transition-all ${selectedState === st
+                ? "bg-amber-800 text-white shadow-xs"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                }`}
             >
               {st === "ALL" ? "All States (National)" : st}
             </button>
@@ -219,9 +211,8 @@ export default function AdminClustersPage() {
             return (
               <div
                 key={cluster.id}
-                className={`card p-5 bg-white space-y-4 border transition-all hover:shadow-md ${
-                  isAlert ? "border-amber-300 bg-amber-50/20" : "border-gray-200"
-                }`}
+                className={`card p-5 bg-white space-y-4 border transition-all hover:shadow-md ${isAlert ? "border-amber-300 bg-amber-50/20" : "border-gray-200"
+                  }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -234,13 +225,12 @@ export default function AdminClustersPage() {
                     </div>
                   </div>
                   <span
-                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
-                      cluster.status === "OPTIMAL"
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : cluster.status === "ACTION_REQUIRED"
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${cluster.status === "OPTIMAL"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : cluster.status === "ACTION_REQUIRED"
                         ? "bg-red-50 text-red-800 border-red-200 animate-pulse"
                         : "bg-amber-50 text-amber-800 border-amber-200"
-                    }`}
+                      }`}
                   >
                     {cluster.status}
                   </span>
@@ -265,26 +255,24 @@ export default function AdminClustersPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-gray-500">Colony Health Index:</span>
                     <span
-                      className={`font-black ${
-                        cluster.avgHealth >= 85
-                          ? "text-emerald-700"
-                          : cluster.avgHealth >= 80
+                      className={`font-black ${cluster.avgHealth >= 85
+                        ? "text-emerald-700"
+                        : cluster.avgHealth >= 80
                           ? "text-amber-700"
                           : "text-red-600"
-                      }`}
+                        }`}
                     >
                       {cluster.avgHealth}%
                     </span>
                   </div>
                   <div className="health-bar h-2">
                     <div
-                      className={`health-bar-fill ${
-                        cluster.avgHealth >= 85
-                          ? "bg-emerald-500"
-                          : cluster.avgHealth >= 80
+                      className={`health-bar-fill ${cluster.avgHealth >= 85
+                        ? "bg-emerald-500"
+                        : cluster.avgHealth >= 80
                           ? "bg-amber-500"
                           : "bg-red-500"
-                      }`}
+                        }`}
                       style={{ width: `${cluster.avgHealth}%` }}
                     />
                   </div>
