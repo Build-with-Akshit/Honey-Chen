@@ -500,45 +500,6 @@ export default function BeekeeperBatchesPage() {
                 </div>
               </div>
 
-              {/* WALLET AUTHORIZATION */}
-              <div>
-                <p className="text-[10px] font-bold tracking-wider uppercase text-gray-400 mb-1.5">
-                  Wallet Authorization
-                </p>
-
-                {wallet.isConnected ? (
-                  <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold">
-                        ✓
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold text-emerald-900">
-                          Wallet connected: <span className="font-mono">{wallet.shortAddress || (wallet.address ? `${wallet.address.slice(0, 6)}...${wallet.address.slice(-4)}` : "")}</span>
-                        </p>
-                        <p className="text-[11px] text-emerald-700">Ready to authorize transfer</p>
-                      </div>
-                    </div>
-                    <MetaMaskIcon className="w-5 h-5 opacity-80" />
-                  </div>
-                ) : (
-                  <div className="p-3.5 rounded-xl border border-gray-200 bg-gray-50/60 text-center space-y-2">
-                    <div>
-                      <p className="text-xs font-bold text-gray-800">Connect your wallet</p>
-                      <p className="text-[11px] text-gray-500">Your wallet is used to authorize this transfer.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => wallet.connect()}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-50 hover:border-gray-300 shadow-xs transition-colors cursor-pointer w-full"
-                    >
-                      <MetaMaskIcon className="w-4 h-4" />
-                      <span>Connect MetaMask</span>
-                    </button>
-                    <p className="text-[10px] text-gray-400">You’ll be asked to approve the transaction in MetaMask.</p>
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Footer */}
@@ -552,8 +513,8 @@ export default function BeekeeperBatchesPage() {
               </button>
               <button
                 type="button"
-                onClick={handleTransfer}
-                disabled={transferring || usersLoading || (!wallet.isConnected && !wallet.address)}
+                onClick={!wallet.isConnected ? () => wallet.connect() : handleTransfer}
+                disabled={transferring || usersLoading}
                 className="flex-1 py-2 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {transferring ? (
