@@ -615,8 +615,15 @@ export default function BeekeeperBatchesPage() {
                         ? `${window.location.origin}/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
                         : `https://honey-chan.vercel.app/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
                     }
-                    size={130}
+                    size={160}
                     level="H"
+                    includeMargin={true}
+                    imageSettings={{
+                      src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d97706'><path d='M12 2l8 4.5v9L12 20l-8-4.5v-9L12 2z'/><path d='M12 6a3 3 0 0 1 3 3c0 2-3 5-3 5s-3-3-3-5a3 3 0 0 1 3-3z' fill='%23ffffff'/></svg>",
+                      height: 28,
+                      width: 28,
+                      excavate: true,
+                    }}
                   />
                 </div>
 
