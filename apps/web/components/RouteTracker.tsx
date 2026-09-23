@@ -11,13 +11,9 @@ export default function RouteTracker() {
     if (!pathname) return;
 
     try {
-      if (pathname !== "/scan") {
-        sessionStorage.setItem("honeychain_last_page", pathname);
-        if (pathname.startsWith("/dashboard")) {
-          sessionStorage.setItem("honeychain_last_dashboard", pathname);
-        }
-      } else if (prevRef.current && prevRef.current !== "/scan") {
-        sessionStorage.setItem("honeychain_last_page", prevRef.current);
+      sessionStorage.setItem("honeychain_last_page", pathname);
+      if (pathname.startsWith("/dashboard")) {
+        sessionStorage.setItem("honeychain_last_dashboard", pathname);
       }
     } catch {
       // Ignore storage errors (private browsing / disabled cookies)

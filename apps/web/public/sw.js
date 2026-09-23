@@ -17,7 +17,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((c) => c.addAll(["/offline.html", "/scan"]))
+      .then((c) => c.addAll(["/offline.html", "/trace"]))
       .then(() => self.skipWaiting())
   );
 });
