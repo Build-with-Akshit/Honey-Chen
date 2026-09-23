@@ -173,7 +173,7 @@ export default function ConsumerTraceBoard() {
                 className="absolute inset-y-1.5 right-1.5 px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1 transition-colors border border-amber-300/70 cursor-pointer shadow-2xs"
                 title={isHi ? "कैमरे से स्कैन करें" : "Scan with Camera"}
               >
-              <span>{isHi ? "पासपोर्ट खोजें" : "Trace Honey"}</span>
+              <span>{isHi ? "ट्रेस हनी" : "Trace Honey"}</span>
               </button>
             </div>
           </form>

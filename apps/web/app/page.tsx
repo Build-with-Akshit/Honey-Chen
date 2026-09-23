@@ -221,9 +221,9 @@ export default function Home() {
             type="submit"
             disabled={!batchInput.trim()}
             className="absolute right-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 disabled:opacity-40 disabled:pointer-events-none text-amber-950 text-xs font-bold flex items-center gap-1 transition-all border border-amber-300/80 cursor-pointer shadow-2xs active:scale-95"
-            title={language === "hi" ? "पासपोर्ट खोजें" : "Trace Honey"}
+            title={language === "hi" ? "ट्रेस हनी" : "Trace Honey"}
           >
-            <span>{language === "hi" ? "पासपोर्ट खोजें" : "Trace Honey"}</span>
+            <span>{language === "hi" ? "ट्रेस हनी" : "Trace Honey"}</span>
           </button>
         </div>
       </form>
