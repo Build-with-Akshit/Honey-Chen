@@ -340,6 +340,13 @@ export default function ConsumerTracePage() {
       {/* ── Top Bar: Brand and Batch Identifier ── */}
       <header className="flex items-center justify-between gap-2 py-2.5 border-b border-amber-200/60 mb-3">
         <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 hover:bg-amber-100 transition-colors"
+            title="Home"
+          >
+            <AppIcon name="back" size={14} />
+          </Link>
           <Image src="/apple-icon.png" alt="HoneyChain" width={22} height={22} className="rounded-md object-contain shadow-2xs" />
           <span className="font-bold text-xs tracking-wider uppercase text-amber-900 font-[family-name:var(--font-outfit)]">
             HoneyChain

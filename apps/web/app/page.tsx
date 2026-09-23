@@ -13,9 +13,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
+import QRScannerWidget from "@/components/QRScannerWidget";
 import Footer from "@/components/Footer";
 import { ArrowRight, Store, Search } from "lucide-react";
 
@@ -36,13 +38,38 @@ function dashboardFor(role?: string) {
 }
 
 export default function Home() {
+  const router = useRouter();
   const { user, isLoading, logout } = useAuth();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
   const [mounted, setMounted] = useState(false);
+  const [batchInput, setBatchInput] = useState("");
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && scannerOpen) {
+        setScannerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [scannerOpen]);
+
+  const handleTraceSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    let id = batchInput.trim();
+    if (!id) return;
+    if (id.includes("/trace/")) {
+      id = id.split("/trace/")[1].split("?")[0].split("#")[0];
+    } else if (id.includes("/verify/")) {
+      id = id.split("/verify/")[1].split("?")[0].split("#")[0];
+    }
+    router.push(`/trace/${encodeURIComponent(id)}`);
+  };
 
   const header = (
     <>
@@ -173,17 +200,48 @@ export default function Home() {
         </p>
       </div>
 
-      {/* Action Buttons */}
-      <div className="mt-4">
-        {/*Consumer Trace Board */}
-        <Link
-          href="/trace"
-          className="group w-full bg-white hover:bg-gray-50 active:scale-[0.99] text-gray-800 hover:text-amber-900 border border-gray-200 hover:border-gray-300 py-3 px-5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 text-center cursor-pointer"
+      {/* Batch ID Input Form */}
+      <form onSubmit={handleTraceSubmit} className="mt-4 w-full">
+        <div className="relative flex items-center">
+          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+            <Search size={18} />
+          </div>
+          <input
+            type="text"
+            value={batchInput}
+            onChange={(e) => setBatchInput(e.target.value)}
+            placeholder={
+              language === "hi"
+                ? "बैच नंबर लिखें (उदा. HC-2026-350525)"
+                : "Enter Batch ID (e.g. HC-2026-350525)"
+            }
+            className="w-full pl-10 pr-28 py-3 bg-stone-50/70 hover:bg-white focus:bg-white border-2 border-amber-200/90 rounded-2xl text-xs sm:text-sm font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-amber-500 shadow-xs transition-all"
+          />
+          <button
+            type="submit"
+            disabled={!batchInput.trim()}
+            className="absolute right-1.5 px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 disabled:opacity-40 disabled:pointer-events-none text-amber-950 text-xs font-bold flex items-center gap-1 transition-all border border-amber-300/80 cursor-pointer shadow-2xs active:scale-95"
+            title={language === "hi" ? "पासपोर्ट खोजें" : "Trace Honey"}
+          >
+            <span>{language === "hi" ? "पासपोर्ट खोजें" : "Trace Honey"}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Small text button below it: Scan with camera instead */}
+      <div className="mt-3 flex items-center justify-center">
+        <button
+          type="button"
+          onClick={() => setScannerOpen(true)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 hover:text-amber-950 underline decoration-amber-400 underline-offset-4 hover:decoration-amber-700 transition-colors cursor-pointer py-1 px-2 rounded-lg hover:bg-amber-50/80 active:scale-95"
         >
-          <Search size={15} className="text-gray-500 group-hover:text-amber-700 shrink-0" />
-          <span>{language === "hi" ? "उपभोक्ता ट्रेस बोर्ड खोलें" : "Open Consumer Trace Board"}</span>
-          <ArrowRight size={14} className="text-gray-400 group-hover:text-amber-700 transition-transform duration-200 group-hover:translate-x-0.5 shrink-0" />
-        </Link>
+          <AppIcon name="scan" size={15} ariaLabel="" />
+          <span>
+            {language === "hi"
+              ? "इसके बजाय कैमरे से स्कैन करें"
+              : "Scan with camera instead"}
+          </span>
+        </button>
       </div>
     </section>
   );
@@ -324,6 +382,58 @@ export default function Home() {
 
       {/* Screen Bottom Full-Width Footer */}
       <Footer />
+
+      {/* ── Live Camera QR Scanner Modal ── */}
+      {scannerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border-2 border-amber-300/80 overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-500/10 text-amber-800 flex items-center justify-center border border-amber-500/20 shadow-xs">
+                  <AppIcon name="scan" size={20} ariaLabel="" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 leading-tight">
+                    {language === "hi" ? "जार QR कोड स्कैन करें" : "Scan Honey Jar QR"}
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    {language === "hi"
+                      ? "शहद की बोतल पर लगा QR कोड कैमरे के सामने लाएं"
+                      : "Point camera at honey bottle QR or upload code"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScannerOpen(false)}
+                className="h-8 w-8 rounded-full bg-white hover:bg-gray-100 text-gray-400 hover:text-gray-700 flex items-center justify-center border border-gray-200 transition-colors shadow-2xs cursor-pointer"
+                aria-label="Close scanner"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body with QRScannerWidget */}
+            <div className="p-4 sm:p-6 bg-amber-50/20 max-h-[80vh] overflow-y-auto">
+              <QRScannerWidget
+                defaultOpen={true}
+                showDemoBatches={true}
+                onScanSuccess={(scannedBatchId) => {
+                  setScannerOpen(false);
+                  let id = scannedBatchId.trim();
+                  if (id.includes("/trace/")) {
+                    id = id.split("/trace/")[1].split("?")[0].split("#")[0];
+                  } else if (id.includes("/verify/")) {
+                    id = id.split("/verify/")[1].split("?")[0].split("#")[0];
+                  }
+                  router.push(`/trace/${encodeURIComponent(id)}`);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
