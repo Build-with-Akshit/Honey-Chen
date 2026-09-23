@@ -36,7 +36,7 @@ export default function BeekeeperAIPage() {
   const { language } = useLanguage();
   const isHi = language === "hi";
   const { user } = useAuth();
-  const userName = user?.name || "Akshit Gupta";
+  const userName = user?.name || "Beekeeper";
 
   const [hives, setHives] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
