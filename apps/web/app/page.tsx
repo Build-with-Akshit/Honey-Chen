@@ -114,11 +114,6 @@ export default function Home() {
           <Store size={17} className=" text-[#5C3A16]" />
           {t("land.nav.marketplace")}
         </Link>
-
-        <Link href="/trace" className="nav-link !border-0 inline-flex items-center gap-1">
-          <span>🔍</span>
-          <span>{t("land.traceBoard") || "Trace Board"}</span>
-        </Link>
         {/* Language change button */}
         <button
           type="button"
@@ -251,23 +246,27 @@ export default function Home() {
       {(
         [
           [
-            "store",
-            "/marketplace",
-            "land.marketplace",
-            "land.sub",
-            language === "hi" ? "शहद बाज़ार खोलें" : "Explore Marketplace",
+            "login",
+            "/login",
+            language === "hi" ? "पोर्टल लॉगिन" : "Portal Login",
+            language === "hi"
+              ? "मधुमक्खी पालक, प्रोसेसर, लैब व एडमिन डैशबोर्ड"
+              : "Beekeeper, processor, lab & admin dashboard",
+            language === "hi" ? "लॉग इन करें" : "Go to Login",
           ],
           [
-            "verify",
-            "/trace",
-            "land.traceBoard",
-            "land.tile.traceBoardSub",
-            language === "hi" ? "ट्रेस बोर्ड खोलें" : "Open Trace Board",
+            "store",
+            "/marketplace",
+            language === "hi" ? "शहद बाज़ार" : "Marketplace",
+            language === "hi"
+              ? "छत्ते से बोतल तक — हर कदम दर्ज"
+              : "Hive to bottle — every step recorded",
+            language === "hi" ? "शहद बाज़ार खोलें" : "Explore Marketplace",
           ],
         ] as [IconKey, string, string, string, string][]
-      ).map(([icon, href, titleKey, subKey, actionText]) => (
+      ).map(([icon, href, title, sub, actionText]) => (
         <Link
-          key={href + titleKey}
+          key={href + title}
           href={href}
           className="card card-interactive flex-1 p-5 sm:p-6 group flex flex-col justify-between hover:border-amber-400 hover:shadow-md transition-all duration-200 cursor-pointer"
         >
@@ -285,10 +284,10 @@ export default function Home() {
               </span>
             </div>
             <span className="block text-[19px] font-semibold text-gray-900 group-hover:text-amber-900 transition-colors">
-              {t(titleKey)}
+              {title}
             </span>
             <span className="mt-1.5 block text-[14px] leading-relaxed" style={{ color: "var(--ink-soft)" }}>
-              {t(subKey)}
+              {sub}
             </span>
           </div>
 

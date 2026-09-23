@@ -43,6 +43,7 @@ import {
   ArrowLeft,
   Bell,
   CircleHelp,
+  LogIn,
   LogOut,
   Languages,
   Wallet,
@@ -89,6 +90,7 @@ export type IconKey =
   | "back"
   | "bell"
   | "help"
+  | "login"
   | "logout"
   | "language"
   | "wallet"
@@ -131,6 +133,7 @@ const ICONS: Record<IconKey, LucideIcon> = {
   back: ArrowLeft,
   bell: Bell,
   help: CircleHelp,
+  login: LogIn,
   logout: LogOut,
   language: Languages,
   wallet: Wallet,
@@ -175,6 +178,7 @@ const LABELS: Record<IconKey, { hi: string; en: string }> = {
   back: { hi: "पीछे", en: "Back" },
   bell: { hi: "सूचना", en: "Alerts" },
   help: { hi: "मदद", en: "Help" },
+  login: { hi: "लॉग इन", en: "Log in" },
   logout: { hi: "बाहर", en: "Log out" },
   language: { hi: "भाषा", en: "Language" },
   wallet: { hi: "वॉलेट", en: "Wallet" },
