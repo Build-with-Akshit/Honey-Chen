@@ -797,7 +797,7 @@ export default function BeeBot({
   }
 
   return createPortal(
-    <>
+    <div className="no-print print:hidden" data-beebot-portal="true">
       {/* ─── 1. Floating Movable Circular Avatar Bubble ─────────────────── */}
       {!chatBubbleOpen && (
         <div
@@ -817,7 +817,7 @@ export default function BeeBot({
           }
           className={`fixed z-50 select-none ${
             !bubblePos ? "bottom-22 right-4 md:bottom-6 md:right-6" : ""
-          } cursor-grab active:cursor-grabbing group touch-none animate-in fade-in duration-200`}
+          } cursor-grab active:cursor-grabbing group touch-none animate-in fade-in duration-200 no-print print:hidden`}
           title="Bee Bot (Click to chat, Drag to move)"
           aria-label="Bee Bot Chat"
         >
@@ -843,7 +843,7 @@ export default function BeeBot({
       {/* ─── 2. Floating ChatGPT Light Window ─────────────────────────── */}
       {chatBubbleOpen && (
         <div
-          className={`fixed z-50 transition-all duration-300 flex overflow-hidden shadow-2xl ${
+          className={`fixed z-50 transition-all duration-300 flex overflow-hidden shadow-2xl no-print print:hidden ${
             isFullScreen
               ? "inset-0 rounded-none bg-[#fbfbfb] text-gray-800"
               : "inset-x-2 bottom-2 top-14 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[min(96vw,1140px)] sm:h-[min(88vh,760px)] rounded-2xl sm:rounded-3xl border border-gray-200/90 bg-[#fbfbfb] text-gray-800 animate-in fade-in zoom-in-95"
@@ -1650,7 +1650,7 @@ export default function BeeBot({
           </div>
         </div>
       )}
-    </>,
+    </div>,
     document.body
   );
 }

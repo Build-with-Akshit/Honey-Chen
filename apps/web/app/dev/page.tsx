@@ -76,7 +76,7 @@ const ENTITY_CONFIGS: {
   { key: "clusters", label: "Clusters", icon: Building2, description: "KVIC regional apiary clusters & directorates", color: "from-purple-500 to-violet-600" },
   { key: "qualityTests", label: "Lab Tests", icon: FlaskConical, description: "NABL lab parameters, purity & certificates", color: "from-cyan-500 to-blue-600" },
   { key: "events", label: "Supply Chain", icon: Activity, description: "Chronological custody events & transaction hashes", color: "from-rose-500 to-red-600" },
-  { key: "jars", label: "Jar Units", icon: Layers, description: "Serialized consumer jars & packing units", color: "from-amber-600 to-yellow-600" },
+  { key: "jars", label: "Honey Bottles", icon: Layers, description: "Serialized consumer honey bottles & packaging units", color: "from-amber-600 to-yellow-600" },
   { key: "scans", label: "QR Scans", icon: QrCode, description: "Consumer verification scan telemetry", color: "from-fuchsia-500 to-pink-600" },
   { key: "sensors", label: "IoT Telemetry", icon: Cpu, description: "Live temperature, humidity & acoustic readings", color: "from-sky-500 to-cyan-600" },
   { key: "ai", label: "AI Predictions", icon: Sparkles, description: "XGBoost colony health & productivity forecasts", color: "from-emerald-600 to-green-700" },
@@ -1303,7 +1303,7 @@ function renderTableHeaders(tab: EntityKey) {
     case "jars":
       return (
         <>
-          <th className="py-3 px-3">Jar Serial</th>
+          <th className="py-3 px-3">Bottle Serial</th>
           <th className="py-3 px-3">Batch</th>
           <th className="py-3 px-3">Net Wt</th>
           <th className="py-3 px-3">Scans</th>

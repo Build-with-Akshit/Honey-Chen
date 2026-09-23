@@ -612,8 +612,8 @@ export default function BeekeeperBatchesPage() {
                   <QRCodeSVG
                     value={
                       typeof window !== "undefined"
-                        ? `${window.location.origin}/verify/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
-                        : `https://honey-chan.vercel.app/verify/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        ? `${window.location.origin}/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        : `https://honey-chan.vercel.app/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
                     }
                     size={130}
                     level="H"

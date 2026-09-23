@@ -728,6 +728,7 @@ textarea:focus {
 
   /* Suppress all interactive dashboard chrome, sidebars, headers, footers & floating elements */
   .no-print,
+  [data-beebot-portal],
   aside,
   header,
   footer,

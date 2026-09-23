@@ -285,14 +285,11 @@ export default function BeekeeperHivesPage() {
               <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
                 {isHi ? "मेरे स्मार्ट मधुमक्खी छत्ते" : "My Smart Beehives"}
               </h1>
-              <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
-                KVIC Honey Mission
-              </span>
             </div>
             <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
               {isHi
                 ? "ESP32-WROOM डुअल-प्रोब तापमान, नमी और 4-पॉइंट प्रीसिजन लोड सेल टेलीमेट्री से सुसज्जित।"
-                : "Equipped with ESP32-WROOM dual-probe temperature, humidity, and 4-point precision hive scale telemetry."}
+                : "Equipped with ESP32-WROOM dual-probe temperature and humidity"}
             </p>
           </div>
 
