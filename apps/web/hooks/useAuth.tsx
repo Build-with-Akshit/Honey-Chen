@@ -72,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const saved = localStorage.getItem("honeychain_user");
       if (saved) {
         setUser(JSON.parse(saved));
+        setIsLoading(false);
       }
     } catch (e) {}
 

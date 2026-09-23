@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   MapPin,
-  ShieldCheck,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
@@ -323,10 +322,6 @@ export default function BeekeeperHivesPage() {
         <div className="p-6 md:p-8 rounded-3xl bg-white border-2 border-amber-300 shadow-xl space-y-5 page-enter">
           <div className="flex items-start justify-between pb-3.5 border-b border-amber-200/80">
             <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold border border-amber-300 mb-1.5">
-                <ShieldCheck size={13} className="text-amber-700" />
-                <span>KVIC Honey Mission • Smart Apiary Protocol</span>
-              </div>
               <h2 className="font-black text-lg text-amber-950 flex items-center gap-2 font-[family-name:var(--font-outfit)]">
                 <span>➕</span> {isHi ? "स्मार्ट बी-बॉक्स पंजीकृत करें" : "Register Smart Bee Box"}
               </h2>
@@ -493,7 +488,7 @@ export default function BeekeeperHivesPage() {
                 <span>
                   {gpsDetecting
                     ? (isHi ? "खोज रहे हैं..." : "Detecting...")
-                    : (isHi ? "📍 लाइव GPS लॉक करें" : "📍 Auto-Detect Live GPS")}
+                    : (isHi ? "लाइव GPS लॉक करें" : "Auto-Detect Live GPS")}
                 </span>
               </button>
             </div>
@@ -564,18 +559,12 @@ export default function BeekeeperHivesPage() {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-amber-200">
-              <span className="text-[11px] text-gray-500">
-                {isHi
-                  ? "✓ पंजीकरण के बाद ब्लॉकचेन व IoT टेलीमेट्री स्वतः सक्रिय होगी।"
-                  : "✓ Telemetry & cryptographic origin link activate immediately."}
-              </span>
-              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 text-xs font-bold text-amber-900/80 hover:text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer transition-colors"
-                >
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-amber-200">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="px-4 py-2.5 text-xs font-bold text-amber-900/80 hover:text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer transition-colors"
+              >
                   {isHi ? "रद्द करें" : "Cancel"}
                 </button>
                 <button
@@ -593,7 +582,6 @@ export default function BeekeeperHivesPage() {
                   )}
                 </button>
               </div>
-            </div>
           </form>
         </div>
       )}
@@ -683,7 +671,7 @@ export default function BeekeeperHivesPage() {
               {filteredHives.map((hive) => {
                 const temp = hive.latestReading?.temperature ?? 34.2;
                 const hum = hive.latestReading?.humidity ?? 64.8;
-                const weight = hive.latestReading?.weight ?? 38.45;
+                const weight = hive.latestReading?.weight ?? 20.5;
                 const numWeight = typeof weight === "number" ? weight : parseFloat(String(weight)) || 0;
                 const health = hive.healthScore ?? 92;
                 const isReady = numWeight >= 38.0;
@@ -851,19 +839,30 @@ export default function BeekeeperHivesPage() {
                         </Link>
                       ) : (
                         <div
-                          className="w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold text-gray-500 bg-gray-100/90 border border-gray-200 flex items-center justify-center gap-1.5 select-none"
+                          className="w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold text-amber-900 bg-amber-50/70 border border-amber-200/80 flex flex-col items-center justify-center gap-1.5 select-none"
                           title={
                             isHi
-                              ? `शहद अभी पक रहा है (वजन ${numWeight.toFixed(1)} kg — निकासी हेतु 38.0 kg आवश्यक)`
-                              : `Honey still maturing (${numWeight.toFixed(1)} kg — 38.0 kg required)`
+                              ? `शहद अभी पक रहा है (वर्तमान भार ${numWeight.toFixed(1)} kg — KVIC मानक अनुसार 38.0 kg होने पर निकासी होगी)`
+                              : `Honey maturing in super (${numWeight.toFixed(1)} kg — harvest unlocks at >= 38.0 kg per KVIC rule)`
                           }
                         >
-                          <span>⏳</span>
-                          <span>
-                            {isHi
-                              ? `शहद पक रहा है (${numWeight.toFixed(1)} / 38 kg)`
-                              : `Maturing (${numWeight.toFixed(1)} / 38 kg)`}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span>⏳</span>
+                            <span>
+                              {isHi
+                                ? `शहद पक रहा है (${numWeight.toFixed(1)} / 38.0 kg)`
+                                : `Maturing (${numWeight.toFixed(1)} / 38.0 kg)`}
+                            </span>
+                          </div>
+                          {/* Mini Progress Bar toward 38 kg */}
+                          <div className="w-full max-w-[200px] h-1.5 bg-amber-200/60 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                              style={{
+                                width: `${Math.min(100, Math.max(8, Math.round(((numWeight - 18.2) / (38.0 - 18.2)) * 100)))}%`,
+                              }}
+                            />
+                          </div>
                         </div>
                       )}
 

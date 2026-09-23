@@ -381,23 +381,23 @@ export default function AdminDashboard() {
                     <div>
                       <span className="text-[var(--text-muted)] text-[11px] block">{isHindi ? "पालक" : "Beekeepers"}</span>
                       <p className="font-semibold text-[var(--text-primary)]">
-                        {cluster.totalBeekeepers ?? cluster.beekeepers}
+                        {cluster.totalBeekeepers ?? cluster.beekeepers ?? 0}
                       </p>
                     </div>
                     <div>
                       <span className="text-[var(--text-muted)] text-[11px] block">{isHindi ? "छत्ते" : "Hives"}</span>
                       <p className="font-semibold text-[var(--text-primary)]">
-                        {(cluster.totalHives ?? cluster.hives)?.toLocaleString()}
+                        {(cluster.totalHives ?? cluster.hives ?? 0)?.toLocaleString()}
                       </p>
                     </div>
                     <div>
                       <span className="text-[var(--text-muted)] text-[11px] block">{isHindi ? "बैच" : "Batches"}</span>
-                      <p className="font-semibold text-[var(--text-primary)]">{cluster.batches}</p>
+                      <p className="font-semibold text-[var(--text-primary)]">{cluster.batches ?? 0}</p>
                     </div>
                     <div>
                       <span className="text-[var(--text-muted)] text-[11px] block">{isHindi ? "औसत स्वास्थ्य" : "Colony Health"}</span>
                       <p className="font-semibold text-emerald-700">
-                        {cluster.avgHealth ?? cluster.health ?? 92}%
+                        {cluster.avgHealth ?? cluster.health ?? 0}%
                       </p>
                     </div>
                   </div>

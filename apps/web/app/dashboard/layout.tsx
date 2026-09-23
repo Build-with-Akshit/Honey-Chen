@@ -76,13 +76,13 @@ const NAV_ITEMS: Record<
   ADMIN: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/admin", icon: LayoutDashboard },
     { label: "Organizations", labelKey: "nav.organizations", path: "/dashboard/admin/organizations", icon: Building2 },
+    { label: "Clusters", labelKey: "nav.clusters", path: "/dashboard/admin/clusters", icon: MapPin },
     { label: "All Batches", labelKey: "nav.allBatches", path: "/dashboard/admin/batches", icon: Package },
-    { label: "QR Analytics", labelKey: "nav.qrAnalytics", path: "/dashboard/admin/qr-analytics", icon: QrCode },
     { label: "IoT Monitoring", labelKey: "nav.iotMonitoring", path: "/dashboard/admin/iot-monitoring", icon: Cpu },
     { label: "Verifications", labelKey: "nav.verifications", path: "/dashboard/admin/verifications", icon: BadgeCheck },
+    { label: "QR Analytics", labelKey: "nav.qrAnalytics", path: "/dashboard/admin/qr-analytics", icon: QrCode },
     { label: "Alerts & Fraud", labelKey: "nav.alerts", path: "/dashboard/admin/alerts", icon: AlertTriangle },
     { label: "Blockchain Audit", labelKey: "nav.blockchain", path: "/dashboard/admin/blockchain", icon: FileCheck },
-    { label: "Clusters", labelKey: "nav.clusters", path: "/dashboard/admin/clusters", icon: MapPin },
   ],
   BEEKEEPER: [
     { label: "Home", labelKey: "nav.home", path: "/dashboard/beekeeper", icon: House },

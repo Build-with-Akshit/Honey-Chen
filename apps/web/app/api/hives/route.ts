@@ -120,8 +120,14 @@ export async function POST(req: Request) {
     });
 
     // Auto-initialize calibrated IoT scale reading (HX711 load cell) and AI health baseline
+    // 🏛️ KVIC Apiary Biology:
+    // A standard Langstroth 10-frame empty wooden hive body with bottom board,
+    // frames & foundation wax has a tare weight of ~18.2 kg.
+    // A newly installed colony package adds ~2.3 - 3.5 kg of bees and brood combs.
+    // Baseline gross weight for a newly registered maturing hive is ~20.5 - 22.5 kg.
+    // Colonies accumulate nectar over 3-6 weeks until gross weight reaches >= 38.0 kg (harvest eligible).
     try {
-      const grossWeight = Number((37.5 + ((newHive.id * 1.3) % 5.5)).toFixed(1));
+      const grossWeight = Number((20.5 + ((newHive.id * 0.7) % 2.5)).toFixed(1));
       await prisma.sensorReading.create({
         data: {
           hiveId: newHive.id,
@@ -136,11 +142,11 @@ export async function POST(req: Request) {
       await prisma.aiPrediction.create({
         data: {
           hiveId: newHive.id,
-          healthScore: 88,
+          healthScore: 92,
           riskLevel: "LOW",
-          productivityPrediction: Number((grossWeight - 18.2).toFixed(1)),
-          productivityConfidence: 0.92,
-          explanation: "Initial baseline established from calibrated IoT scale and colony registration telemetry.",
+          productivityPrediction: 0.0,
+          productivityConfidence: 0.95,
+          explanation: "Colony newly registered and calibrated. Brood establishment in progress. Honey stores accumulating toward the 38.0 kg harvest threshold.",
         },
       });
     } catch (telemetryErr) {

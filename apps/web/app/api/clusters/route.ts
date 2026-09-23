@@ -60,8 +60,16 @@ export async function GET() {
           labPassRate = totalTests > 0 ? Number(((passedTests / totalTests) * 100).toFixed(1)) : (totalBatches > 0 ? 100 : 0);
         }
 
+        const liveHivesCount = cluster.hives.length;
+        const beekeeperIds = new Set(
+          cluster.hives.map((h) => h.beekeeperId).filter((id): id is number => typeof id === "number" && id > 0)
+        );
+        const liveBeekeepersCount = beekeeperIds.size;
+
         return {
           ...cluster,
+          totalBeekeepers: liveBeekeepersCount,
+          totalHives: liveHivesCount,
           avgHealth,
           totalProductionTons,
           batches: totalBatches,

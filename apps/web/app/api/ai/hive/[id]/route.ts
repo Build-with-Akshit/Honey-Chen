@@ -106,7 +106,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
           .split("")
           .reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
         const pRand = (hash % 100) / 100;
-        const grossWeight = Number((34.5 + pRand * 8.5).toFixed(2));
+        const grossWeight = Number((20.5 + pRand * 2.5).toFixed(2));
         const initTemp = Number((34.2 + pRand * 1.2).toFixed(1));
         const initHum = Number((60.0 + pRand * 6.0).toFixed(1));
         const initAct = Number((0.80 + pRand * 0.16).toFixed(2));

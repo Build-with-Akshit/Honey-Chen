@@ -46,15 +46,15 @@ export default function GISMap() {
           const mapped = dbClusters.map((c: any) => {
             const district = c.district || c.name.split(" ")[0];
             const coords = DISTRICT_COORDS[district] || { lat: 28.6139, lng: 77.209 };
-            const health = c.avgHealth || 85;
+            const health = typeof c.avgHealth === "number" ? c.avgHealth : 0;
             const status = health >= 85 ? "HEALTHY" : health >= 75 ? "WARNING" : "CRITICAL";
             return {
               name: c.name,
               lat: coords.lat,
               lng: coords.lng,
-              hives: c.totalHives || c.hives?.length || 100,
+              hives: typeof c.totalHives === "number" ? c.totalHives : (Array.isArray(c.hives) ? c.hives.length : 0),
               health,
-              production: Number(c.totalProductionTons) || 3.5,
+              production: Number(c.totalProductionTons || 0),
               status,
             };
           });

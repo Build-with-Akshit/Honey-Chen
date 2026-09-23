@@ -10,6 +10,7 @@
  * No GSAP, no gradients, no emoji. Hindi-first (plan.md decision #1).
  */
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
@@ -37,6 +38,11 @@ function dashboardFor(role?: string) {
 export default function Home() {
   const { user, isLoading, logout } = useAuth();
   const { language, setLanguage, cycleLanguage, t } = useLanguage();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const header = (
     <>
@@ -97,7 +103,9 @@ export default function Home() {
           {t("lang.toggle")}
         </button>
 
-        {!isLoading && user ? (
+        {!mounted || (isLoading && !user) ? (
+          <div className="h-8 w-20 rounded-md bg-stone-200/40 animate-pulse" />
+        ) : user ? (
           <button type="button" onClick={logout} className="nav-link">
             {t("logout")}
           </button>
@@ -180,34 +188,60 @@ export default function Home() {
     </section>
   );
 
-  const entryTiles = !isLoading &&
-    !user && (
-      <>
-        {/* Desktop: 2-up tiles */}
-        <section className="mt-14 flex flex-col lg:flex-row flex  gap-4">
-          {(
-            [
-              ["hives", "/login", "I am beekeeper", "land.tile.beekeeperSub"],
-              ["store", "/marketplace", "land.marketplace", "land.sub"],
-            ] as [IconKey, string, string, string][]
-          ).map(([icon, href, titleKey, subKey]) => (
-            <Link key={href + titleKey} href={href} className="card flex-1 p-5">
+  const entryTiles = (
+    <section className="mt-14 flex flex-col lg:flex-row gap-4 animate-fade-in" aria-label="Explore HoneyChain">
+      {(
+        [
+          [
+            "store",
+            "/marketplace",
+            "land.marketplace",
+            "land.sub",
+            language === "hi" ? "शहद बाज़ार खोलें" : "Explore Marketplace",
+          ],
+          [
+            "verify",
+            "/trace",
+            "land.traceBoard",
+            "land.tile.traceBoardSub",
+            language === "hi" ? "ट्रेस बोर्ड खोलें" : "Open Trace Board",
+          ],
+        ] as [IconKey, string, string, string, string][]
+      ).map(([icon, href, titleKey, subKey, actionText]) => (
+        <Link
+          key={href + titleKey}
+          href={href}
+          className="card card-interactive flex-1 p-5 sm:p-6 group flex flex-col justify-between hover:border-amber-400 hover:shadow-md transition-all duration-200 cursor-pointer"
+        >
+          <div>
+            <div className="flex items-center justify-between mb-4">
               <span
-                className="mb-4 flex h-12 w-12 items-center justify-center border"
+                className="flex h-12 w-12 items-center justify-center border transition-all duration-200 group-hover:border-amber-400 group-hover:bg-amber-50/70 group-hover:scale-105"
                 style={{ borderColor: "var(--line-strong)", borderRadius: "var(--radius-full)" }}
                 aria-hidden
               >
                 <AppIcon name={icon} size={24} ariaLabel="" />
               </span>
-              <span className="block text-[18px] font-semibold">{t(titleKey)}</span>
-              <span className="mt-1 block text-[15px]" style={{ color: "var(--ink-soft)" }}>
-                {t(subKey)}
+              <span className="text-gray-400 group-hover:text-amber-600 transition-all duration-200 group-hover:translate-x-1">
+                <ArrowRight size={20} />
               </span>
-            </Link>
-          ))}
-        </section>
-      </>
-    );
+            </div>
+            <span className="block text-[19px] font-semibold text-gray-900 group-hover:text-amber-900 transition-colors">
+              {t(titleKey)}
+            </span>
+            <span className="mt-1.5 block text-[14px] leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+              {t(subKey)}
+            </span>
+          </div>
+
+          <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs sm:text-sm font-semibold text-amber-800/90 group-hover:text-amber-900">
+            <span>{actionText}</span>
+            <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-1 text-amber-700" />
+          </div>
+        </Link>
+      ))}
+    </section>
+  );
 
   const journey = (
     <section className="mt-10 lg:mt-20" aria-label={t("verdict.journey.title")}>
@@ -257,8 +291,13 @@ export default function Home() {
               <div className="w-full md:flex-[0.85]">{scanCard}</div>
             </div>
 
-            {!isLoading && user && (
-              <section className="mt-8 ">
+            {!mounted || (isLoading && !user) ? (
+              <section className="mt-8 space-y-2 opacity-50" aria-hidden="true">
+                <div className="h-12 w-full rounded-2xl bg-amber-500/20 animate-pulse" />
+                <div className="h-9 w-full rounded-xl bg-amber-900/5 animate-pulse" />
+              </section>
+            ) : user ? (
+              <section className="mt-8 animate-fade-in">
                 <Link href={dashboardFor(user.role)} className="btn-primary w-full">
                   <AppIcon
                     name={user.role?.toUpperCase() === "BEEKEEPER" ? "hives" : "home"}
@@ -274,17 +313,11 @@ export default function Home() {
                   {t("logout")}
                 </button>
               </section>
+            ) : (
+              entryTiles
             )}
 
-            {entryTiles}
             {journey}
-            {/*loading skeleton */}
-            {isLoading && (
-              <div className="mt-14 flex flex-row lg:flex-col gap-4" aria-busy="true">
-                <div className="skeleton flex-1 h-28 w-full" />
-                <div className="skeleton flex-1 h-28 w-full" />
-              </div>
-            )}
           </div>
         </div>
       </div>

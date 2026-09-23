@@ -216,6 +216,34 @@ export async function POST(req: Request) {
       );
     } catch (e) {}
 
+    // ── Update Hive Telemetry Post-Harvest ─────────────────────────────
+    // Deduct harvested honey weight from the physical scale readings of harvested hives
+    try {
+      const perHiveHarvestKg = Number((Number(quantityKg) / Math.max(1, resolvedHives.length)).toFixed(1));
+      for (const h of resolvedHives) {
+        const latest = await prisma.sensorReading.findFirst({
+          where: { hiveId: h.id },
+          orderBy: { timestamp: "desc" },
+        });
+        const currentGross = latest?.weight ? Number(latest.weight) : 39.5;
+        // Standard tare weight is ~18.2 kg + colony minimum 2.5 kg = 20.7 kg floor
+        const postHarvestGross = Number(Math.max(20.5, currentGross - perHiveHarvestKg).toFixed(1));
+
+        await prisma.sensorReading.create({
+          data: {
+            hiveId: h.id,
+            temperature: latest?.temperature ?? 34.5,
+            humidity: latest?.humidity ?? 62.0,
+            weight: postHarvestGross,
+            beeActivity: 0.85,
+            battery: latest?.battery ?? 96.0,
+          },
+        });
+      }
+    } catch (telemetryErr) {
+      console.warn("Post-harvest telemetry scale update error:", telemetryErr);
+    }
+
     return NextResponse.json(
       {
         ...newBatch,

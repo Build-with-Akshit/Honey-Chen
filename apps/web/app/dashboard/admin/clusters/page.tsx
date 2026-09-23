@@ -23,21 +23,33 @@ export default function AdminClustersPage() {
   const [selectedState, setSelectedState] = useState("ALL");
   const [filterHealth, setFilterHealth] = useState<"ALL" | "OPTIMAL" | "ACTION_REQUIRED">("ALL");
   const [reportModal, setReportModal] = useState(false);
+  const [registeredBeekeepers, setRegisteredBeekeepers] = useState<number>(0);
 
   useEffect(() => {
     const fetchClusters = async () => {
       try {
-        const res = await fetch("/api/clusters", { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
+        const [resClusters, resOverview] = await Promise.all([
+          fetch("/api/clusters", { cache: "no-store" }),
+          fetch("/api/admin/overview", { cache: "no-store" }),
+        ]);
+
+        if (resOverview.ok) {
+          const overviewData = await resOverview.json();
+          if (overviewData?.overview?.roleCounts?.BEEKEEPER !== undefined) {
+            setRegisteredBeekeepers(overviewData.overview.roleCounts.BEEKEEPER);
+          }
+        }
+
+        if (resClusters.ok) {
+          const data = await resClusters.json();
           if (Array.isArray(data)) {
             const enriched = data.map((c: any, index: number) => ({
               id: c.id || `CL-${index + 1}`,
               name: c.name || "Regional Beekeeping Cluster",
               district: c.district || "District Center",
               state: c.state || "Northern Region",
-              totalBeekeepers: c.totalBeekeepers || 0,
-              totalHives: c.totalHives || (c.hives ? c.hives.length : 0),
+              totalBeekeepers: typeof c.totalBeekeepers === "number" ? c.totalBeekeepers : 0,
+              totalHives: typeof c.totalHives === "number" ? c.totalHives : (Array.isArray(c.hives) ? c.hives.length : 0),
               avgHealth: c.avgHealth || 0,
               totalProductionTons: c.totalProductionTons || "0.0",
               labPassRate: c.labPassRate || 0,
@@ -68,12 +80,13 @@ export default function AdminClustersPage() {
     return stateMatch && healthMatch;
   });
 
-  const totalBeekeepersCount = clusters.reduce((acc, c) => acc + c.totalBeekeepers, 0);
+  const totalBeekeepersFromClusters = clusters.reduce((acc, c) => acc + c.totalBeekeepers, 0);
+  const totalBeekeepersCount = Math.max(registeredBeekeepers, totalBeekeepersFromClusters);
   const totalHivesCount = clusters.reduce((acc, c) => acc + c.totalHives, 0);
   const totalProduction = clusters
     .reduce((acc, c) => acc + parseFloat(c.totalProductionTons || "0"), 0)
     .toFixed(1);
-  const overallAvgHealth = clusters.length > 0
+  const overallAvgHealth = clusters.length > 0 && totalHivesCount > 0
     ? Math.round(clusters.reduce((acc, c) => acc + c.avgHealth, 0) / clusters.length)
     : 0;
 
@@ -338,7 +351,11 @@ export default function AdminClustersPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Blockchain Cryptographic Audit Rate:</span>
-                <strong className="text-emerald-700">98.8% Verified</strong>
+                <strong className="text-emerald-700">
+                  {clusters.length > 0 && totalHivesCount > 0
+                    ? `${(clusters.reduce((acc, c) => acc + c.blockchainAuditCoverage, 0) / clusters.length).toFixed(1)}% Verified`
+                    : "0.0% Verified"}
+                </strong>
               </div>
             </div>
 
