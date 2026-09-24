@@ -203,7 +203,7 @@ export default function Home() {
           </div>
           <input
             type="text"
-            value={batchInput}
+            value={batchInput.toUpperCase()}
             onChange={(e) => setBatchInput(e.target.value)}
             placeholder={
               language === "hi"
