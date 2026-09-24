@@ -155,4 +155,37 @@ export const honeyApi = {
     const qs = query.toString();
     return fetchApi<any[]>(qs ? `/users?${qs}` : "/users");
   },
+  getEligibleFacilities: (batchId: string) => {
+    return fetchApi<{
+      batch: any;
+      sender: any;
+      workflow: {
+        currentStage: string;
+        currentStageLabel: string;
+        nextStage: string;
+        nextStageLabel: string;
+        blockchainStageInt: number;
+        allowedRole: string;
+        targetFacilityType: string;
+        requirementText: string;
+        isMandatory: boolean;
+        isTransferable: boolean;
+        blockReason?: string | null;
+      };
+      facilities: Array<{
+        id: number;
+        name: string;
+        role: string;
+        facilityType: string;
+        organization: string;
+        location: string;
+        walletAddress: string;
+        isVerified: boolean;
+        certificationStatus: string;
+        operationalStatus: string;
+        supportedStages: string[];
+        canReceive: boolean;
+      }>;
+    }>(`/facilities/eligible?batchId=${encodeURIComponent(batchId)}`);
+  },
 };

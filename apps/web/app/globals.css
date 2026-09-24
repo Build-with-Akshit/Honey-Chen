@@ -1063,3 +1063,31 @@ input[type="number"] {
 .clean-osm-tiles .leaflet-tile {
   filter: saturate(0.85) contrast(0.96) brightness(1.02);
 }
+
+/* ── HoneyChain Supply-Chain Transit Motion ── */
+@keyframes honeyGlide {
+  0% {
+    left: 0%;
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    left: calc(100% - 28px);
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+}
+
+.animate-honey-glide {
+  position: absolute;
+  animation: honeyGlide 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+

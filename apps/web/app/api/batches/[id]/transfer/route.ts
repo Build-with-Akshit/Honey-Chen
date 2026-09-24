@@ -26,17 +26,46 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
 
     if (!batch) return NextResponse.json({ error: "Batch not found" }, { status: 404 });
 
+    // Authorization: Beekeepers can only transfer their own batches
+    if (user!.role === 'BEEKEEPER' && batch.beekeeperId && batch.beekeeperId !== user!.id) {
+      return NextResponse.json({ error: "You are not authorized to transfer this batch." }, { status: 403 });
+    }
+
+    // State check: Cannot transfer completed or recalled batches
+    if (batch.status === 'COMPLETED' || batch.status === 'RECALLED') {
+      return NextResponse.json({ error: `Batch is marked as ${batch.status} and cannot be transferred.` }, { status: 400 });
+    }
+
     const generatedTx = txHash || "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 
     if (action === 'INITIATE') {
+      if (!recipientWallet) {
+        return NextResponse.json({ error: "Recipient wallet address is required to initiate transfer." }, { status: 400 });
+      }
+
+      // Check if a transfer is already pending for this batch
+      const lastEvent = await prisma.supplyChainEvent.findFirst({
+        where: { batchId: batch.id },
+        orderBy: { timestamp: "desc" },
+        include: { actor: { select: { id: true, name: true, role: true } } }
+      });
+
+      if (lastEvent?.stage === "PENDING_TRANSFER") {
+        return NextResponse.json({
+          error: `A custody transfer is already pending acceptance by ${lastEvent.actor?.name || 'the designated recipient'}.`
+        }, { status: 400 });
+      }
+
       // Find recipient user
       let recipientId = null;
+      let recipientUser = null;
       if (recipientWallet) {
         const recipient = await prisma.user.findFirst({
           where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
         });
         if (recipient) {
           recipientId = recipient.id;
+          recipientUser = recipient;
 
           // 🏛️ KVIC Supply Chain Protocol Validation
           if (user!.role === 'BEEKEEPER') {
@@ -72,7 +101,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       // Ensure stage conforms to KVIC protocol
       const targetStage = (user!.role === 'BEEKEEPER') ? 'PROCESSING' : (stage || "PENDING_TRANSFER");
 
-      // We just log an event so it appears in the recipient's dashboard
+      // We log the PENDING_TRANSFER event so it appears in the recipient's dashboard
       await prisma.supplyChainEvent.create({
         data: {
           batchId: batch.id,
@@ -95,7 +124,14 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         });
       } catch (e) {}
 
-      return NextResponse.json({ success: true, message: "Transfer initiated" });
+      return NextResponse.json({
+        success: true,
+        message: "Transfer initiated",
+        batchId: batch.batchId,
+        txHash: generatedTx,
+        targetStage,
+        facilityName: recipientUser?.name || "Processing Facility",
+      });
 
     } else if (action === 'REQUEST_TEST') {
       // Find recipient Lab

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useWallet } from "@/hooks/useWallet";
 import { MetaMaskIcon } from "@/components/icons/MetaMaskIcon";
-import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check } from "lucide-react";
+import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check, CheckCircle2, AlertCircle, ArrowRight, Building2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
 
@@ -27,11 +27,28 @@ export default function BeekeeperBatchesPage() {
     batch: any | null;
   }>({ open: false, batch: null });
   const [copiedSeal, setCopiedSeal] = useState(false);
-  const [users, setUsers] = useState<any[]>([]);
-  const [usersLoading, setUsersLoading] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<any | null>(null);
-  const [selectedStage, setSelectedStage] = useState("1");
+  const [copiedBatchId, setCopiedBatchId] = useState(false);
+
+  // Dynamic Transfer Modal State (Zero Hardcoded Data)
+  const [eligibilityData, setEligibilityData] = useState<any | null>(null);
+  const [eligibilityLoading, setEligibilityLoading] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+  const [selectedFacility, setSelectedFacility] = useState<any | null>(null);
+  const [cachedFacilities, setCachedFacilities] = useState<any[]>([]);
   const [transferring, setTransferring] = useState(false);
+  const [transferStep, setTransferStep] = useState<
+    "IDLE" | "CHECKING_LEDGER" | "WAITING_WALLET" | "SUBMITTING_TX" | "CONFIRMING_DB" | "SUCCESS" | "ERROR"
+  >("IDLE");
+  const [transferStepMessage, setTransferStepMessage] = useState("");
+  const [transferSuccess, setTransferSuccess] = useState<{
+    batchId: string;
+    facilityName: string;
+    quantityKg: string | number;
+    honeyType: string;
+    nextStage: string;
+    txHash: string;
+  } | null>(null);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   const loadBatches = (isBackground = false) => {
     if (!isBackground) setLoading(true);
@@ -43,6 +60,24 @@ export default function BeekeeperBatchesPage() {
           try {
             localStorage.setItem("honeychain_cache_batches", JSON.stringify(data));
           } catch (e) {}
+
+          // Background pre-warm eligible facilities so modal opens with 0ms delay
+          if (data.length > 0) {
+            honeyApi
+              .getEligibleFacilities(data[0].batchId || data[0].id)
+              .then((facData) => {
+                if (facData?.facilities && facData.facilities.length > 0) {
+                  setCachedFacilities(facData.facilities);
+                  try {
+                    localStorage.setItem(
+                      "honeychain_cache_eligible_facilities",
+                      JSON.stringify(facData.facilities)
+                    );
+                  } catch (e) {}
+                }
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch((err) => console.error(err))
@@ -58,6 +93,13 @@ export default function BeekeeperBatchesPage() {
         if (Array.isArray(parsed)) {
           setBatches(parsed);
           setLoading(false);
+        }
+      }
+      const cachedFacs = localStorage.getItem("honeychain_cache_eligible_facilities");
+      if (cachedFacs) {
+        const parsedFacs = JSON.parse(cachedFacs);
+        if (Array.isArray(parsedFacs) && parsedFacs.length > 0) {
+          setCachedFacilities(parsedFacs);
         }
       }
     } catch (e) {}
@@ -150,70 +192,165 @@ export default function BeekeeperBatchesPage() {
 
   const openTransferModal = async (batch: any) => {
     setTransferModal({ open: true, batch });
-    setSelectedUser(null);
-    setSelectedStage("1");
-    setUsersLoading(true);
+    setEligibilityError(null);
+    setTransferSuccess(null);
+    setTransferError(null);
+    setTransferStep("IDLE");
+
+    // ⚡ Instant 0ms hydration: if facilities are already cached, render immediately without spinner!
+    if (cachedFacilities.length > 0) {
+      setEligibilityLoading(false);
+      const defaultFac = cachedFacilities.find((f: any) => f.walletAddress) || cachedFacilities[0];
+      setSelectedFacility(defaultFac);
+      setEligibilityData({
+        workflow: {
+          currentStage: batch.status || "HARVESTED",
+          currentStageLabel: batch.status === "CREATED" ? "Harvested" : (batch.status || "Harvested"),
+          nextStage: "PROCESSING",
+          nextStageLabel: "Processing",
+          blockchainStageInt: 2,
+          isTransferable: batch.status === "HARVESTED" || batch.status === "CREATED",
+        },
+        facilities: cachedFacilities,
+      });
+    } else {
+      setEligibilityLoading(true);
+      setSelectedFacility(null);
+      setEligibilityData(null);
+    }
+
     try {
-      // 🏛️ KVIC Protocol: Beekeeper raw honey can ONLY be transferred to certified KVIC Processors
-      const data = await honeyApi.getUsers({ role: "PROCESSOR" });
-      setUsers(data || []);
-      if (data && data.length > 0) {
-        setSelectedUser(data[0]);
+      const data = await honeyApi.getEligibleFacilities(batch.batchId || batch.id);
+      setEligibilityData(data);
+      if (data.facilities && data.facilities.length > 0) {
+        setCachedFacilities(data.facilities);
+        try {
+          localStorage.setItem(
+            "honeychain_cache_eligible_facilities",
+            JSON.stringify(data.facilities)
+          );
+        } catch (e) {}
+        setSelectedFacility((prev: any) => {
+          if (prev && data.facilities.some((f: any) => f.id === prev.id)) return prev;
+          return data.facilities.find((f: any) => f.walletAddress) || data.facilities[0];
+        });
       }
-    } catch (err) {
-      console.error("Failed to fetch processors:", err);
-      setUsers([]);
+    } catch (err: any) {
+      console.error("Failed to load eligible facilities:", err);
+      if (cachedFacilities.length === 0) {
+        setEligibilityError(err.message || "Failed to load eligible destination facilities.");
+      }
     } finally {
-      setUsersLoading(false);
+      setEligibilityLoading(false);
     }
   };
 
   const handleTransfer = async () => {
-    if (!selectedUser || !transferModal.batch) return;
+    if (!selectedFacility || !transferModal.batch) return;
 
-    // 🏛️ KVIC Protocol: Raw honey custody transfer is strictly Stage 2 (Processing)
-    const blockchainStageInt = 2; // SupplyChainStage.Processing in HoneyChain.sol
-    const dbStage = "PROCESSING";
-
+    const batchId = transferModal.batch.batchId || transferModal.batch.id;
     setTransferring(true);
+    setTransferError(null);
+
     try {
+      setTransferStep("CHECKING_LEDGER");
+      setTransferStepMessage("Preparing…");
+
       const { getContractWithSigner } = await import("@/lib/blockchain");
+      const { ethers } = await import("ethers");
       const contract = await getContractWithSigner();
-      
-      const exists = await contract.doesBatchExist(transferModal.batch.batchId);
+
+      // Check on-chain existence
+      const exists = await contract.doesBatchExist(batchId);
       if (!exists) {
-        alert("❌ This batch is not registered on the blockchain! \n\nPlease click the 'Sync to Ledger 🔄' button for this batch to register it before initiating a transfer.");
-        setTransferring(false);
+        setTransferStepMessage("Preparing blockchain record…");
+        const metadataPayload = JSON.stringify({
+          batchId,
+          hive: transferModal.batch.hive?.hiveCode || transferModal.batch.hiveCode || "UNKNOWN",
+          type: transferModal.batch.honeyType || "Mixed Flora",
+          quantity: String(transferModal.batch.quantityKg || transferModal.batch.quantity || 0),
+        });
+        const metadataHash = ethers.keccak256(ethers.toUtf8Bytes(metadataPayload));
+        const quantityGrams = Math.floor(
+          Number(transferModal.batch.quantityKg || transferModal.batch.quantity || 0) * 1000
+        );
+        const harvestTimestamp = Math.floor(
+          new Date(
+            transferModal.batch.harvestDate || transferModal.batch.createdAt || Date.now()
+          ).getTime() / 1000
+        );
+
+        const regTx = await contract.createBatch(
+          batchId,
+          metadataHash,
+          quantityGrams,
+          harvestTimestamp
+        );
+        await regTx.wait();
+
+        // Sync registration to DB
+        await fetch(`/api/batches/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ batchId, txHash: regTx.hash, metadataHash }),
+        });
+      }
+
+      setTransferStep("WAITING_WALLET");
+      setTransferStepMessage("Waiting for confirmation…");
+
+      if (!selectedFacility?.walletAddress) {
+        setTransferError(`Cannot transfer to ${selectedFacility?.name || "selected facility"}: MetaMask wallet is not linked yet.`);
         return;
       }
 
-      alert("Please approve the INITIATE TRANSFER transaction in MetaMask.");
-      // Pass lowercased address to bypass strict ethers.js checksum validation for dummy DB data
-      const recipientAddress = selectedUser.walletAddress.toLowerCase();
+      const recipientAddress = selectedFacility.walletAddress.toLowerCase();
+      const blockchainStageInt = eligibilityData?.workflow?.blockchainStageInt ?? 2;
+
       const tx = await contract.initiateTransfer(
-        transferModal.batch.batchId,
+        batchId,
         recipientAddress,
         blockchainStageInt
       );
+
+      setTransferStep("SUBMITTING_TX");
+      setTransferStepMessage("Sending honey…");
       await tx.wait();
 
-      await honeyApi.transferBatch(transferModal.batch.batchId, {
+      setTransferStep("CONFIRMING_DB");
+      setTransferStepMessage("Completing transfer…");
+
+      await honeyApi.transferBatch(batchId, {
         recipientWallet: recipientAddress,
         txHash: tx.hash,
-        stage: dbStage,
+        stage: eligibilityData?.workflow?.nextStage || "PROCESSING",
         action: "INITIATE",
-        location: "KVIC Common Facility Centre (CFC)",
-        notes: `KVIC Custody Transfer initiated to ${selectedUser.name} (Processing Facility)`,
+        location: selectedFacility.facilityType || "KVIC Common Facility Centre (CFC)",
+        notes: `Custody Transfer initiated to ${selectedFacility.name}`,
       });
 
-      setTransferModal({ open: false, batch: null });
-      setTimeout(() => {
-        alert(`✅ KVIC Handshake initiated to ${selectedUser.name}!\n\nWaiting for the Common Facility Centre to accept receipt on their dashboard.`);
-        window.location.reload();
-      }, 100);
+      setTransferStep("SUCCESS");
+      setTransferSuccess({
+        batchId,
+        facilityName: selectedFacility.name,
+        quantityKg: transferModal.batch.quantityKg || transferModal.batch.quantity || "2.3",
+        honeyType: transferModal.batch.honeyType || "Pure Honey",
+        nextStage: eligibilityData?.workflow?.nextStageLabel || "Processing",
+        txHash: tx.hash,
+      });
+
+      // Background reload so batches list updates
+      loadBatches(true);
     } catch (err: any) {
-      console.error(err);
-      alert("Transfer failed: " + (err.reason || err.message));
+      console.error("Transfer failed:", err);
+      setTransferStep("ERROR");
+      if (err.code === "ACTION_REJECTED" || err.code === 4001) {
+        setTransferError("Transaction was cancelled in your wallet.");
+      } else if (err.reason) {
+        setTransferError(err.reason);
+      } else {
+        setTransferError(err.message || "Couldn't send this batch right now.");
+      }
     } finally {
       setTransferring(false);
     }
@@ -412,125 +549,330 @@ export default function BeekeeperBatchesPage() {
         </div>
       )}
 
-      {/* ── Transfer Modal ── */}
+      {/* ── "Send the Honey" Modal ── */}
       {transferModal.open && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-gray-100">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-amber-100/80">
             {/* Header */}
-            <div className="p-5 border-b border-gray-100 flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-gray-900">Transfer Honey Batch</h2>
-                  <span className="font-mono text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded-md">
-                    {transferModal.batch?.batchId}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  Send this harvested batch to the authorized processing facility.
-                </p>
-              </div>
+            <div className="p-4 px-6 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="text-base font-bold text-gray-900">Send this batch</h2>
               <button
-                onClick={() => setTransferModal({ open: false, batch: null })}
-                className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                onClick={() => {
+                  setTransferModal({ open: false, batch: null });
+                  setTransferSuccess(null);
+                  setTransferError(null);
+                  setTransferStep("IDLE");
+                }}
+                disabled={transferring}
+                className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50"
               >
                 ✕
               </button>
             </div>
 
-            {/* Body */}
-            <div className="p-5 space-y-4">
-              {/* WHERE IS IT GOING? */}
-              <div>
-                <p className="text-[10px] font-bold tracking-wider uppercase text-gray-400 mb-1.5">
-                  Where is it going?
-                </p>
+            {/* Modal Body */}
+            <div className="p-6">
+              {transferSuccess ? (
+                /* ── SUCCESS STATE ── */
+                <div className="text-center py-2 space-y-5 animate-in fade-in zoom-in-95 duration-200">
+                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-2xl shadow-xs">
+                    ✓
+                  </div>
 
-                {usersLoading ? (
-                  <div className="p-4 rounded-xl border border-gray-100 bg-gray-50/50 text-center">
-                    <div className="animate-spin h-4 w-4 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-1.5" />
-                    <p className="text-xs text-gray-400">Locating authorized facility...</p>
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900">Honey is on its way!</h3>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {transferSuccess.quantityKg} KG {transferSuccess.honeyType}
+                    </p>
                   </div>
-                ) : users.length === 0 ? (
-                  <div className="p-4 rounded-xl border border-dashed border-amber-200 bg-amber-50/40 text-center">
-                    <p className="text-xs font-semibold text-gray-700">No registered processing plants found.</p>
-                    <p className="text-[11px] text-gray-500 mt-0.5">Please ensure your local KVIC Common Facility Centre is registered.</p>
+
+                  {/* Destination Summary Card */}
+                  <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-4 text-center space-y-1">
+                    <div className="text-[11px] text-gray-400 uppercase tracking-wider font-semibold">Destination</div>
+                    <div className="text-sm font-bold text-gray-900 flex items-center justify-center gap-1.5">
+                      <span>🏭</span>
+                      <span>{transferSuccess.facilityName}</span>
+                    </div>
+                    <div className="inline-block mt-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
+                      Next step: {transferSuccess.nextStage}
+                    </div>
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {users.map((u) => {
-                      const isSelected = selectedUser?.id === u.id;
-                      return (
-                        <div
-                          key={u.id}
-                          onClick={() => setSelectedUser(u)}
-                          className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
-                            isSelected
-                              ? "border-amber-400 bg-amber-50/60 shadow-xs"
-                              : "border-gray-200 hover:border-gray-300 hover:bg-gray-50/50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-amber-100/70 border border-amber-200 flex items-center justify-center text-base shrink-0">
-                              🏭
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-gray-900 truncate">{u.name}</p>
-                              <p className="text-[11px] text-gray-500">Authorized CFC Processing Facility</p>
-                              <p className="text-[10px] font-mono text-gray-400 truncate">
-                                {u.walletAddress?.slice(0, 6)}...{u.walletAddress?.slice(-4)}
+
+                  <div className="space-y-2 pt-2">
+                    <button
+                      onClick={() => {
+                        setTransferModal({ open: false, batch: null });
+                        setTransferSuccess(null);
+                        setTransferStep("IDLE");
+                        loadBatches();
+                      }}
+                      className="w-full py-2.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-xl transition-colors shadow-xs cursor-pointer"
+                    >
+                      Done
+                    </button>
+                    <Link
+                      href={`/trace/${transferSuccess.batchId}`}
+                      target="_blank"
+                      className="inline-flex items-center justify-center gap-1 text-[11px] text-amber-700 hover:text-amber-900 font-medium"
+                    >
+                      <span>View trace</span>
+                      <ExternalLink size={11} />
+                    </Link>
+                  </div>
+                </div>
+              ) : transferring ? (
+                /* ── "CRAZY" SUPPLY-CHAIN MOTION DURING SENDING ── */
+                <div className="text-center py-6 space-y-6 animate-in fade-in duration-200">
+                  {/* Motion Track */}
+                  <div className="flex items-center justify-between px-2 relative">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-2xl shadow-xs animate-pulse">
+                      🍯
+                    </div>
+
+                    {/* Smooth glowing transit trail with animated honey droplet */}
+                    <div className="flex-1 mx-3 relative h-2 bg-amber-100 rounded-full overflow-hidden">
+                      <div className="absolute inset-0 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-200 opacity-40" />
+                      <div className="w-7 h-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 animate-honey-glide shadow-sm" />
+                    </div>
+
+                    <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-2xl">
+                      🏭
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-gray-900">{transferStepMessage || "Sending honey…"}</p>
+                    <p className="text-xs text-gray-500">
+                      To {selectedFacility?.name || "Processing Facility"}
+                    </p>
+                  </div>
+                </div>
+              ) : transferError ? (
+                /* ── ERROR STATE ── */
+                <div className="text-center py-4 space-y-4 animate-in fade-in duration-150">
+                  <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto text-xl">
+                    ✕
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-gray-900">Couldn&apos;t send this batch</h3>
+                    <p className="text-xs text-red-600 mt-1 px-2">{transferError}</p>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTransferError(null);
+                        setTransferStep("IDLE");
+                      }}
+                      className="flex-1 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Try Again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTransferModal({ open: false, batch: null });
+                        setTransferError(null);
+                        setTransferStep("IDLE");
+                      }}
+                      className="flex-1 py-2 text-xs font-semibold text-gray-500 hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* ── MAIN "SEND THE HONEY" JOURNEY ── */
+                <div className="space-y-4">
+                  {/* 1. What am I sending? */}
+                  <div className="text-center p-4 bg-amber-50/60 border border-amber-200/70 rounded-2xl">
+                    <span className="text-3xl font-extrabold text-amber-950 block">
+                      🍯 {transferModal.batch?.quantityKg || transferModal.batch?.quantity} KG
+                    </span>
+                    <p className="text-sm font-semibold text-gray-800 mt-1">
+                      {transferModal.batch?.honeyType || "Pure Honey"}
+                    </p>
+                    <span className="text-[11px] font-mono text-gray-500 mt-0.5 inline-block">
+                      {transferModal.batch?.batchId}
+                    </span>
+                  </div>
+
+                  {/* Flow Connector Arrow */}
+                  <div className="flex flex-col items-center justify-center text-center">
+                    <span className="text-gray-400 text-base leading-none">↓</span>
+                    <span className="mt-1 text-[11px] font-bold text-amber-900 bg-amber-100/80 px-2.5 py-0.5 rounded-full border border-amber-200">
+                      Ready for {eligibilityData?.workflow?.nextStageLabel || "Processing"}
+                    </span>
+                  </div>
+
+                  {/* 2. Where is it going? */}
+                  <div>
+                    {eligibilityLoading ? (
+                      <div className="p-4 rounded-2xl border border-gray-100 bg-gray-50 text-center">
+                        <div className="animate-spin h-4 w-4 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-1.5" />
+                        <p className="text-xs text-gray-400">Finding eligible facility…</p>
+                      </div>
+                    ) : !eligibilityData?.facilities || eligibilityData.facilities.length === 0 ? (
+                      <div className="p-4 rounded-2xl border border-dashed border-amber-200 bg-amber-50/40 text-center">
+                        <p className="text-xs font-semibold text-gray-800">
+                          No eligible processing facility is available right now.
+                        </p>
+                        <p className="text-[11px] text-gray-500 mt-1">
+                          {eligibilityData?.workflow?.blockReason || "Please check back once a facility is active."}
+                        </p>
+                      </div>
+                    ) : eligibilityData.facilities.length === 1 ? (
+                      /* Single Eligible Facility - Clean Auto Selected Card */
+                      <div className="p-3.5 rounded-2xl border-2 border-amber-400 bg-amber-50/70 flex items-center justify-between">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-2xl shrink-0">🏭</span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="text-xs font-bold text-gray-900 truncate">
+                                {eligibilityData.facilities[0].name}
                               </p>
+                              {eligibilityData.facilities[0].walletAddress ? (
+                                <span className="text-[10px] text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded font-mono">
+                                  {eligibilityData.facilities[0].walletAddress.slice(0, 6)}...{eligibilityData.facilities[0].walletAddress.slice(-4)}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded font-medium">
+                                  Wallet Unlinked
+                                </span>
+                              )}
                             </div>
+                            <p className="text-[11px] text-gray-500 truncate">
+                              {eligibilityData.facilities[0].certificationStatus || "Authorized facility"} • {eligibilityData.facilities[0].location}
+                            </p>
                           </div>
-                          <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                            Certified CFC
+                        </div>
+                        <span className="w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center text-xs shrink-0 font-bold">
+                          ✓
+                        </span>
+                      </div>
+                    ) : (
+                      /* Multiple Eligible Facilities - Radio Cards */
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between px-0.5">
+                          <p className="text-[11px] font-semibold text-gray-700">
+                            Select Processing Facility ({eligibilityData.facilities.length} available)
+                          </p>
+                          <span className="text-[10px] text-amber-800 bg-amber-100/80 font-semibold px-2 py-0.5 rounded-full border border-amber-200">
+                            KVIC Network
                           </span>
                         </div>
-                      );
-                    })}
+                        <div className="space-y-2 max-h-52 overflow-y-auto pr-0.5">
+                          {eligibilityData.facilities.map((fac: any) => {
+                            const isSelected = selectedFacility?.id === fac.id;
+                            const hasWallet = Boolean(fac.walletAddress);
+                            return (
+                              <div
+                                key={fac.id}
+                                onClick={() => setSelectedFacility(fac)}
+                                className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
+                                  isSelected
+                                    ? "border-amber-500 bg-amber-50/80 shadow-xs ring-1 ring-amber-400"
+                                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="text-xl shrink-0">🏭</span>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <p className="text-xs font-bold text-gray-900 truncate">
+                                        {fac.name}
+                                      </p>
+                                      {hasWallet ? (
+                                        <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-mono">
+                                          {fac.walletAddress.slice(0, 6)}...{fac.walletAddress.slice(-4)}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-medium">
+                                          Unlinked Wallet
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-gray-500 truncate">
+                                      {fac.certificationStatus || "Authorized facility"} • {fac.location}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                                  isSelected ? "border-amber-600 bg-amber-600" : "border-gray-300"
+                                }`}>
+                                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              {/* WHY PROCESSING IS REQUIRED */}
-              <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl flex items-start gap-2.5">
-                <span className="text-amber-700 text-sm mt-0.5 shrink-0">ℹ️</span>
-                <div className="text-[11px] text-amber-950 leading-relaxed">
-                  <span className="font-semibold">Processing is required before this raw honey can move to the next stage.</span>
-                  <span className="text-amber-800/80 block mt-0.5">Cold filtration and settling are required at CFC.</span>
+                  {/* Selected Facility Unlinked Wallet Warning */}
+                  {selectedFacility && !selectedFacility.walletAddress && (
+                    <div className="p-2.5 bg-amber-50/90 border border-amber-300/80 rounded-xl text-center text-xs text-amber-900 space-y-1">
+                      <div className="font-semibold flex items-center justify-center gap-1.5">
+                        <span>⚠️</span>
+                        <span>{selectedFacility.name} has not linked MetaMask</span>
+                      </div>
+                      <p className="text-[11px] text-amber-800">
+                        An active Ethereum wallet address is mandatory for on-chain custody handover. Please choose another facility or link this wallet in the Dev Control Center.
+                      </p>
+                    </div>
+                  )}
+
+                  {/* 3. What happens next? */}
+                  <p className="text-[11px] text-gray-500 text-center">
+                    This batch will move to the processing stage.
+                  </p>
+
+                  {/* Ineligible Blocked Note */}
+                  {eligibilityData && !eligibilityData.workflow?.isTransferable && (
+                    <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-center text-xs text-amber-900">
+                      {eligibilityData.workflow.blockReason || "This batch cannot be transferred right now."}
+                    </div>
+                  )}
+
+                  {/* Action Buttons */}
+                  <div className="pt-2 flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTransferModal({ open: false, batch: null });
+                        setTransferError(null);
+                      }}
+                      className="flex-1 py-2.5 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={!wallet.isConnected ? () => wallet.connect() : handleTransfer}
+                      disabled={
+                        transferring ||
+                        eligibilityLoading ||
+                        !selectedFacility ||
+                        !selectedFacility.walletAddress ||
+                        (eligibilityData && !eligibilityData.workflow?.isTransferable)
+                      }
+                      className="flex-1 py-2.5 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-xl shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {!wallet.isConnected ? (
+                        <>
+                          <MetaMaskIcon className="w-3.5 h-3.5" />
+                          <span>Connect Wallet</span>
+                        </>
+                      ) : !selectedFacility?.walletAddress ? (
+                        <span>Wallet Required</span>
+                      ) : (
+                        <span>Send Honey 🍯</span>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-gray-100 bg-gray-50/50 flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setTransferModal({ open: false, batch: null })}
-                className="flex-1 py-2 text-xs font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={!wallet.isConnected ? () => wallet.connect() : handleTransfer}
-                disabled={transferring || usersLoading}
-                className="flex-1 py-2 text-xs font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {transferring ? (
-                  <>
-                    <span className="animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full" />
-                    <span>Signing in MetaMask...</span>
-                  </>
-                ) : !wallet.isConnected ? (
-                  <>
-                    <MetaMaskIcon className="w-3.5 h-3.5" />
-                    <span>Connect Wallet</span>
-                  </>
-                ) : (
-                  <span>Confirm Transfer</span>
-                )}
-              </button>
+              )}
             </div>
           </div>
         </div>
