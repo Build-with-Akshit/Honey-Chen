@@ -8,6 +8,19 @@ import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
  * @title HoneyChain
  * @dev Blockchain-based honey traceability and smart beekeeping management
  * @notice SIH26021 - Honey Chain: Traceability, QR verification, and batch tracking
+ *
+ * Strict Supply-Chain Flow:
+ *   Harvest (Bulk Drum) → Collection → Processing → LabTesting → Packaging (Honey Bottles) → Distribution → Retail → Completed
+ *
+ * Pre-packaging stage: Bulk drums transferred from Beekeeper to Collection Centre to Processor.
+ * Post-packaging stage: Processor packages bulk drums into serialized honey bottles anchored via Merkle Tree.
+ *
+ * Ownership-transfer stages (2-step handshake via initiateTransfer / acceptTransfer):
+ *   Collection, Processing, Distribution, Retail
+ *
+ * Non-transfer operations (performed by authorised role, no custody change):
+ *   LabTesting  → submitQualityTest()  by LAB_ROLE
+ *   Packaging   → recordPackaging()    by PROCESSOR_ROLE / currentOwner
  */
 contract HoneyChain is AccessControl {
     // ─── Roles ───────────────────────────────────────────────────────────
@@ -18,23 +31,29 @@ contract HoneyChain is AccessControl {
     bytes32 public constant RETAILER_ROLE = keccak256("RETAILER_ROLE");
 
     // ─── Enums ───────────────────────────────────────────────────────────
+
+    /// @dev Batch lifecycle status — strict linear progression
     enum BatchStatus {
-        Created,
-        Harvested,
-        Processing,
-        QualityTested,
-        Distributed,
-        Retail,
-        Completed
+        Created,        // 0 — Batch created by beekeeper (harvest recorded)
+        Collected,      // 1 — Transferred to collection centre
+        Processing,     // 2 — Transferred to processor
+        QualityTested,  // 3 — Lab test PASSED
+        QualityFailed,  // 4 — Lab test FAILED  (dead-end — batch rejected)
+        Packaged,       // 5 — Processor completed packaging (Merkle root anchored)
+        Distributed,    // 6 — Transferred to distributor
+        Retail,         // 7 — Transferred to retailer
+        Completed       // 8 — Final consumer sale recorded (permanently locked)
     }
 
+    /// @dev Supply-chain stage — used in transfers and history events
     enum SupplyChainStage {
-        Harvest,
-        Collection,
-        Processing,
-        LabTesting,
-        Distribution,
-        Retail
+        Harvest,       // 0
+        Collection,    // 1
+        Processing,    // 2
+        LabTesting,    // 3
+        Packaging,     // 4
+        Distribution,  // 5
+        Retail         // 6
     }
 
     // ─── Structs ─────────────────────────────────────────────────────────
@@ -50,7 +69,7 @@ contract HoneyChain is AccessControl {
         bool qualityPassed;
         uint256 createdAt;
         uint256 lastUpdated;
-        
+
         // Two-Step Transfer Fields
         address pendingOwner;
         SupplyChainStage pendingStage;
@@ -64,41 +83,31 @@ contract HoneyChain is AccessControl {
         bytes32 dataHash;         // Hash of off-chain event details
     }
 
-    struct HiveDataRecord {
-        uint256 temperature;      // multiplied by 100 (3420 = 34.20°C)
-        uint256 humidity;         // multiplied by 100
-        uint256 weight;           // in grams
-        uint256 timestamp;
-        bytes32 dataHash;         // Hash of full IoT payload
-    }
-
-    struct ConsumerSale {
-        bytes32 billHash;
-        uint256 saleTimestamp;
-        bool isSold;
-    }
-
     struct PackagingInfo {
-        uint256 totalUnits;          // Total retail units/jars packaged
+        uint256 totalUnits;          // Total retail units/bottles packaged
         uint256 unitWeightGrams;     // Net weight per unit in grams (e.g., 1000g)
-        bytes32 merkleRoot;          // Merkle tree root of all serialized child jar leaf hashes
+        bytes32 merkleRoot;          // Merkle tree root of all serialized child bottle leaf hashes
         bytes32 packagingDataHash;   // Hash of off-chain packaging facility, batch run, lot details
         uint256 packagingTimestamp;  // Block timestamp when packaging occurred
         address processor;           // Address of processor recording packaging
         bool isPackaged;             // Flag indicating packaging completed
     }
 
+    struct BottleScanRecord {
+        uint256 scanCount;          // Total number of scans
+        uint256 firstScanTimestamp; // Timestamp of first scan
+        uint256 lastScanTimestamp;  // Timestamp of latest scan
+        string lastLocation;        // GPS coordinates / location of latest scan
+    }
+
     // ─── State ───────────────────────────────────────────────────────────
     mapping(string => HoneyBatch) private batches;
     mapping(string => SupplyChainEvent[]) private supplyChainHistory;
-    mapping(string => HiveDataRecord[]) private hiveDataHistory;
-    mapping(string => ConsumerSale) public consumerSales;
     mapping(string => PackagingInfo) public packagingRecords;
-    mapping(string => mapping(string => bool)) public consumedJars;
+    mapping(string => mapping(string => BottleScanRecord)) public bottleScans;
     mapping(string => bool) private batchExists;
     mapping(address => string) public participantNames;
 
-    string[] private allBatchIds;
     uint256 public totalBatches;
 
     // ─── Events ──────────────────────────────────────────────────────────
@@ -119,14 +128,6 @@ contract HoneyChain is AccessControl {
     event HarvestRecorded(
         string indexed batchId,
         uint256 quantity,
-        uint256 timestamp
-    );
-
-    event HiveDataRecorded(
-        string indexed batchId,
-        uint256 temperature,
-        uint256 humidity,
-        uint256 weight,
         uint256 timestamp
     );
 
@@ -190,10 +191,12 @@ contract HoneyChain is AccessControl {
         uint256 timestamp
     );
 
-    event JarSealConsumed(
+    event BottleScanned(
         string indexed batchId,
-        string jarSerial,
-        address indexed consumer,
+        string bottleSerial,
+        address indexed scanner,
+        string location,
+        uint256 scanCount,
         uint256 timestamp
     );
 
@@ -206,19 +209,29 @@ contract HoneyChain is AccessControl {
     error InvalidTransition(BatchStatus current, BatchStatus target);
     error QualityNotVerified(string batchId);
     error BatchClosed(string batchId);
+    error BatchRejected(string batchId);
     error TransferAlreadyPending(string batchId);
     error NoTransferPending(string batchId);
     error NotPendingOwner(string batchId, address caller);
     error BatchAlreadyPackaged(string batchId);
     error BatchNotPackaged(string batchId);
     error ReconciliationLimitExceeded(uint256 requestedQuantity, uint256 availableQuantity);
-    error InvalidMerkleProof(string batchId, string jarSerial);
-    error JarAlreadyConsumed(string batchId, string jarSerial);
+    error InvalidMerkleProof(string batchId, string bottleSerial);
     error NotAuthorizedProcessor(string batchId, address caller);
+    error QualityAlreadyTested(string batchId);
+    error NotRegisteredParticipant(address participant);
+    error InvalidTransferStage(SupplyChainStage stage);
+    error InvalidStageProgression(BatchStatus currentStatus, SupplyChainStage requestedStage);
+    error InvalidRecipient();
+    error TransferStillPending(string batchId);
 
     // ─── Modifiers ───────────────────────────────────────────────────────
+
+    /// @dev Blocks any operation on batches that are Completed or QualityFailed
     modifier notCompleted(string calldata batchId) {
-        if (batches[batchId].status == BatchStatus.Completed) revert BatchClosed(batchId);
+        BatchStatus s = batches[batchId].status;
+        if (s == BatchStatus.Completed) revert BatchClosed(batchId);
+        if (s == BatchStatus.QualityFailed) revert BatchRejected(batchId);
         _;
     }
 
@@ -287,7 +300,6 @@ contract HoneyChain is AccessControl {
         batch.lastUpdated = block.timestamp;
 
         batchExists[batchId] = true;
-        allBatchIds.push(batchId);
         totalBatches++;
 
         // Record initial supply chain event
@@ -302,33 +314,12 @@ contract HoneyChain is AccessControl {
         emit HarvestRecorded(batchId, quantity, harvestTimestamp);
     }
 
-    /**
-     * @dev Record IoT hive data for a batch
-     */
-    function recordHiveData(
-        string calldata batchId,
-        uint256 temperature,
-        uint256 humidity,
-        uint256 weight,
-        bytes32 dataHash
-    ) external onlyRole(BEEKEEPER_ROLE) {
-        if (!batchExists[batchId]) revert BatchNotFound(batchId);
-
-        hiveDataHistory[batchId].push(HiveDataRecord({
-            temperature: temperature,
-            humidity: humidity,
-            weight: weight,
-            timestamp: block.timestamp,
-            dataHash: dataHash
-        }));
-
-        emit HiveDataRecorded(batchId, temperature, humidity, weight, block.timestamp);
-    }
-
     // ─── Lab Functions ───────────────────────────────────────────────────
 
     /**
-     * @dev Submit quality test results for a batch
+     * @dev Submit quality test results for a batch (ONE-TIME only)
+     * @notice FIX #2 + #11: Requires Processing status. Sets QualityTested if passed,
+     *         QualityFailed (dead-end) if not. Cannot be called again.
      * @param batchId Batch to verify
      * @param reportHash SHA-256 hash of lab report
      * @param passed Whether quality test passed
@@ -341,10 +332,22 @@ contract HoneyChain is AccessControl {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
 
         HoneyBatch storage batch = batches[batchId];
+
+        // FIX Bug #11: One-time quality test — must be in Processing status
+        if (batch.status != BatchStatus.Processing) {
+            revert InvalidTransition(batch.status, BatchStatus.QualityTested);
+        }
+
         batch.qualityReportHash = reportHash;
         batch.qualityPassed = passed;
-        batch.status = BatchStatus.QualityTested;
         batch.lastUpdated = block.timestamp;
+
+        // FIX Bug #2: QualityTested (passed) vs QualityFailed (failed / dead-end)
+        if (passed) {
+            batch.status = BatchStatus.QualityTested;
+        } else {
+            batch.status = BatchStatus.QualityFailed;
+        }
 
         supplyChainHistory[batchId].push(SupplyChainEvent({
             stage: SupplyChainStage.LabTesting,
@@ -361,10 +364,12 @@ contract HoneyChain is AccessControl {
     /**
      * @dev Processor records packaging & unit serialization by anchoring the Merkle Tree Root
      * @notice Enforces Hard Mathematical Reconciliation Ceiling: totalUnits * unitWeightGrams <= batch.quantity
+     *         Requires batch to be QualityTested (quality MUST have passed before packaging).
+     *         Sets status to Packaged.
      * @param batchId Master harvest batch ID
-     * @param totalUnits Number of bottles/jars packed (e.g. 18)
+     * @param totalUnits Number of bottles packed (e.g. 18)
      * @param unitWeightGrams Net weight of each bottle in grams (e.g. 1000)
-     * @param merkleRoot Merkle Tree Root of all child jar leaf hashes
+     * @param merkleRoot Merkle Tree Root of all child bottle leaf hashes
      * @param packagingDataHash Hash of packaging facility, batch run, lot details
      */
     function recordPackaging(
@@ -380,6 +385,12 @@ contract HoneyChain is AccessControl {
         if (batch.currentOwner != msg.sender && !hasRole(PROCESSOR_ROLE, msg.sender)) {
             revert NotAuthorizedProcessor(batchId, msg.sender);
         }
+
+        // Packaging requires quality test to have PASSED
+        if (batch.status != BatchStatus.QualityTested) {
+            revert InvalidTransition(batch.status, BatchStatus.Packaged);
+        }
+
         if (packagingRecords[batchId].isPackaged) revert BatchAlreadyPackaged(batchId);
         if (totalUnits == 0 || unitWeightGrams == 0) revert InvalidQuantity();
 
@@ -399,11 +410,12 @@ contract HoneyChain is AccessControl {
             isPackaged: true
         });
 
-        batch.status = BatchStatus.Processing;
+        // FIX: Status → Packaged (was incorrectly set to Processing before)
+        batch.status = BatchStatus.Packaged;
         batch.lastUpdated = block.timestamp;
 
         supplyChainHistory[batchId].push(SupplyChainEvent({
-            stage: SupplyChainStage.Processing,
+            stage: SupplyChainStage.Packaging,
             actor: msg.sender,
             timestamp: block.timestamp,
             dataHash: merkleRoot
@@ -421,28 +433,28 @@ contract HoneyChain is AccessControl {
     }
 
     /**
-     * @dev Computes the leaf hash for a serialized child jar unit.
-     * Leaf format: keccak256(abi.encodePacked(parentMetadataHash, jarSerial, unitWeightGrams))
+     * @dev Computes the leaf hash for a serialized child bottle unit.
+     * Leaf format: keccak256(abi.encodePacked(parentMetadataHash, bottleSerial, unitWeightGrams))
      */
-    function computeJarLeaf(
+    function computeBottleLeaf(
         bytes32 parentMetadataHash,
-        string memory jarSerial,
+        string memory bottleSerial,
         uint256 unitWeightGrams
     ) public pure returns (bytes32) {
-        return keccak256(abi.encodePacked(parentMetadataHash, jarSerial, unitWeightGrams));
+        return keccak256(abi.encodePacked(parentMetadataHash, bottleSerial, unitWeightGrams));
     }
 
     /**
-     * @dev Cryptographically verifies a child jar unit against the parent batch's packaging Merkle root
+     * @dev Cryptographically verifies a child bottle unit against the parent batch's packaging Merkle root
      * @param batchId Master harvest batch ID
-     * @param jarSerial Child serial number (e.g. "HC-B001-J001" or "0001")
+     * @param bottleSerial Child serial number (e.g. "HC-B001-B001" or "0001")
      * @param unitWeightGrams Declared unit weight in grams
      * @param merkleProof Merkle audit path proof
      * @return isValid True if mathematically proven to be part of the parent batch's packaged Merkle tree
      */
-    function verifyJarUnit(
+    function verifyBottleUnit(
         string calldata batchId,
-        string calldata jarSerial,
+        string calldata bottleSerial,
         uint256 unitWeightGrams,
         bytes32[] calldata merkleProof
     ) external view returns (bool isValid) {
@@ -450,57 +462,76 @@ contract HoneyChain is AccessControl {
         PackagingInfo storage pkg = packagingRecords[batchId];
         if (!pkg.isPackaged) revert BatchNotPackaged(batchId);
 
-        bytes32 leaf = computeJarLeaf(batches[batchId].metadataHash, jarSerial, unitWeightGrams);
+        bytes32 leaf = computeBottleLeaf(batches[batchId].metadataHash, bottleSerial, unitWeightGrams);
         return MerkleProof.verify(merkleProof, pkg.merkleRoot, leaf);
     }
 
     /**
-     * @dev Verifies a precomputed leaf hash against the batch's packaging Merkle root
-     */
-    function verifyJarLeaf(
-        string calldata batchId,
-        bytes32 leafHash,
-        bytes32[] calldata merkleProof
-    ) external view returns (bool isValid) {
-        if (!batchExists[batchId]) revert BatchNotFound(batchId);
-        PackagingInfo storage pkg = packagingRecords[batchId];
-        if (!pkg.isPackaged) revert BatchNotPackaged(batchId);
-
-        return MerkleProof.verify(merkleProof, pkg.merkleRoot, leafHash);
-    }
-
-    /**
-     * @dev Consumer or retailer records consumption of a single-use tamper-evident seal/jar
-     * Permanently burns the serial on-chain to block photocopied or duplicated QR codes.
+     * @dev Records a consumer or retailer scan of a honey bottle QR code.
+     * Increments the scan counter and logs GPS location/timestamp without irreversibly locking the bottle,
+     * allowing shelf verification while detecting counterfeit duplicate QR velocity across locations.
+     * @notice Bottle QR is public after packaging.
+     *         The Merkle proof embedded in the QR code IS the access control:
+     *         only someone with the physical bottle (and its valid proof) can call this.
+     *         Pre-packaging calls are blocked by the isPackaged check.
+     *         Drum-level (batch) QR remains restricted through role-gated functions.
      * @param batchId Master harvest batch ID
-     * @param jarSerial Child serial number
+     * @param bottleSerial Child bottle serial number
      * @param unitWeightGrams Declared unit weight in grams
      * @param merkleProof Merkle audit path proof
+     * @param location GPS coordinates or city string (e.g. "28.6139, 77.2090" or "New Delhi")
+     * @return currentScanCount The updated number of times this bottle has been scanned
      */
-    function consumeJarSeal(
+    function recordBottleScan(
         string calldata batchId,
-        string calldata jarSerial,
+        string calldata bottleSerial,
         uint256 unitWeightGrams,
-        bytes32[] calldata merkleProof
-    ) external notCompleted(batchId) {
+        bytes32[] calldata merkleProof,
+        string calldata location
+    ) external notCompleted(batchId) returns (uint256 currentScanCount) {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
         PackagingInfo storage pkg = packagingRecords[batchId];
         if (!pkg.isPackaged) revert BatchNotPackaged(batchId);
-        if (consumedJars[batchId][jarSerial]) revert JarAlreadyConsumed(batchId, jarSerial);
 
-        bytes32 leaf = computeJarLeaf(batches[batchId].metadataHash, jarSerial, unitWeightGrams);
+        bytes32 leaf = computeBottleLeaf(batches[batchId].metadataHash, bottleSerial, unitWeightGrams);
         if (!MerkleProof.verify(merkleProof, pkg.merkleRoot, leaf)) {
-            revert InvalidMerkleProof(batchId, jarSerial);
+            revert InvalidMerkleProof(batchId, bottleSerial);
         }
 
-        consumedJars[batchId][jarSerial] = true;
-        emit JarSealConsumed(batchId, jarSerial, msg.sender, block.timestamp);
+        BottleScanRecord storage record = bottleScans[batchId][bottleSerial];
+        if (record.scanCount == 0) {
+            record.firstScanTimestamp = block.timestamp;
+        }
+        record.scanCount += 1;
+        record.lastScanTimestamp = block.timestamp;
+        record.lastLocation = location;
+
+        emit BottleScanned(
+            batchId,
+            bottleSerial,
+            msg.sender,
+            location,
+            record.scanCount,
+            block.timestamp
+        );
+
+        return record.scanCount;
     }
 
     // ─── Transfer Functions ──────────────────────────────────────────────
 
     /**
      * @dev Step 1: Initiate a transfer to next actor in supply chain
+     * @notice FIX #7 + #8 + #9: Enforces strict stage ordering, registered recipient, and non-zero address.
+     *
+     *   Valid transfers (strict order):
+     *     Created   → Collection
+     *     Collected → Processing
+     *     Packaged  → Distribution
+     *     Distributed → Retail
+     *
+     *   Invalid transfer stages: Harvest, LabTesting, Packaging
+     *   (those stages are handled by createBatch, submitQualityTest, recordPackaging respectively)
      */
     function initiateTransfer(
         string calldata batchId,
@@ -509,9 +540,52 @@ contract HoneyChain is AccessControl {
     ) external notCompleted(batchId) {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
 
+        // FIX Bug #8: Prevent transfer to zero address
+        if (newOwner == address(0)) revert InvalidRecipient();
+
+        // FIX Bug #7: Only registered participants can receive transfers
+        if (
+            !hasRole(BEEKEEPER_ROLE, newOwner) &&
+            !hasRole(PROCESSOR_ROLE, newOwner) &&
+            !hasRole(LAB_ROLE, newOwner) &&
+            !hasRole(DISTRIBUTOR_ROLE, newOwner) &&
+            !hasRole(RETAILER_ROLE, newOwner) &&
+            !hasRole(DEFAULT_ADMIN_ROLE, newOwner)
+        ) {
+            revert NotRegisteredParticipant(newOwner);
+        }
+
         HoneyBatch storage batch = batches[batchId];
         if (batch.currentOwner != msg.sender) revert NotBatchOwner(batchId, msg.sender);
         if (batch.isTransferPending) revert TransferAlreadyPending(batchId);
+
+        // FIX Bug #9: Disallow non-transfer stages (handled by their own functions)
+        if (
+            stage == SupplyChainStage.Harvest ||
+            stage == SupplyChainStage.LabTesting ||
+            stage == SupplyChainStage.Packaging
+        ) {
+            revert InvalidTransferStage(stage);
+        }
+
+        // FIX Bug #9: Enforce strict next-stage based on current batch status
+        if (stage == SupplyChainStage.Collection) {
+            if (batch.status != BatchStatus.Created) {
+                revert InvalidStageProgression(batch.status, stage);
+            }
+        } else if (stage == SupplyChainStage.Processing) {
+            if (batch.status != BatchStatus.Collected) {
+                revert InvalidStageProgression(batch.status, stage);
+            }
+        } else if (stage == SupplyChainStage.Distribution) {
+            if (batch.status != BatchStatus.Packaged) {
+                revert InvalidStageProgression(batch.status, stage);
+            }
+        } else if (stage == SupplyChainStage.Retail) {
+            if (batch.status != BatchStatus.Distributed) {
+                revert InvalidStageProgression(batch.status, stage);
+            }
+        }
 
         batch.pendingOwner = newOwner;
         batch.pendingStage = stage;
@@ -523,6 +597,7 @@ contract HoneyChain is AccessControl {
 
     /**
      * @dev Step 2: Accept a pending transfer
+     * @notice FIX #1 + #3: Handles ALL valid transfer stages and resets pendingStage
      */
     function acceptTransfer(string calldata batchId) external notCompleted(batchId) {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
@@ -538,11 +613,14 @@ contract HoneyChain is AccessControl {
         // Clear pending state
         batch.currentOwner = newOwner;
         batch.pendingOwner = address(0);
+        batch.pendingStage = SupplyChainStage.Harvest; // FIX Bug #3: Reset pendingStage
         batch.isTransferPending = false;
         batch.lastUpdated = block.timestamp;
 
-        // Update status based on stage
-        if (stage == SupplyChainStage.Processing) {
+        // FIX Bug #1: Update status for ALL valid transfer stages
+        if (stage == SupplyChainStage.Collection) {
+            batch.status = BatchStatus.Collected;
+        } else if (stage == SupplyChainStage.Processing) {
             batch.status = BatchStatus.Processing;
             emit ProcessingCompleted(batchId, newOwner, block.timestamp);
         } else if (stage == SupplyChainStage.Distribution) {
@@ -564,13 +642,14 @@ contract HoneyChain is AccessControl {
 
     /**
      * @dev Reject/Cancel a pending transfer
+     * @notice FIX #3: Also resets pendingStage
      */
     function rejectTransfer(string calldata batchId) external notCompleted(batchId) {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
 
         HoneyBatch storage batch = batches[batchId];
         if (!batch.isTransferPending) revert NoTransferPending(batchId);
-        
+
         // Either current owner (cancel) or pending owner (reject) can call this
         if (msg.sender != batch.currentOwner && msg.sender != batch.pendingOwner) {
             revert NotPendingOwner(batchId, msg.sender);
@@ -578,6 +657,7 @@ contract HoneyChain is AccessControl {
 
         address pendingTo = batch.pendingOwner;
         batch.pendingOwner = address(0);
+        batch.pendingStage = SupplyChainStage.Harvest; // FIX Bug #3: Reset pendingStage
         batch.isTransferPending = false;
         batch.lastUpdated = block.timestamp;
 
@@ -586,6 +666,7 @@ contract HoneyChain is AccessControl {
 
     /**
      * @dev Retailer records the final consumer sale, locking the batch permanently
+     * @notice FIX #10: Cannot complete sale while a transfer is still pending
      * @param batchId Batch that was sold
      * @param billHash SHA-256 hash of the consumer bill / receipt details
      */
@@ -599,16 +680,12 @@ contract HoneyChain is AccessControl {
         if (batch.currentOwner != msg.sender) revert NotBatchOwner(batchId, msg.sender);
         if (batch.status != BatchStatus.Retail) revert InvalidTransition(batch.status, BatchStatus.Completed);
 
+        // FIX Bug #10: Block sale while a transfer is still pending
+        if (batch.isTransferPending) revert TransferStillPending(batchId);
+
         // Lock the batch
         batch.status = BatchStatus.Completed;
         batch.lastUpdated = block.timestamp;
-
-        // Record the sale
-        consumerSales[batchId] = ConsumerSale({
-            billHash: billHash,
-            saleTimestamp: block.timestamp,
-            isSold: true
-        });
 
         // Add final supply chain event
         supplyChainHistory[batchId].push(SupplyChainEvent({
@@ -624,7 +701,7 @@ contract HoneyChain is AccessControl {
     // ─── View Functions ──────────────────────────────────────────────────
 
     /**
-     * @dev Get batch details (public - consumer verification)
+     * @dev Get batch details (public — consumer verification)
      */
     function getBatch(string calldata batchId) external view returns (
         string memory _batchId,
@@ -662,21 +739,11 @@ contract HoneyChain is AccessControl {
     /**
      * @dev Get supply chain history for a batch
      */
-    function getBatchHistory(string calldata batchId) 
-        external view returns (SupplyChainEvent[] memory) 
+    function getBatchHistory(string calldata batchId)
+        external view returns (SupplyChainEvent[] memory)
     {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
         return supplyChainHistory[batchId];
-    }
-
-    /**
-     * @dev Get hive data history for a batch
-     */
-    function getHiveDataHistory(string calldata batchId)
-        external view returns (HiveDataRecord[] memory)
-    {
-        if (!batchExists[batchId]) revert BatchNotFound(batchId);
-        return hiveDataHistory[batchId];
     }
 
     /**
@@ -686,8 +753,8 @@ contract HoneyChain is AccessControl {
      * @return verified Whether hashes match (true = not tampered)
      * @return onChainHash The hash stored on blockchain
      */
-    function verifyBatch(string calldata batchId, bytes32 currentHash) 
-        external view returns (bool verified, bytes32 onChainHash) 
+    function verifyBatch(string calldata batchId, bytes32 currentHash)
+        external view returns (bool verified, bytes32 onChainHash)
     {
         if (!batchExists[batchId]) revert BatchNotFound(batchId);
         HoneyBatch storage batch = batches[batchId];
@@ -725,14 +792,28 @@ contract HoneyChain is AccessControl {
     }
 
     /**
-     * @dev Check if a specific child jar serial has been consumed / burned
+     * @dev Get scan telemetry for a specific honey bottle
      */
-    function isJarConsumed(string calldata batchId, string calldata jarSerial)
+    function getBottleScanInfo(
+        string calldata batchId,
+        string calldata bottleSerial
+    )
         external
         view
-        returns (bool)
+        returns (
+            uint256 scanCount,
+            uint256 firstScanTimestamp,
+            uint256 lastScanTimestamp,
+            string memory lastLocation
+        )
     {
-        return consumedJars[batchId][jarSerial];
+        BottleScanRecord storage record = bottleScans[batchId][bottleSerial];
+        return (
+            record.scanCount,
+            record.firstScanTimestamp,
+            record.lastScanTimestamp,
+            record.lastLocation
+        );
     }
 
     /**
@@ -742,31 +823,4 @@ contract HoneyChain is AccessControl {
         return batchExists[batchId];
     }
 
-    /**
-     * @dev Get all batch IDs (for admin dashboard)
-     */
-    function getAllBatchIds() external view returns (string[] memory) {
-        return allBatchIds;
-    }
-
-    /**
-     * @dev Get participant role check
-     */
-    function getParticipantRole(address participant) external view returns (
-        bool isAdmin,
-        bool isBeekeeper,
-        bool isProcessor,
-        bool isLab,
-        bool isDistributor,
-        bool isRetailer
-    ) {
-        return (
-            hasRole(DEFAULT_ADMIN_ROLE, participant),
-            hasRole(BEEKEEPER_ROLE, participant),
-            hasRole(PROCESSOR_ROLE, participant),
-            hasRole(LAB_ROLE, participant),
-            hasRole(DISTRIBUTOR_ROLE, participant),
-            hasRole(RETAILER_ROLE, participant)
-        );
-    }
 }

@@ -253,36 +253,99 @@ export async function getOnChainPackagingInfo(batchId: string) {
 }
 
 /**
- * Cryptographically verify a child jar unit on-chain against the parent batch's Merkle root
+ * Cryptographically verify a child bottle unit on-chain against the parent batch's Merkle root
  */
-export async function verifyJarUnitOnChain(
+export async function verifyBottleUnitOnChain(
   batchId: string,
-  jarSerial: string,
+  bottleSerial: string,
   unitWeightGrams: number,
   merkleProof: string[]
 ): Promise<boolean> {
   try {
     const contract = getContract();
-    return await contract.verifyJarUnit(batchId, jarSerial, unitWeightGrams, merkleProof);
+    return await contract.verifyBottleUnit(batchId, bottleSerial, unitWeightGrams, merkleProof);
   } catch (error) {
-    console.error("[Blockchain] verifyJarUnit error:", error);
+    console.error("[Blockchain] verifyBottleUnit error:", error);
     return false;
   }
 }
 
+// Backward-compatible alias
+export const verifyJarUnitOnChain = verifyBottleUnitOnChain;
+
 /**
- * Check if a serialized jar's tamper-evident seal has been burned / consumed on-chain
+ * Check if a serialized bottle has been scanned on-chain.
+ * Derived from getBottleScanInfo — no separate contract function needed.
  */
-export async function isJarConsumedOnChain(
+export async function isBottleScannedOnChain(
   batchId: string,
-  jarSerial: string
+  bottleSerial: string
 ): Promise<boolean> {
   try {
-    const contract = getContract();
-    return await contract.isJarConsumed(batchId, jarSerial);
+    const info = await getBottleScanInfoOnChain(batchId, bottleSerial);
+    return info ? info.scanCount > 0 : false;
   } catch (error) {
-    console.error("[Blockchain] isJarConsumed error:", error);
+    console.error("[Blockchain] isBottleScanned error:", error);
     return false;
+  }
+}
+
+// Backward-compatible alias
+export const isJarConsumedOnChain = isBottleScannedOnChain;
+
+/**
+ * Get scan telemetry for a serialized honey bottle from the blockchain
+ */
+export async function getBottleScanInfoOnChain(
+  batchId: string,
+  bottleSerial: string
+): Promise<{
+  scanCount: number;
+  firstScanTimestamp: number;
+  lastScanTimestamp: number;
+  lastLocation: string;
+} | null> {
+  try {
+    const contract = getContract();
+    const result = await contract.getBottleScanInfo(batchId, bottleSerial);
+    return {
+      scanCount: Number(result[0]),
+      firstScanTimestamp: Number(result[1]),
+      lastScanTimestamp: Number(result[2]),
+      lastLocation: result[3] || "",
+    };
+  } catch (error) {
+    console.error("[Blockchain] getBottleScanInfo error:", error);
+    return null;
+  }
+}
+
+/**
+ * Record a bottle scan on-chain with GPS / location telemetry
+ */
+export async function recordBottleScanOnChain(
+  batchId: string,
+  bottleSerial: string,
+  unitWeightGrams: number,
+  merkleProof: string[],
+  location: string
+): Promise<number | null> {
+  try {
+    const { getContractWithSigner } = await import("./blockchain");
+    const contract = await getContractWithSigner();
+    const tx = await contract.recordBottleScan(
+      batchId,
+      bottleSerial,
+      unitWeightGrams,
+      merkleProof,
+      location
+    );
+    await tx.wait();
+    const info = await getBottleScanInfoOnChain(batchId, bottleSerial);
+    return info ? info.scanCount : null;
+  } catch (error) {
+    console.error("[Blockchain] recordBottleScan error:", error);
+    return null;
   }
 }
 

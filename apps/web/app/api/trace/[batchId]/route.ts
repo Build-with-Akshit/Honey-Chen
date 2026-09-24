@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { getOnChainBatch, getOnChainHistory, verifyBatchHash, getOnChainPackagingInfo, verifyJarUnitOnChain } from "@/lib/blockchain";
+import {
+  getOnChainBatch,
+  getOnChainHistory,
+  verifyBatchHash,
+  getOnChainPackagingInfo,
+  verifyBottleUnitOnChain,
+  getBottleScanInfoOnChain,
+} from "@/lib/blockchain";
 import { prisma } from "@/lib/prisma";
 import { CONTRACT_ADDRESS } from "@/lib/contracts";
 import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
-import { verifyJarMerkleProof } from "@/lib/merkle";
+import { verifyBottleMerkleProof } from "@/lib/merkle";
 
 export const dynamic = "force-dynamic";
 
@@ -67,14 +74,35 @@ export async function GET(
     }
 
     // 3. QR Scan Tracking & Anti-Counterfeit (Excessive scan velocity detection)
+    // 3. QR Scan Tracking & GPS Telemetry (Mobile & Desktop)
+    const url = new URL(request.url);
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
     const userAgent = request.headers.get("user-agent") || "unknown";
     const city = request.headers.get("x-vercel-ip-city");
     const region = request.headers.get("x-vercel-ip-country-region");
     const country = request.headers.get("x-vercel-ip-country");
 
+    // Client-provided real GPS coordinates (via navigator.geolocation)
+    const latParam = url.searchParams.get("lat");
+    const lngParam = url.searchParams.get("lng");
+    const accuracyParam = url.searchParams.get("accuracy");
+
     let location = "India (Network Scan)";
-    if (city && country) {
+    let scanCoords: { latitude: number; longitude: number; accuracy?: number | null } | null = null;
+
+    if (latParam && lngParam) {
+      const parsedLat = parseFloat(latParam);
+      const parsedLng = parseFloat(lngParam);
+      if (!isNaN(parsedLat) && !isNaN(parsedLng) && parsedLat >= -90 && parsedLat <= 90 && parsedLng >= -180 && parsedLng <= 180) {
+        const acc = accuracyParam ? parseFloat(accuracyParam) : null;
+        scanCoords = {
+          latitude: parsedLat,
+          longitude: parsedLng,
+          accuracy: acc,
+        };
+        location = `${parsedLat.toFixed(6)}, ${parsedLng.toFixed(6)}${acc ? ` (±${Math.round(acc)}m)` : ""}`;
+      }
+    } else if (city && country) {
       location = `${decodeURIComponent(city)}, ${region ? decodeURIComponent(region) + " " : ""}(${country})`;
     } else if (country) {
       location = `${country} (Cloud IP Telemetry)`;
@@ -99,7 +127,9 @@ export async function GET(
             batchId: dbBatch.id,
             scannedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
           },
-          select: { ipAddress: true },
+          select: { ipAddress: true, location: true, scannedAt: true },
+          orderBy: { scannedAt: "desc" },
+          take: 10,
         });
 
         const uniqueIps = new Set(recentScans.map((s) => s.ipAddress));
@@ -112,7 +142,6 @@ export async function GET(
     }
 
     // 4. Under-Cap Scratch Code Check (if provided in query)
-    const url = new URL(request.url);
     const jarSerial = url.searchParams.get("j");
     const jarSecret = url.searchParams.get("s");
     let jarCheck: any = null;
@@ -120,26 +149,26 @@ export async function GET(
     if (jarSerial && dbBatch) {
       try {
         const cleanSerial = jarSerial.trim().padStart(4, "0");
-        const jar = await prisma.jarUnit.findUnique({
+        const bottle = await prisma.bottleUnit.findUnique({
           where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
         });
 
-        if (!jar) {
+        if (!bottle) {
           jarCheck = {
             serial: cleanSerial,
             status: "INVALID",
             message: "Unit serial number not found in this batch.",
           };
-        } else if (jarSecret && jar.secret.toUpperCase() !== jarSecret.trim().toUpperCase()) {
+        } else if (jarSecret && bottle.secret.toUpperCase() !== jarSecret.trim().toUpperCase()) {
           jarCheck = {
             serial: cleanSerial,
             status: "INVALID",
             message: "Security code under bottle cap does not match.",
           };
         } else {
-          const newCount = jar.scannedCount + 1;
-          await prisma.jarUnit.update({
-            where: { id: jar.id },
+          const newCount = bottle.scannedCount + 1;
+          await prisma.bottleUnit.update({
+            where: { id: bottle.id },
             data: { scannedCount: newCount, lastScannedAt: new Date() },
           });
           jarCheck = {
@@ -162,6 +191,7 @@ export async function GET(
     let batchLineage: any = null;
     let merkleVerification: any = null;
     let packagingInfo: any = null;
+    let bottleScanTelemetry: any = null;
 
     // Fetch on-chain packaging information if available
     try {
@@ -185,12 +215,12 @@ export async function GET(
           bottleLineage = lineage;
         }
 
-        // Fetch stored Merkle proof for this jar
-        const jarUnit = await prisma.jarUnit.findUnique({
+        // Fetch stored Merkle proof for this bottle
+        const bottleUnit = await prisma.bottleUnit.findUnique({
           where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
         });
 
-        if (jarUnit?.leafHash && jarUnit?.merkleProof) {
+        if (bottleUnit?.leafHash && bottleUnit?.merkleProof) {
           let offChainVerified = false;
           let onChainMerkleVerified = false;
           let onChainRoot = null;
@@ -198,30 +228,36 @@ export async function GET(
           try {
             if (packagingInfo?.isPackaged && packagingInfo?.merkleRoot) {
               onChainRoot = packagingInfo.merkleRoot;
-              offChainVerified = verifyJarMerkleProof(
+              offChainVerified = verifyBottleMerkleProof(
                 packagingInfo.merkleRoot,
-                jarUnit.leafHash,
-                jarUnit.merkleProof as string[]
+                bottleUnit.leafHash,
+                bottleUnit.merkleProof as string[]
               );
               try {
-                onChainMerkleVerified = await verifyJarUnitOnChain(
+                onChainMerkleVerified = await verifyBottleUnitOnChain(
                   decodedBatchId,
                   cleanSerial,
                   packagingInfo.unitWeightGrams,
-                  jarUnit.merkleProof as string[]
+                  bottleUnit.merkleProof as string[]
                 );
               } catch (e) {}
             }
           } catch (e) {}
 
           merkleVerification = {
-            leafHash: jarUnit.leafHash,
-            proof: jarUnit.merkleProof,
+            leafHash: bottleUnit.leafHash,
+            proof: bottleUnit.merkleProof,
             onChainRoot,
             offChainVerified,
             onChainVerified: onChainMerkleVerified,
           };
         }
+
+        // Fetch on-chain bottle scan telemetry (scanCount, firstScanTimestamp, lastLocation)
+        let bottleScanTelemetry = null;
+        try {
+          bottleScanTelemetry = await getBottleScanInfoOnChain(decodedBatchId, cleanSerial);
+        } catch (e) {}
       } catch (lineageErr) {
         console.warn("Bottle lineage fetch error:", lineageErr);
       }
@@ -286,6 +322,7 @@ export async function GET(
       recalled: isRecalled,
       recallReason: isRecalled ? "Product anomaly detected via post-market NMR / C4 testing." : null,
       anomalyWarning,
+      bottleCheck: jarCheck,
       jarCheck,
       blockchain: {
         verified: onChainVerified || (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
@@ -309,6 +346,9 @@ export async function GET(
       batchLineage,
       packagingInfo,
       merkleVerification,
+      scanCoords,
+      scannedLocation: location,
+      bottleScanTelemetry,
     };
 
     return NextResponse.json(responsePayload);

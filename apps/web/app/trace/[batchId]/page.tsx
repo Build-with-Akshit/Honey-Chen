@@ -9,6 +9,17 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
 import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
+import dynamic from "next/dynamic";
+
+const ScanLocationMap = dynamic(() => import("@/components/ScanLocationMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-64 w-full rounded-2xl bg-amber-50/50 border border-amber-200 animate-pulse flex flex-col items-center justify-center text-xs text-amber-800 gap-2">
+      <span className="w-5 h-5 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+      <span>Loading High-Precision GPS Map…</span>
+    </div>
+  ),
+});
 
 function StatusGlyph({
   state,
@@ -81,6 +92,14 @@ export default function ConsumerTracePage() {
   const [speaking, setSpeaking] = useState(false);
   const cancelSpeechRef = useRef<(() => void) | null>(null);
 
+  // GPS Location Telemetry State (Laptop & Mobile)
+  const [geoCoordinates, setGeoCoordinates] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy?: number | null;
+  } | null>(null);
+  const [geoStatus, setGeoStatus] = useState<"IDLE" | "PROMPTING" | "GRANTED" | "DENIED">("IDLE");
+
   const stopSpeech = useCallback(() => {
     if (cancelSpeechRef.current) {
       cancelSpeechRef.current();
@@ -97,7 +116,11 @@ export default function ConsumerTracePage() {
     };
   }, [stopSpeech]);
 
-  const fetchConsumerPassport = useCallback(async () => {
+  const fetchConsumerPassport = useCallback(async (overrideCoords?: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number | null;
+  }) => {
     if (!batchId) return;
     try {
       if (!data) setLoading(true);
@@ -107,6 +130,17 @@ export default function ConsumerTracePage() {
       const q = new URLSearchParams();
       if (jParam) q.set("j", jParam);
       if (sParam) q.set("s", sParam);
+
+      // Attach high-precision GPS telemetry coordinates if available
+      const activeCoords = overrideCoords || geoCoordinates;
+      if (activeCoords?.latitude && activeCoords?.longitude) {
+        q.set("lat", activeCoords.latitude.toString());
+        q.set("lng", activeCoords.longitude.toString());
+        if (activeCoords.accuracy) {
+          q.set("accuracy", activeCoords.accuracy.toString());
+        }
+      }
+
       if (q.toString()) url += `?${q.toString()}`;
 
       const res = await fetch(url);
@@ -130,11 +164,45 @@ export default function ConsumerTracePage() {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchId]);
+  }, [batchId, geoCoordinates]);
+
+  // High-accuracy device GPS requester (Laptop Wi-Fi Triangulation + Mobile GPS Chip)
+  const requestHighPrecisionLocation = useCallback(() => {
+    if (typeof window === "undefined" || !("geolocation" in navigator)) {
+      setGeoStatus("DENIED");
+      return;
+    }
+
+    setGeoStatus("PROMPTING");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        };
+        setGeoCoordinates(coords);
+        setGeoStatus("GRANTED");
+        // Refetch with exact GPS telemetry to log in database & display on map
+        fetchConsumerPassport(coords);
+      },
+      (geoErr) => {
+        console.warn("High-accuracy GPS request denied or timed out:", geoErr.message);
+        setGeoStatus("DENIED");
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  }, [fetchConsumerPassport]);
 
   useEffect(() => {
     fetchConsumerPassport();
-  }, [fetchConsumerPassport]);
+    // Auto-prompt GPS permission on initial page view (mobile & desktop)
+    requestHighPrecisionLocation();
+  }, [fetchConsumerPassport, requestHighPrecisionLocation]);
 
   const { language } = useLanguage();
   const isHi = language === "hi";
@@ -399,7 +467,7 @@ export default function ConsumerTracePage() {
             <p className="text-[11px] font-medium leading-snug">
               {isHi
                 ? "उपभोक्ता निर्देश: कृपया इस शहद का सेवन न करें। बोतल को विक्रेता को वापस करके 100% रिफंड प्राप्त करें।"
-                : "Consumer Directive: Do not consume this product. Return jar to your retailer or contact KVIC enforcement for a full refund."}
+                : "Consumer Directive: Do not consume this product. Return bottle to your retailer or contact KVIC enforcement for a full refund."}
             </p>
           </div>
 
@@ -480,6 +548,50 @@ export default function ConsumerTracePage() {
           </div>
         </div>
       </section>
+
+      {/* ── Real-World GPS Telemetry & High-Resolution Map ── */}
+      {(data.scanCoords?.latitude && data.scanCoords?.longitude) || (geoCoordinates?.latitude && geoCoordinates?.longitude) ? (
+        <section className="mt-4">
+          <ScanLocationMap
+            latitude={data.scanCoords?.latitude ?? geoCoordinates!.latitude}
+            longitude={data.scanCoords?.longitude ?? geoCoordinates!.longitude}
+            accuracy={data.scanCoords?.accuracy ?? geoCoordinates?.accuracy}
+            batchId={data.batchId}
+            bottleSerial={searchParams.get("j") || data.bottleCheck?.serial || data.jarCheck?.serial || undefined}
+            scanCount={data.bottleScanTelemetry?.scanCount || data.bottleCheck?.scannedCount || data.jarCheck?.scannedCount || 1}
+            timestamp={new Date().toISOString()}
+            locationName={data.scannedLocation}
+          />
+        </section>
+      ) : (
+        <section className="mt-4 bg-gradient-to-r from-amber-50 to-orange-50/70 rounded-2xl border border-amber-200/90 p-4 flex items-center justify-between gap-3 text-xs shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-900 flex items-center justify-center font-bold text-sm shrink-0">
+              📍
+            </div>
+            <div>
+              <p className="font-bold text-gray-900 leading-snug">
+                {isHi ? "सटीक जीपीएस स्थान जांच" : "High-Precision GPS Telemetry"}
+              </p>
+              <p className="text-[11px] text-gray-500">
+                {geoStatus === "PROMPTING"
+                  ? (isHi ? "डिवाइस से स्थान अनुमति ली जा रही है..." : "Requesting GPS permission from device…")
+                  : (isHi
+                      ? "सटीक स्थान (जैसे कॉलेज या भवन) देखने हेतु जीपीएस सक्षम करें"
+                      : "Pinpoint exact scan spot (e.g. MSIT / Bharati College building level)")}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => requestHighPrecisionLocation()}
+            className="shrink-0 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-xl text-xs transition-all cursor-pointer shadow-xs"
+          >
+            {geoStatus === "PROMPTING" ? "Locating…" : "Enable GPS"}
+          </button>
+        </section>
+      )}
 
       {/* ── Every Bottle's Full Truth (Farmer & Flora Details) ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3.5">
@@ -834,6 +946,8 @@ export default function ConsumerTracePage() {
       <BranchingLineageTree
         batchId={batchId}
         lineageNodes={data.bottleLineage || data.batchLineage || null}
+        bottleSerial={searchParams.get("j")}
+        activeBottleSerial={searchParams.get("j")}
         activeJarSerial={searchParams.get("j")}
         merkleInfo={data.merkleVerification}
         packagingInfo={data.packagingInfo}

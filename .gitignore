@@ -30,3 +30,12 @@ kaddu-files/*
 *zip
 ZEN/
 ai.txt
+apps/web/.storybook/
+apps/web/stories/
+apps/web/vitest.shims.d.ts
+
+apps/web/.claude/
+apps/web/.cursor/
+apps/web/AGENTS.md
+apps/web/CLAUDE.md
+apps/web/.agents

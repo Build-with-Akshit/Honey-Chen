@@ -48,7 +48,7 @@ export async function GET() {
           include: { actor: { select: { id: true, name: true, role: true } } }
         },
         qualityTests: true,
-        jarUnits: true,
+        bottleUnits: true,
       },
       orderBy: { createdAt: "desc" },
     });
@@ -197,7 +197,7 @@ export async function POST(req: Request) {
       serial: String(i + 1).padStart(4, "0"),
       secret: jarSecret(),
     }));
-    await prisma.jarUnit.createMany({ data: jarData });
+    await prisma.bottleUnit.createMany({ data: jarData });
 
     // ── Auto-create HARVEST lineage node (root of DAG) ──────────────
     try {

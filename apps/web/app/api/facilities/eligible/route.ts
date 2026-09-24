@@ -150,9 +150,9 @@ export async function GET(req: Request) {
     const workflow = {
       currentStage: currentStatus,
       currentStageLabel: currentStatus === "CREATED" ? "Harvested" : currentStatus,
-      nextStage: "PROCESSING",
-      nextStageLabel: "Processing",
-      blockchainStageInt: 2, // SupplyChainStage.Processing in HoneyChain.sol
+      nextStage: currentStatus === "CREATED" ? "COLLECTION" : "PROCESSING",
+      nextStageLabel: currentStatus === "CREATED" ? "Collection" : "Processing",
+      blockchainStageInt: currentStatus === "CREATED" ? 1 : 2, // 1 = Collection, 2 = Processing in HoneyChain.sol
       allowedRole: "PROCESSOR",
       targetFacilityType: "KVIC Common Facility Centre (CFC)",
       requirementText: `Mandatory KVIC processing protocol: Cold settling, fine filtration, and moisture reduction are required for ${honeyFlora} prior to laboratory testing.`,

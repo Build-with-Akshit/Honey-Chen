@@ -22,25 +22,28 @@ export const NETWORK_CONFIG = {
 // Role types
 export type UserRole = "ADMIN" | "BEEKEEPER" | "PROCESSOR" | "LAB" | "DISTRIBUTOR" | "WHOLESALER" | "RETAILER" | "NONE";
 
-// Batch status mapping
+// Batch status mapping — matches HoneyChain.sol BatchStatus
 export const BATCH_STATUS_MAP: Record<number, string> = {
   0: "Created",
-  1: "Harvested",
+  1: "Collected",
   2: "Processing",
   3: "Quality Tested",
-  4: "Distributed",
-  5: "Retail",
-  6: "Completed",
+  4: "Quality Failed",
+  5: "Packaged",
+  6: "Distributed",
+  7: "Retail",
+  8: "Completed",
 };
 
-// Supply chain stage mapping
+// Supply chain stage mapping — matches HoneyChain.sol SupplyChainStage
 export const SUPPLY_CHAIN_STAGE_MAP: Record<number, string> = {
   0: "Harvest",
   1: "Collection",
   2: "Processing",
   3: "Lab Testing",
-  4: "Distribution",
-  5: "Retail",
+  4: "Packaging",
+  5: "Distribution",
+  6: "Retail",
 };
 
 export const SUPPLY_CHAIN_ICONS: Record<number, string> = {
@@ -48,6 +51,7 @@ export const SUPPLY_CHAIN_ICONS: Record<number, string> = {
   1: "📦",
   2: "🏭",
   3: "🧪",
-  4: "🚚",
-  5: "🏪",
+  4: "🍯",
+  5: "🚚",
+  6: "🏪",
 };

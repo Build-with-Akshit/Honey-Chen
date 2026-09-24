@@ -30,6 +30,7 @@ export interface LineageNodeData {
   nodeType: LineageNodeType;
   dataHash: string;
   metadata?: Record<string, unknown>;
+  bottleSerial?: string | null;
   jarSerial?: string | null;
 }
 
@@ -38,7 +39,8 @@ export interface AncestryNode {
   nodeType: string;
   dataHash: string;
   metadata: unknown;
-  jarSerial: string | null;
+  bottleSerial?: string | null;
+  jarSerial?: string | null;
   createdAt: Date;
   childCount?: number;
 }
@@ -55,17 +57,17 @@ export function computeNodeHash(data: Record<string, unknown>): string {
 }
 
 /**
- * Compute a bottle's leaf hash that matches HoneyChain.sol `computeJarLeaf`:
- *   keccak256(abi.encodePacked(parentMetadataHash, jarSerial, unitWeightGrams))
+ * Compute a bottle's leaf hash that matches HoneyChain.sol `computeBottleLeaf`:
+ *   keccak256(abi.encodePacked(parentMetadataHash, bottleSerial, unitWeightGrams))
  */
 export function computeBottleLeafHash(
   parentMetadataHash: string,
-  jarSerial: string,
+  bottleSerial: string,
   unitWeightGrams: number
 ): string {
   return solidityPackedKeccak256(
     ["bytes32", "string", "uint256"],
-    [parentMetadataHash, jarSerial, unitWeightGrams]
+    [parentMetadataHash, bottleSerial, unitWeightGrams]
   );
 }
 
@@ -82,7 +84,7 @@ export async function createLineageNode(data: LineageNodeData) {
       nodeType: data.nodeType,
       dataHash: data.dataHash,
       metadata: (data.metadata as any) ?? undefined,
-      jarSerial: data.jarSerial ?? null,
+      bottleSerial: data.bottleSerial ?? data.jarSerial ?? null,
     },
   });
 }
@@ -126,7 +128,8 @@ export async function getAncestry(nodeId: number): Promise<AncestryNode[]> {
       nodeType: node.nodeType,
       dataHash: node.dataHash,
       metadata: node.metadata,
-      jarSerial: node.jarSerial,
+      bottleSerial: node.bottleSerial,
+      jarSerial: node.bottleSerial,
       createdAt: node.createdAt,
       childCount: node._count.children,
     });
@@ -140,7 +143,7 @@ export async function getAncestry(nodeId: number): Promise<AncestryNode[]> {
 }
 
 /**
- * Get the full ancestry for a specific bottle (jar) by serial number.
+ * Get the full ancestry for a specific bottle by serial number.
  * Returns the chain: HARVEST → TRANSFER → ... → PACKAGING → BOTTLE
  */
 export async function getBottleLineage(
@@ -153,7 +156,7 @@ export async function getBottleLineage(
     where: {
       batchId: batchDbId,
       nodeType: "BOTTLE",
-      jarSerial: paddedSerial,
+      bottleSerial: paddedSerial,
     },
   });
 
@@ -179,7 +182,8 @@ export async function getBatchLineageTree(batchDbId: number) {
     nodeType: node.nodeType,
     dataHash: node.dataHash,
     metadata: node.metadata,
-    jarSerial: node.jarSerial,
+    bottleSerial: node.bottleSerial,
+    jarSerial: node.bottleSerial, // backward compat
     createdAt: node.createdAt,
     childCount: node._count.children,
   }));
@@ -193,7 +197,8 @@ export interface BranchingInput {
   parentMetadataHash: string;
   unitWeightGrams: number;
   merkleRoot: string;
-  jars: Array<{ serial: string; secret: string }>;
+  bottles?: Array<{ serial: string; secret: string }>;
+  jars?: Array<{ serial: string; secret: string }>;
   merkleProofs: Record<string, string[]>;
   packagingTxHash?: string;
 }
@@ -202,7 +207,7 @@ export interface BranchingInput {
  * Create the branching lineage at packaging time:
  * 1. Create PACKAGING node (parent = latest non-BOTTLE node)
  * 2. Create N BOTTLE child nodes (parent = PACKAGING node)
- * 3. Update JarUnit records with Merkle proofs and leaf hashes
+ * 3. Update BottleUnit records with Merkle proofs and leaf hashes
  * 
  * Returns the PACKAGING node and count of bottle nodes created.
  */
@@ -213,10 +218,10 @@ export async function createBranchNodes(input: BranchingInput) {
     parentMetadataHash,
     unitWeightGrams,
     merkleRoot,
-    jars,
     merkleProofs,
     packagingTxHash,
   } = input;
+  const bottles = input.bottles || input.jars || [];
 
   // Clean up any existing packaging / bottle nodes for this batch if repackaging
   await prisma.lineageNode.deleteMany({
@@ -233,7 +238,7 @@ export async function createBranchNodes(input: BranchingInput) {
   const packagingHash = computeNodeHash({
     batchId,
     event: "PACKAGING",
-    totalUnits: jars.length,
+    totalUnits: bottles.length,
     unitWeightGrams,
     merkleRoot,
     timestamp: Date.now(),
@@ -245,7 +250,7 @@ export async function createBranchNodes(input: BranchingInput) {
     nodeType: "PACKAGING",
     dataHash: packagingHash,
     metadata: {
-      totalUnits: jars.length,
+      totalUnits: bottles.length,
       unitWeightGrams,
       merkleRoot,
       txHash: packagingTxHash || null,
@@ -253,8 +258,8 @@ export async function createBranchNodes(input: BranchingInput) {
   });
 
   // 2. Create N BOTTLE child nodes
-  const bottleNodesData = jars.map((jar) => {
-    const paddedSerial = jar.serial.padStart(4, "0");
+  const bottleNodesData = bottles.map((bottle) => {
+    const paddedSerial = bottle.serial.padStart(4, "0");
     const leafHash = computeBottleLeafHash(
       parentMetadataHash,
       paddedSerial,
@@ -271,7 +276,7 @@ export async function createBranchNodes(input: BranchingInput) {
         weightGrams: unitWeightGrams,
         parentBatchId: batchId,
       },
-      jarSerial: paddedSerial,
+      bottleSerial: paddedSerial,
     };
   });
 
@@ -283,22 +288,22 @@ export async function createBranchNodes(input: BranchingInput) {
       nodeType: d.nodeType,
       dataHash: d.dataHash,
       metadata: d.metadata,
-      jarSerial: d.jarSerial,
+      bottleSerial: d.bottleSerial,
     })),
   });
 
-  // 3. Update JarUnit records with Merkle proofs and leaf hashes
-  for (const jar of jars) {
-    const paddedSerial = jar.serial.padStart(4, "0");
+  // 3. Update BottleUnit records with Merkle proofs and leaf hashes
+  for (const bottle of bottles) {
+    const paddedSerial = bottle.serial.padStart(4, "0");
     const leafHash = computeBottleLeafHash(
       parentMetadataHash,
       paddedSerial,
       unitWeightGrams
     );
-    const proof = merkleProofs[paddedSerial] || merkleProofs[jar.serial] || [];
+    const proof = merkleProofs[paddedSerial] || merkleProofs[bottle.serial] || [];
 
     try {
-      await prisma.jarUnit.updateMany({
+      await prisma.bottleUnit.updateMany({
         where: {
           batchId: batchDbId,
           serial: paddedSerial,
@@ -309,13 +314,13 @@ export async function createBranchNodes(input: BranchingInput) {
         },
       });
     } catch (e) {
-      // Jar might not exist yet if createMany hasn't run; skip silently
+      // Bottle might not exist yet if createMany hasn't run; skip silently
     }
   }
 
   return {
     packagingNode,
-    bottleCount: jars.length,
+    bottleCount: bottles.length,
   };
 }
 

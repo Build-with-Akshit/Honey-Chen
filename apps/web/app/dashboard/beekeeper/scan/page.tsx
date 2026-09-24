@@ -25,11 +25,11 @@ export default function BeekeeperScanPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-outfit)] text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)]">
-            {isHi ? "क्यूआर कोड स्कैन करें" : "Scan Honey Jar QR Code"}
+            {isHi ? "बोतल क्यूआर कोड स्कैन करें" : "Scan Honey Bottle QR Code"}
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
             {isHi
-              ? "शहद के जार की प्रामाणिकता, स्रोत बक्सा, लैब रिपोर्ट व आपूर्ति श्रृंखला की जांच करें"
+              ? "शहद की बोतल की प्रामाणिकता, स्रोत बक्सा, लैब रिपोर्ट व आपूर्ति श्रृंखला की जांच करें"
               : "Verify authenticity, hive origin, lab test reports, and supply chain journey"}
           </p>
         </div>
@@ -57,8 +57,8 @@ export default function BeekeeperScanPage() {
           </h3>
           <p className="text-[11px] text-amber-900/70 leading-normal">
             {isHi
-              ? "जार के लेबल पर लगे क्यूआर कोड को स्कैनर के सामने रखें"
-              : "Point the camera at any HoneyChain QR label on the jar"}
+              ? "बोतल के लेबल पर लगे क्यूआर कोड को स्कैनर के सामने रखें"
+              : "Point the camera at any HoneyChain QR label on the bottle"}
           </p>
         </div>
 

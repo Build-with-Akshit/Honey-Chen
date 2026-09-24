@@ -392,7 +392,7 @@ export default function Home() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-gray-900 leading-tight">
-                    {language === "hi" ? "जार QR कोड स्कैन करें" : "Scan Honey Jar QR"}
+                    {language === "hi" ? "बोतल QR कोड स्कैन करें" : "Scan Honey Bottle QR"}
                   </h3>
                   <p className="text-[11px] text-gray-500">
                     {language === "hi"

@@ -8,11 +8,11 @@ import {
   computeMetadataHash,
   isBlockchainReachable,
   getOnChainPackagingInfo,
-  verifyJarUnitOnChain,
+  verifyBottleUnitOnChain,
 } from "@/lib/blockchain";
 import { BATCH_STATUS_MAP, SUPPLY_CHAIN_STAGE_MAP, CONTRACT_ADDRESS } from "@/lib/contracts";
 import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
-import { verifyJarMerkleProof } from "@/lib/merkle";
+import { verifyBottleMerkleProof } from "@/lib/merkle";
 
 export const dynamic = "force-dynamic";
 
@@ -142,39 +142,39 @@ export async function GET(
           message: "QR code is damaged or non-standard",
         };
       } else {
-        const jar = await prisma.jarUnit.findUnique({
+        const bottle = await prisma.bottleUnit.findUnique({
           where: { batchId_serial: { batchId: batch.id, serial: jarSerial.padStart(4, "0") } },
         });
-        if (!jar) {
+        if (!bottle) {
           jarCheck = {
             serial: jarSerial,
             status: "INVALID",
             scannedCount: 0,
-            message: "This jar serial was never issued for this batch",
+            message: "This bottle serial was never issued for this batch",
           };
-        } else if (jar.secret !== jarSecretParam) {
+        } else if (bottle.secret !== jarSecretParam) {
           // Wrong secret on a valid serial = classic photocopy/clone signature
           jarCheck = {
-            serial: jar.serial,
+            serial: bottle.serial,
             status: "CLONE_SUSPECTED",
-            scannedCount: jar.scannedCount,
+            scannedCount: bottle.scannedCount,
             message: "This code does not match the original printed code",
           };
         } else {
           // Correct secret — record the scan.
-          const newCount = jar.scannedCount + 1;
+          const newCount = bottle.scannedCount + 1;
           const shouldFlag = newCount >= 6;
           const suspicious = newCount >= 3 && !shouldFlag;
-          await prisma.jarUnit.update({
-            where: { id: jar.id },
+          await prisma.bottleUnit.update({
+            where: { id: bottle.id },
             data: {
               scannedCount: newCount,
               lastScannedAt: new Date(),
-              status: shouldFlag ? "FLAGGED" : newCount >= 1 && jar.status === "MINTED" ? "SOLD" : jar.status,
+              status: shouldFlag ? "FLAGGED" : newCount >= 1 && bottle.status === "MINTED" ? "SOLD" : bottle.status,
             },
           });
           jarCheck = {
-            serial: jar.serial,
+            serial: bottle.serial,
             status: shouldFlag ? "RESCAN" : suspicious ? "RESCAN" : "OK",
             scannedCount: newCount,
             message:
@@ -182,7 +182,7 @@ export async function GET(
                 ? "This code has been scanned an unusual number of times — possible photocopy"
                 : suspicious
                   ? "This code has been scanned before — re-verification is normal, but be alert"
-                  : "First scan — jar is genuine",
+                  : "First scan — bottle is genuine",
           };
         }
       }
@@ -200,11 +200,11 @@ export async function GET(
           bottleLineage = lineage;
         }
 
-        const jarUnitForProof = await prisma.jarUnit.findUnique({
+        const bottleForProof = await prisma.bottleUnit.findUnique({
           where: { batchId_serial: { batchId: batch.id, serial: cleanSerial } },
         });
 
-        if (jarUnitForProof?.leafHash && jarUnitForProof?.merkleProof) {
+        if (bottleForProof?.leafHash && bottleForProof?.merkleProof) {
           let offChainVerified = false;
           let onChainMerkleVerified = false;
           let onChainRoot = null;
@@ -213,25 +213,25 @@ export async function GET(
             const pkgInfo = await getOnChainPackagingInfo(rawId);
             if (pkgInfo?.isPackaged && pkgInfo?.merkleRoot) {
               onChainRoot = pkgInfo.merkleRoot;
-              offChainVerified = verifyJarMerkleProof(
+              offChainVerified = verifyBottleMerkleProof(
                 pkgInfo.merkleRoot,
-                jarUnitForProof.leafHash,
-                jarUnitForProof.merkleProof as string[]
+                bottleForProof.leafHash,
+                bottleForProof.merkleProof as string[]
               );
               try {
-                onChainMerkleVerified = await verifyJarUnitOnChain(
+                onChainMerkleVerified = await verifyBottleUnitOnChain(
                   rawId,
                   cleanSerial,
                   pkgInfo.unitWeightGrams,
-                  jarUnitForProof.merkleProof as string[]
+                  bottleForProof.merkleProof as string[]
                 );
               } catch (e) {}
             }
           } catch (e) {}
 
           merkleVerification = {
-            leafHash: jarUnitForProof.leafHash,
-            proof: jarUnitForProof.merkleProof,
+            leafHash: bottleForProof.leafHash,
+            proof: bottleForProof.merkleProof,
             onChainRoot,
             offChainVerified,
             onChainVerified: onChainMerkleVerified,
@@ -480,8 +480,9 @@ export async function GET(
       isRecalled,
       recallDetails,
 
-      // Serialized jar (null when QR has no ?j=&s= params — legacy static codes)
-      jarCheck,
+      // Serialized bottle (null when QR has no ?j=&s= params — legacy static codes)
+      bottleCheck: jarCheck,
+      jarCheck, // backward compat
 
       // Bottle-level lineage (null when no jar serial provided)
       bottleLineage,

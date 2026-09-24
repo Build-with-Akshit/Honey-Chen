@@ -20,7 +20,9 @@ export async function POST(
 
     const { id } = await params;
     const body = await req.json();
-    const { jarSize, totalUnits, unitWeightGrams, merkleRoot, jars, clientTxHash } = body;
+    const { jarSize, bottleSize, totalUnits, unitWeightGrams, merkleRoot, jars, bottles, clientTxHash } = body;
+    const effectiveBottles = bottles || jars || [];
+    const effectiveBottleSize = bottleSize || jarSize;
 
     // Find batch by string id or batchId or integer id
     const batch = await prisma.honeyBatch.findFirst({
@@ -31,7 +33,7 @@ export async function POST(
         ],
       },
       include: {
-        jarUnits: true,
+        bottleUnits: true,
       },
     });
 
@@ -83,7 +85,7 @@ export async function POST(
           const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
           const pkgTx = await contract.recordPackaging(
             batch.batchId,
-            totalUnits || jars.length,
+            totalUnits || effectiveBottles.length,
             unitWeightGrams || 1000,
             merkleRoot,
             facilityHash
@@ -101,23 +103,23 @@ export async function POST(
       finalTxHash = ethers.keccak256(
         ethers.solidityPacked(
           ["string", "bytes32", "uint256", "uint256"],
-          [batch.batchId, merkleRoot, totalUnits || (jars ? jars.length : 120), Date.now()]
+          [batch.batchId, merkleRoot, totalUnits || (effectiveBottles ? effectiveBottles.length : 120), Date.now()]
         )
       );
     }
 
-    // Persist jar units to database
-    // Delete previous jars if repackaging to avoid unique constraint conflict on [batchId, serial]
-    if (jars && Array.isArray(jars) && jars.length > 0) {
-      await prisma.jarUnit.deleteMany({
+    // Persist bottle units to database
+    // Delete previous bottles if repackaging to avoid unique constraint conflict on [batchId, serial]
+    if (effectiveBottles && Array.isArray(effectiveBottles) && effectiveBottles.length > 0) {
+      await prisma.bottleUnit.deleteMany({
         where: { batchId: batch.id },
       });
 
-      await prisma.jarUnit.createMany({
-        data: jars.map((j: { serial: string; secret: string }) => ({
+      await prisma.bottleUnit.createMany({
+        data: effectiveBottles.map((b: { serial: string; secret: string }) => ({
           batchId: batch.id,
-          serial: j.serial.padStart(4, "0"),
-          secret: j.secret,
+          serial: b.serial.padStart(4, "0"),
+          secret: b.secret,
           status: "MINTED",
           scannedCount: 0,
         })),
@@ -130,7 +132,7 @@ export async function POST(
         batchId: batch.id,
         stage: "PROCESSING",
         location: "KVIC Honey Bottling & Processing Facility",
-        notes: `Packaged ${totalUnits || (jars ? jars.length : 120)} jars (${jarSize || 1.0}kg each) with serialized anti-counterfeit QR seals. Merkle Root: ${merkleRoot}`,
+        notes: `Packaged ${totalUnits || (effectiveBottles ? effectiveBottles.length : 120)} bottles (${effectiveBottleSize || 1.0}kg each) with serialized anti-counterfeit QR seals. Merkle Root: ${merkleRoot}`,
         txHash: finalTxHash,
         actorId: user?.id || batch.beekeeperId || 2,
         timestamp: new Date(),
@@ -145,7 +147,7 @@ export async function POST(
         blockchainTx: finalTxHash,
       },
       include: {
-        jarUnits: true,
+        bottleUnits: true,
         events: true,
       },
     });
@@ -153,14 +155,14 @@ export async function POST(
     // ─── LINEAGE GRAPH: Build the branching tree ─────────────────────
     let lineageResult = null;
     try {
-      // Build Merkle proofs from the merkle tree for each jar
-      const { buildJarMerkleTree } = await import("@/lib/merkle");
+      // Build Merkle proofs from the merkle tree for each bottle
+      const { buildBottleMerkleTree } = await import("@/lib/merkle");
       const metadataHash = batch.metadataHash || ethers.keccak256(ethers.toUtf8Bytes(batch.batchId));
-      const jarItems = (jars || []).map((j: { serial: string }) => ({
-        serial: j.serial.padStart(4, "0"),
+      const bottleItems = (effectiveBottles || []).map((b: { serial: string }) => ({
+        serial: b.serial.padStart(4, "0"),
         weightGrams: unitWeightGrams || 1000,
       }));
-      const tree = buildJarMerkleTree(metadataHash, jarItems);
+      const tree = buildBottleMerkleTree(metadataHash, bottleItems);
 
       // Ensure HARVEST node exists in lineage
       await ensureHarvestNode(
@@ -182,7 +184,8 @@ export async function POST(
         parentMetadataHash: metadataHash,
         unitWeightGrams: unitWeightGrams || 1000,
         merkleRoot: tree.root,
-        jars: jars || [],
+        bottles: effectiveBottles,
+        jars: effectiveBottles,
         merkleProofs: tree.proofs,
         packagingTxHash: finalTxHash,
       });
@@ -194,7 +197,8 @@ export async function POST(
       success: true,
       txHash: finalTxHash,
       merkleRoot,
-      jarCount: jars?.length || 0,
+      bottleCount: effectiveBottles?.length || 0,
+      jarCount: effectiveBottles?.length || 0,
       batch: updatedBatch,
       lineage: lineageResult
         ? {

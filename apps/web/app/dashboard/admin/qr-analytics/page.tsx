@@ -46,7 +46,8 @@ export default function AdminQRAnalyticsPage() {
 
   const totalScans = analytics?.totalScans ?? 0;
   const recentScans = analytics?.recentScans ?? [];
-  const flaggedJars = analytics?.flaggedOrRepeatedJars ?? [];
+  const flaggedBottles = analytics?.flaggedOrRepeatedBottles ?? analytics?.flaggedOrRepeatedJars ?? [];
+  const flaggedJars = flaggedBottles;
   const topBatches = analytics?.topBatchesByScans ?? [];
 
   return (
@@ -204,7 +205,7 @@ export default function AdminQRAnalyticsPage() {
               </h3>
             </div>
             <p className="text-xs text-gray-700 leading-relaxed">
-              Each physical jar features a serialized QR code paired with a hidden cryptographic secret beneath a scratch-off strip.
+              Each physical bottle features a serialized QR code paired with a hidden cryptographic secret beneath a tamper-evident seal.
             </p>
             <div className="mt-3 space-y-1.5 text-[11px] text-gray-600 font-medium">
               <div className="flex items-center gap-1.5">

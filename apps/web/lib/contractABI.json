@@ -81,6 +81,17 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
+    "name": "BatchRejected",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "InvalidBatchId",
     "type": "error"
@@ -94,7 +105,7 @@
       },
       {
         "internalType": "string",
-        "name": "jarSerial",
+        "name": "bottleSerial",
         "type": "string"
       }
     ],
@@ -104,6 +115,38 @@
   {
     "inputs": [],
     "name": "InvalidQuantity",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidRecipient",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "enum HoneyChain.BatchStatus",
+        "name": "currentStatus",
+        "type": "uint8"
+      },
+      {
+        "internalType": "enum HoneyChain.SupplyChainStage",
+        "name": "requestedStage",
+        "type": "uint8"
+      }
+    ],
+    "name": "InvalidStageProgression",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "enum HoneyChain.SupplyChainStage",
+        "name": "stage",
+        "type": "uint8"
+      }
+    ],
+    "name": "InvalidTransferStage",
     "type": "error"
   },
   {
@@ -120,22 +163,6 @@
       }
     ],
     "name": "InvalidTransition",
-    "type": "error"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "jarSerial",
-        "type": "string"
-      }
-    ],
-    "name": "JarAlreadyConsumed",
     "type": "error"
   },
   {
@@ -200,6 +227,28 @@
   {
     "inputs": [
       {
+        "internalType": "address",
+        "name": "participant",
+        "type": "address"
+      }
+    ],
+    "name": "NotRegisteredParticipant",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
+    "name": "QualityAlreadyTested",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "string",
         "name": "batchId",
         "type": "string"
@@ -233,6 +282,17 @@
       }
     ],
     "name": "TransferAlreadyPending",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      }
+    ],
+    "name": "TransferStillPending",
     "type": "error"
   },
   {
@@ -351,6 +411,49 @@
       },
       {
         "indexed": false,
+        "internalType": "string",
+        "name": "bottleSerial",
+        "type": "string"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "scanner",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "string",
+        "name": "location",
+        "type": "string"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "scanCount",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "timestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "BottleScanned",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "indexed": false,
         "internalType": "bytes32",
         "name": "billHash",
         "type": "bytes32"
@@ -388,74 +491,6 @@
       }
     ],
     "name": "HarvestRecorded",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "temperature",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "humidity",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "weight",
-        "type": "uint256"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "HiveDataRecorded",
-    "type": "event"
-  },
-  {
-    "anonymous": false,
-    "inputs": [
-      {
-        "indexed": true,
-        "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "jarSerial",
-        "type": "string"
-      },
-      {
-        "indexed": true,
-        "internalType": "address",
-        "name": "consumer",
-        "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "uint256",
-        "name": "timestamp",
-        "type": "uint256"
-      }
-    ],
-    "name": "JarSealConsumed",
     "type": "event"
   },
   {
@@ -832,6 +867,45 @@
     "inputs": [
       {
         "internalType": "string",
+        "name": "",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
+    "name": "bottleScans",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "scanCount",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "firstScanTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "lastScanTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "lastLocation",
+        "type": "string"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
         "name": "batchId",
         "type": "string"
       },
@@ -855,7 +929,7 @@
       },
       {
         "internalType": "string",
-        "name": "jarSerial",
+        "name": "bottleSerial",
         "type": "string"
       },
       {
@@ -864,7 +938,7 @@
         "type": "uint256"
       }
     ],
-    "name": "computeJarLeaf",
+    "name": "computeBottleLeaf",
     "outputs": [
       {
         "internalType": "bytes32",
@@ -873,87 +947,6 @@
       }
     ],
     "stateMutability": "pure",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "jarSerial",
-        "type": "string"
-      },
-      {
-        "internalType": "uint256",
-        "name": "unitWeightGrams",
-        "type": "uint256"
-      },
-      {
-        "internalType": "bytes32[]",
-        "name": "merkleProof",
-        "type": "bytes32[]"
-      }
-    ],
-    "name": "consumeJarSeal",
-    "outputs": [],
-    "stateMutability": "nonpayable",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "name": "consumedJars",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "string",
-        "name": "",
-        "type": "string"
-      }
-    ],
-    "name": "consumerSales",
-    "outputs": [
-      {
-        "internalType": "bytes32",
-        "name": "billHash",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "uint256",
-        "name": "saleTimestamp",
-        "type": "uint256"
-      },
-      {
-        "internalType": "bool",
-        "name": "isSold",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -998,19 +991,6 @@
         "internalType": "bool",
         "name": "",
         "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "getAllBatchIds",
-    "outputs": [
-      {
-        "internalType": "string[]",
-        "name": "",
-        "type": "string[]"
       }
     ],
     "stateMutability": "view",
@@ -1137,41 +1117,34 @@
         "internalType": "string",
         "name": "batchId",
         "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "bottleSerial",
+        "type": "string"
       }
     ],
-    "name": "getHiveDataHistory",
+    "name": "getBottleScanInfo",
     "outputs": [
       {
-        "components": [
-          {
-            "internalType": "uint256",
-            "name": "temperature",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "humidity",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "weight",
-            "type": "uint256"
-          },
-          {
-            "internalType": "uint256",
-            "name": "timestamp",
-            "type": "uint256"
-          },
-          {
-            "internalType": "bytes32",
-            "name": "dataHash",
-            "type": "bytes32"
-          }
-        ],
-        "internalType": "struct HoneyChain.HiveDataRecord[]",
-        "name": "",
-        "type": "tuple[]"
+        "internalType": "uint256",
+        "name": "scanCount",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "firstScanTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "lastScanTimestamp",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "lastLocation",
+        "type": "string"
       }
     ],
     "stateMutability": "view",
@@ -1220,50 +1193,6 @@
       {
         "internalType": "bool",
         "name": "isPackaged",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "address",
-        "name": "participant",
-        "type": "address"
-      }
-    ],
-    "name": "getParticipantRole",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "isAdmin",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "isBeekeeper",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "isProcessor",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "isLab",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "isDistributor",
-        "type": "bool"
-      },
-      {
-        "internalType": "bool",
-        "name": "isRetailer",
         "type": "bool"
       }
     ],
@@ -1358,30 +1287,6 @@
     "inputs": [
       {
         "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "jarSerial",
-        "type": "string"
-      }
-    ],
-    "name": "isJarConsumed",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
-        "internalType": "string",
         "name": "",
         "type": "string"
       }
@@ -1454,28 +1359,34 @@
         "type": "string"
       },
       {
-        "internalType": "uint256",
-        "name": "temperature",
-        "type": "uint256"
+        "internalType": "string",
+        "name": "bottleSerial",
+        "type": "string"
       },
       {
         "internalType": "uint256",
-        "name": "humidity",
+        "name": "unitWeightGrams",
         "type": "uint256"
       },
       {
-        "internalType": "uint256",
-        "name": "weight",
-        "type": "uint256"
+        "internalType": "bytes32[]",
+        "name": "merkleProof",
+        "type": "bytes32[]"
       },
       {
-        "internalType": "bytes32",
-        "name": "dataHash",
-        "type": "bytes32"
+        "internalType": "string",
+        "name": "location",
+        "type": "string"
       }
     ],
-    "name": "recordHiveData",
-    "outputs": [],
+    "name": "recordBottleScan",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "currentScanCount",
+        "type": "uint256"
+      }
+    ],
     "stateMutability": "nonpayable",
     "type": "function"
   },
@@ -1694,37 +1605,8 @@
         "type": "string"
       },
       {
-        "internalType": "bytes32",
-        "name": "leafHash",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "bytes32[]",
-        "name": "merkleProof",
-        "type": "bytes32[]"
-      }
-    ],
-    "name": "verifyJarLeaf",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "isValid",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [
-      {
         "internalType": "string",
-        "name": "batchId",
-        "type": "string"
-      },
-      {
-        "internalType": "string",
-        "name": "jarSerial",
+        "name": "bottleSerial",
         "type": "string"
       },
       {
@@ -1738,7 +1620,7 @@
         "type": "bytes32[]"
       }
     ],
-    "name": "verifyJarUnit",
+    "name": "verifyBottleUnit",
     "outputs": [
       {
         "internalType": "bool",

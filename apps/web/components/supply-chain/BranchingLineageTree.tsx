@@ -26,6 +26,7 @@ export interface LineageItem {
   nodeType: string;
   dataHash: string;
   metadata?: any;
+  bottleSerial?: string | null;
   jarSerial?: string | null;
   createdAt: string | Date;
   childCount?: number;
@@ -42,6 +43,8 @@ export interface MerkleVerificationInfo {
 export interface BranchingLineageTreeProps {
   batchId: string;
   lineageNodes?: LineageItem[] | null;
+  bottleSerial?: string | null;
+  activeBottleSerial?: string | null;
   activeJarSerial?: string | null;
   merkleInfo?: MerkleVerificationInfo | null;
   packagingInfo?: {
@@ -59,6 +62,8 @@ export interface BranchingLineageTreeProps {
 export default function BranchingLineageTree({
   batchId,
   lineageNodes,
+  bottleSerial,
+  activeBottleSerial,
   activeJarSerial,
   merkleInfo,
   packagingInfo,
@@ -78,7 +83,8 @@ export default function BranchingLineageTree({
     }
   };
 
-  const cleanSerial = activeJarSerial ? activeJarSerial.padStart(4, "0") : null;
+  const effectiveSerial = bottleSerial || activeBottleSerial || activeJarSerial;
+  const cleanSerial = effectiveSerial ? effectiveSerial.padStart(4, "0") : null;
 
   // Node type styles & icons
   const getNodeConfig = (type: string) => {
@@ -154,7 +160,7 @@ export default function BranchingLineageTree({
           label: isHi ? "6. बॉटलिंग एवं शाखा विभाजन (Branching Point)" : "6. Bottling & Merkle Branch Point",
           desc: isHi
             ? "1 मास्टर ड्रम से N स्वतंत्र खुदरा शीशियों (Bottles) में विभाजन"
-            : "1 Master bulk batch branched into N serialized tamper-proof retail jars",
+            : "1 Master bulk batch branched into N serialized tamper-proof retail bottles",
         };
       case "BOTTLE":
         return {

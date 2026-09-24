@@ -206,9 +206,9 @@ export default function BeekeeperBatchesPage() {
         workflow: {
           currentStage: batch.status || "HARVESTED",
           currentStageLabel: batch.status === "CREATED" ? "Harvested" : (batch.status || "Harvested"),
-          nextStage: "PROCESSING",
-          nextStageLabel: "Processing",
-          blockchainStageInt: 2,
+          nextStage: batch.status === "CREATED" ? "COLLECTION" : "PROCESSING",
+          nextStageLabel: batch.status === "CREATED" ? "Collection" : "Processing",
+          blockchainStageInt: batch.status === "CREATED" ? 1 : 2,
           isTransferable: batch.status === "HARVESTED" || batch.status === "CREATED",
         },
         facilities: cachedFacilities,
@@ -314,7 +314,7 @@ export default function BeekeeperBatchesPage() {
       }
 
       const recipientAddress = selectedFacility.walletAddress.toLowerCase();
-      const blockchainStageInt = eligibilityData?.workflow?.blockchainStageInt ?? 2;
+      const blockchainStageInt = eligibilityData?.workflow?.blockchainStageInt ?? 1;
 
       const tx = await contract.initiateTransfer(
         batchId,

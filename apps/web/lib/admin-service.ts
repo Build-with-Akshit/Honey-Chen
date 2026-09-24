@@ -76,7 +76,8 @@ export async function getAdminOverviewStats() {
 
   // 5. Verification & Consumer activity
   const totalQrScans = await prisma.qRScan.count();
-  const totalJars = await prisma.jarUnit.count();
+  const totalBottles = await prisma.bottleUnit.count();
+  const totalJars = totalBottles; // backward compat
   const unverifiedUsersCount = await prisma.user.count({ where: { isVerified: false, role: { not: "ADMIN" } } });
 
   // 6. Recent Supply Chain Events
@@ -107,6 +108,7 @@ export async function getAdminOverviewStats() {
       totalHoneyKg,
       totalHoneyTons,
       totalQrScans,
+      totalBottles,
       totalJars,
       unverifiedUsersCount,
       stageCounts,
@@ -214,7 +216,7 @@ export async function getAdminBatches(params?: {
         _count: {
           select: {
             qrScans: true,
-            jarUnits: true,
+            bottleUnits: true,
             lineageNodes: true,
           },
         },
@@ -242,7 +244,8 @@ export async function getAdminBatches(params?: {
         beekeeper: b.beekeeper,
         hive: b.hive,
         qrScansCount: b._count.qrScans,
-        jarsCount: b._count.jarUnits,
+        bottlesCount: b._count.bottleUnits,
+        jarsCount: b._count.bottleUnits,
         qualityTest: qualityTest
           ? {
               result: qualityTest.result,
@@ -280,7 +283,7 @@ export async function getAdminQRAnalytics() {
         batch: { select: { batchId: true, honeyType: true, location: true } },
       },
     }),
-    prisma.jarUnit.findMany({
+    prisma.bottleUnit.findMany({
       where: {
         OR: [
           { scannedCount: { gt: 1 } },
@@ -292,7 +295,7 @@ export async function getAdminQRAnalytics() {
         batch: { select: { batchId: true, honeyType: true } },
       },
     }),
-    prisma.jarUnit.count({
+    prisma.bottleUnit.count({
       where: {
         OR: [
           { scannedCount: { gt: 1 } },
@@ -335,6 +338,14 @@ export async function getAdminQRAnalytics() {
       location: s.location || "Undisclosed Location",
       userAgent: s.userAgent || "Browser Client",
       scannedAt: s.scannedAt,
+    })),
+    flaggedOrRepeatedBottles: jarCloneStats.map((j) => ({
+      id: j.id,
+      batchId: j.batch?.batchId || "UNKNOWN",
+      serial: j.serial,
+      status: j.status,
+      scannedCount: j.scannedCount,
+      lastScannedAt: j.lastScannedAt,
     })),
     flaggedOrRepeatedJars: jarCloneStats.map((j) => ({
       id: j.id,

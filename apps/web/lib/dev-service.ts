@@ -78,7 +78,7 @@ export async function getEntityList(entityType: string, search?: string) {
           beekeeper: { select: { id: true, name: true, role: true, email: true } },
           hive: { select: { id: true, hiveCode: true } },
           qualityTests: { select: { id: true, result: true, moisture: true } },
-          _count: { select: { events: true, jarUnits: true, qrScans: true } },
+          _count: { select: { events: true, bottleUnits: true, qrScans: true } },
         },
       });
     }
@@ -131,8 +131,9 @@ export async function getEntityList(entityType: string, search?: string) {
       });
     }
 
-    case "jars": {
-      return prisma.jarUnit.findMany({
+    case "jars":
+    case "bottles": {
+      return prisma.bottleUnit.findMany({
         take: 100,
         orderBy: { id: "desc" },
         include: { batch: { select: { id: true, batchId: true } } },
@@ -387,14 +388,15 @@ export async function updateEntityRecord(entityType: string, id: number, data: a
       });
     }
 
-    case "jars": {
+    case "jars":
+    case "bottles": {
       const updateData: any = { ...data };
       delete updateData.id;
       delete updateData.batch;
       delete updateData.createdAt;
       if (updateData.scannedCount !== undefined) updateData.scannedCount = Number(updateData.scannedCount);
 
-      return prisma.jarUnit.update({
+      return prisma.bottleUnit.update({
         where: { id },
         data: updateData,
       });
@@ -513,7 +515,7 @@ export async function deleteEntityRecord(entityType: string, id: number | string
 
     case "batches": {
       const numId = Number(id);
-      await prisma.jarUnit.deleteMany({ where: { batchId: numId } });
+      await prisma.bottleUnit.deleteMany({ where: { batchId: numId } });
       await prisma.lineageNode.deleteMany({ where: { batchId: numId } });
       await prisma.batchHive.deleteMany({ where: { batchId: numId } });
       await prisma.qRScan.deleteMany({ where: { batchId: numId } });
@@ -546,8 +548,9 @@ export async function deleteEntityRecord(entityType: string, id: number | string
       return prisma.supplyChainEvent.delete({ where: { id: Number(id) } });
     }
 
-    case "jars": {
-      return prisma.jarUnit.delete({ where: { id: Number(id) } });
+    case "jars":
+    case "bottles": {
+      return prisma.bottleUnit.delete({ where: { id: Number(id) } });
     }
 
     case "scans": {

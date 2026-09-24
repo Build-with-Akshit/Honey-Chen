@@ -3,7 +3,7 @@
  *
  * Implements OpenZeppelin-compatible Merkle Tree generation & verification.
  * Used to branch 1 bulk harvest master batch (Parent) into N serialized retail
- * jars (Children) and anchor all units onto blockchain with a single transaction.
+ * bottles (Children) and anchor all units onto blockchain with a single transaction.
  */
 
 import { keccak256, concat, solidityPackedKeccak256 } from "ethers";
@@ -22,25 +22,31 @@ export function hashPair(a: string, b: string): string {
 }
 
 /**
- * Computes the cryptographic leaf hash for a single serialized jar unit.
- * Matches HoneyChain.sol `computeJarLeaf`:
- *   keccak256(abi.encodePacked(parentMetadataHash, jarSerial, unitWeightGrams))
+ * Computes the cryptographic leaf hash for a single serialized bottle unit.
+ * Matches HoneyChain.sol `computeBottleLeaf`:
+ *   keccak256(abi.encodePacked(parentMetadataHash, bottleSerial, unitWeightGrams))
  */
-export function computeJarLeaf(
+export function computeBottleLeaf(
   parentMetadataHash: string,
-  jarSerial: string,
+  bottleSerial: string,
   unitWeightGrams: number
 ): string {
   return solidityPackedKeccak256(
     ["bytes32", "string", "uint256"],
-    [parentMetadataHash, jarSerial, unitWeightGrams]
+    [parentMetadataHash, bottleSerial, unitWeightGrams]
   );
 }
 
-export interface JarUnitItem {
+// Backward-compatible alias
+export const computeJarLeaf = computeBottleLeaf;
+
+export interface BottleUnitItem {
   serial: string;
   weightGrams: number;
 }
+
+// Backward-compatible alias
+export type JarUnitItem = BottleUnitItem;
 
 export interface MerkleTreeResult {
   root: string;
@@ -49,14 +55,14 @@ export interface MerkleTreeResult {
 }
 
 /**
- * Constructs a full Merkle Tree from an array of jar items and generates
- * the Merkle Root along with individual audit proofs for every jar.
+ * Constructs a full Merkle Tree from an array of bottle items and generates
+ * the Merkle Root along with individual audit proofs for every bottle.
  */
-export function buildJarMerkleTree(
+export function buildBottleMerkleTree(
   parentMetadataHash: string,
-  jars: JarUnitItem[]
+  bottles: BottleUnitItem[]
 ): MerkleTreeResult {
-  if (jars.length === 0) {
+  if (bottles.length === 0) {
     return {
       root: "0x" + "0".repeat(64),
       leaves: [],
@@ -64,8 +70,8 @@ export function buildJarMerkleTree(
     };
   }
 
-  const leaves = jars.map((jar) =>
-    computeJarLeaf(parentMetadataHash, jar.serial, jar.weightGrams)
+  const leaves = bottles.map((bottle) =>
+    computeBottleLeaf(parentMetadataHash, bottle.serial, bottle.weightGrams)
   );
 
   const levels: string[][] = [leaves];
@@ -88,7 +94,7 @@ export function buildJarMerkleTree(
   const root = current[0];
   const proofs: Record<string, string[]> = {};
 
-  for (let idx = 0; idx < jars.length; idx++) {
+  for (let idx = 0; idx < bottles.length; idx++) {
     const proof: string[] = [];
     let currentIdx = idx;
 
@@ -103,16 +109,19 @@ export function buildJarMerkleTree(
       currentIdx = Math.floor(currentIdx / 2);
     }
 
-    proofs[jars[idx].serial] = proof;
+    proofs[bottles[idx].serial] = proof;
   }
 
   return { root, leaves, proofs };
 }
 
+// Backward-compatible alias
+export const buildJarMerkleTree = buildBottleMerkleTree;
+
 /**
  * Client-side or off-chain verification of a Merkle Proof.
  */
-export function verifyJarMerkleProof(
+export function verifyBottleMerkleProof(
   root: string,
   leaf: string,
   proof: string[]
@@ -123,3 +132,6 @@ export function verifyJarMerkleProof(
   }
   return computedHash.toLowerCase() === root.toLowerCase();
 }
+
+// Backward-compatible alias
+export const verifyJarMerkleProof = verifyBottleMerkleProof;

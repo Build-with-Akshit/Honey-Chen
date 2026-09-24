@@ -74,7 +74,7 @@ export default async function MarketplacePage() {
           },
         },
       },
-      jarUnits: {
+      bottleUnits: {
         select: { id: true },
       },
     },
@@ -94,14 +94,14 @@ export default async function MarketplacePage() {
 
       // Determine whether it's currently held by Retailer or Wholesaler
       let seller: MarketplaceSeller;
-      let packagingType: "RETAIL_JAR" | "WHOLESALE_BULK" = "RETAIL_JAR";
-      let packSizeLabel = "500g Glass Table Jar";
+      let packagingType: "RETAIL_BOTTLE" | "WHOLESALE_BULK" = "RETAIL_BOTTLE";
+      let packSizeLabel = "500g Glass Honey Bottle";
 
       if (batch.status === "RETAIL" || retailEvent) {
-        packagingType = "RETAIL_JAR";
-        packSizeLabel = batch.jarUnits.length > 0 
-          ? `${batch.jarUnits.length} Jars (500g Glass)` 
-          : "500g Hexagonal Table Jar";
+        packagingType = "RETAIL_BOTTLE";
+        packSizeLabel = (batch.bottleUnits && batch.bottleUnits.length > 0)
+          ? `${batch.bottleUnits.length} Bottles (500g Glass)` 
+          : "500g Hexagonal Honey Bottle";
 
         const actor = retailEvent?.actor;
         seller = {

@@ -17,7 +17,6 @@ import {
   PackageSearch,
   Scale,
   ClipboardCheck,
-  ClipboardPenLine,
   ShieldCheck,
   RefreshCw,
   Search,
@@ -453,14 +452,15 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
   const sizeNum = Number(jarSize);
   const calculatedCount = Math.max(1, Math.ceil(qty / sizeNum));
 
-  // Use existing jar units from DB if available, else derive deterministic serialized units
-  const existingJars = batch.jarUnits || [];
-  const displayJars = existingJars.length > 0
-    ? existingJars.slice(0, calculatedCount)
+  // Use existing bottle units from DB if available, else derive deterministic serialized units
+  const existingBottles = batch.bottleUnits || batch.jarUnits || [];
+  const displayBottles = existingBottles.length > 0
+    ? existingBottles.slice(0, calculatedCount)
     : Array.from({ length: calculatedCount }, (_, i) => ({
         serial: String(i + 1).padStart(4, "0"),
         secret: "HC" + ((i * 7919 + 104729) % 900000 + 100000).toString(36).toUpperCase(),
       }));
+  const displayJars = displayBottles;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
@@ -468,17 +468,17 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
     setAnchoring(true);
     setAnchorError(null);
     try {
-      const { buildJarMerkleTree } = await import("@/lib/merkle");
+      const { buildBottleMerkleTree } = await import("@/lib/merkle");
       const { ethers } = await import("ethers");
 
       const unitWeightGrams = Math.round(sizeNum * 1000);
-      const jarItems = displayJars.map((j: any) => ({
+      const bottleItems = displayBottles.map((j: any) => ({
         serial: j.serial,
         weightGrams: unitWeightGrams,
       }));
 
       const metadataHash = batch.metadataHash || ethers.keccak256(ethers.toUtf8Bytes(batch.batchId));
-      const tree = buildJarMerkleTree(metadataHash, jarItems);
+      const tree = buildBottleMerkleTree(metadataHash, bottleItems);
       setMerkleRoot(tree.root);
 
       // 100% Autonomous Blockchain Engine (Zero manual admin, zero gas friction)
@@ -487,10 +487,11 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           jarSize,
-          totalUnits: jarItems.length,
+          totalUnits: bottleItems.length,
           unitWeightGrams,
           merkleRoot: tree.root,
-          jars: displayJars,
+          bottles: displayBottles,
+          jars: displayBottles,
         }),
       });
 
@@ -501,7 +502,8 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
 
       setAnchorTx(data.txHash);
       if (batch) {
-        batch.jarUnits = displayJars;
+        batch.bottleUnits = displayBottles;
+        batch.jarUnits = displayBottles;
         batch.status = "PROCESSING";
         batch.blockchainTx = data.txHash;
       }
@@ -562,10 +564,10 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
           </div>
         )}
 
-        {/* Controls: Jar Size Selector, Merkle Anchor & Print Actions */}
+        {/* Controls: Bottle Size Selector, Merkle Anchor & Print Actions */}
         <div className="p-5 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-gray-700">Retail Jar Size:</span>
+            <span className="text-xs font-bold text-gray-700">Retail Bottle Size:</span>
             <div className="flex gap-2">
               {[
                 { label: "250g (0.25 KG)", val: "0.25" },
@@ -591,7 +593,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
           <div className="flex items-center gap-3 text-xs">
             <div className="bg-white px-3 py-1.5 rounded-xl border border-gray-200">
               <span className="text-gray-400">Total Yield: </span>
-              <span className="font-extrabold text-amber-900">{calculatedCount} Jars</span>
+              <span className="font-extrabold text-amber-900">{calculatedCount} Bottles</span>
             </div>
 
             <button
@@ -610,12 +612,12 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
               className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <span>🖨️</span>
-              <span>Print Sticker Sheet</span>
+              <span>Print Bottle Sticker Sheet</span>
             </button>
           </div>
         </div>
 
-        {/* Grid of All Serialized Consumer Jars with Under-Cap Scratch Codes */}
+        {/* Grid of All Serialized Consumer Bottles with Under-Cap Scratch Codes */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {displayJars.map((jar: any, idx: number) => {
             const jarUrl = `${origin}/trace/${batch.batchId}?j=${jar.serial}&s=${jar.secret}`;
@@ -625,7 +627,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
                 className="p-4 rounded-2xl border border-amber-200/80 bg-white hover:border-amber-400 transition-all flex flex-col items-center text-center space-y-2.5 shadow-xs"
               >
                 <div className="flex items-center justify-between w-full text-[11px] font-bold border-b border-gray-100 pb-1.5">
-                  <span className="text-amber-900">Jar #{jar.serial}</span>
+                  <span className="text-amber-900">Bottle #{jar.serial}</span>
                   <span className="font-mono text-gray-500">{Number(jarSize) * 1000}g</span>
                 </div>
 
@@ -643,7 +645,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
                 </div>
 
                 <p className="text-[10px] text-gray-400 font-mono truncate w-full">
-                  {batch.batchId}-J{jar.serial}
+                  {batch.batchId}-B{jar.serial}
                 </p>
               </div>
             );
@@ -782,7 +784,7 @@ export function BatchTable({
                       type="button"
                       onClick={() => setBottlingBatch(batch)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors shadow-2xs cursor-pointer"
-                      title="Open Bottling & Jar Label Studio"
+                      title="Open Bottling & Label Studio"
                     >
                       <span>🍯</span>
                       <span>Bottling Studio</span>
@@ -890,7 +892,7 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
           <h2 className="text-lg font-bold text-gray-800">Batch Bottling & Packaging Studio</h2>
         </div>
         <p className="text-gray-500 text-xs mb-4">
-          Select a quality-tested bulk batch from your facility to package into retail jars (250g, 500g, 1kg), preview serialized QR codes, and print under-cap scratch seals.
+          Select a quality-tested bulk batch from your facility to package into retail honey bottles (250g, 500g, 1kg), preview serialized QR codes, and print under-cap scratch seals.
         </p>
 
         {processed.length === 0 ? (
@@ -1200,13 +1202,6 @@ function FilteredListPage({
 }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [activeFilter, setActiveFilter] = useState<"ALL" | "PENDING" | "HIGH_VOLUME">("ALL");
-  const [showIntakeModal, setShowIntakeModal] = useState(false);
-  const [modalBatchId, setModalBatchId] = useState("");
-  const [modalTemp, setModalTemp] = useState("38.5");
-  const [modalFilter, setModalFilter] = useState("Standard (100 micron)");
-  const [modalNotes, setModalNotes] = useState("");
-  const [modalSubmitting, setModalSubmitting] = useState(false);
-  const [modalSuccess, setModalSuccess] = useState(false);
 
   const baseBatches = filterFn ? batches.filter(filterFn) : batches;
 
@@ -1242,25 +1237,6 @@ function FilteredListPage({
     return events[events.length - 1]?.stage === "PENDING_TRANSFER";
   }).length;
 
-  const handleModalSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setModalSubmitting(true);
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      setModalSuccess(true);
-      setTimeout(() => {
-        setModalSuccess(false);
-        setShowIntakeModal(false);
-        setModalBatchId("");
-        setModalNotes("");
-        onRefresh();
-      }, 1200);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setModalSubmitting(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -1290,19 +1266,6 @@ function FilteredListPage({
             <RefreshCw size={13} className="text-gray-500" strokeWidth={2} />
             <span>Refresh</span>
           </button>
-
-          {user.role === "PROCESSOR" && (
-            <button
-              onClick={() => {
-                if (filtered[0]) setModalBatchId(filtered[0].batchId);
-                setShowIntakeModal(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 rounded-xl shadow-xs hover:shadow-md border border-amber-600/30 transition-all active:scale-[0.98] cursor-pointer"
-            >
-              <ClipboardPenLine size={15} strokeWidth={2} />
-              <span>Log Processing Step</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -1424,144 +1387,7 @@ function FilteredListPage({
         />
       </div>
 
-      {/* Processing Parameter Modal */}
-      {showIntakeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl border border-gray-200 shadow-2xl max-w-lg w-full p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center">
-                  <ClipboardPenLine size={20} strokeWidth={2} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-gray-900">Log Facility Processing Step</h3>
-                  <p className="text-xs text-gray-500">Record heating temperature and filtration specs.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowIntakeModal(false)}
-                className="text-gray-400 hover:text-gray-700 text-lg p-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
 
-            {/* KVIC & FSSAI Standard Operating Protocol Directive */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-100/40 to-amber-50/60 border border-amber-300/80 mb-4 text-xs space-y-1.5 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-gray-900 flex items-center gap-1.5">
-                  <span>🏭</span>
-                  <span>KVIC Standard Operating Protocol</span>
-                </span>
-                <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 uppercase">
-                  FSSAI Compliant
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-gray-700">
-                <div className="flex items-center gap-1">
-                  <span>🌡️</span>
-                  <span><b>Heating:</b> &lt; 45°C (Protects Diastase)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span>🔬</span>
-                  <span><b>Filtration:</b> 100µm Stainless</span>
-                </div>
-              </div>
-            </div>
-
-            {modalSuccess ? (
-              <div className="p-8 text-center">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-2 text-xl font-bold">
-                  ✓
-                </div>
-                <h4 className="text-sm font-bold text-gray-900">Processing Step Logged!</h4>
-                <p className="text-xs text-gray-500 mt-1">Parameters anchored to batch processing audit trail.</p>
-              </div>
-            ) : (
-              <form onSubmit={handleModalSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Batch Identifier</label>
-                  <input
-                    type="text"
-                    required
-                    value={modalBatchId}
-                    onChange={(e) => setModalBatchId(e.target.value)}
-                    placeholder="e.g. hive 333 or BATCH-001"
-                    className="w-full px-3.5 py-2 text-xs font-mono font-medium border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Heating Temp (°C)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      required
-                      value={modalTemp}
-                      onChange={(e) => setModalTemp(e.target.value)}
-                      placeholder="e.g. 38.5"
-                      className="w-full px-3.5 py-2 text-xs font-medium border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                    />
-                    <span className={`text-[10px] mt-1 block ${Number(modalTemp) > 45 ? "text-rose-600 font-bold" : "text-emerald-700"}`}>
-                      {Number(modalTemp) > 45 ? "⚠️ Warning: >45°C damages enzymes" : "✓ Safe: <45°C keeps raw enzymes active"}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">Filtration Micron</label>
-                    <select
-                      value={modalFilter}
-                      onChange={(e) => setModalFilter(e.target.value)}
-                      className="w-full px-3 py-2 text-xs font-medium border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 bg-white"
-                    >
-                      <option value="Standard (100 micron)">Standard (100 micron)</option>
-                      <option value="Fine (50 micron)">Fine (50 micron)</option>
-                      <option value="Coarse (400 micron)">Coarse (400 micron)</option>
-                      <option value="Raw Unfiltered Mesh">Raw Unfiltered Mesh</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Processing Notes</label>
-                  <textarea
-                    rows={2}
-                    value={modalNotes}
-                    onChange={(e) => setModalNotes(e.target.value)}
-                    placeholder="Any observations, lot number, or tank assignment..."
-                    className="w-full px-3.5 py-2 text-xs font-medium border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() => setShowIntakeModal(false)}
-                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={modalSubmitting}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 rounded-xl transition-all shadow-xs hover:shadow-md border border-amber-600/30 disabled:opacity-50 cursor-pointer"
-                  >
-                    {modalSubmitting ? (
-                      <>
-                        <span className="h-3 w-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Logging...</span>
-                      </>
-                    ) : (
-                      <span>Commit Step ✓</span>
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

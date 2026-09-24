@@ -53,17 +53,18 @@ export default function AdminAlertsPage() {
         }
 
         // 2. Check for suspicious QR scans
-        if (qrData?.flaggedOrRepeatedJars?.length > 0) {
-          qrData.flaggedOrRepeatedJars.forEach((jar: any) => {
+        const flaggedUnits = qrData?.flaggedOrRepeatedBottles || qrData?.flaggedOrRepeatedJars || [];
+        if (flaggedUnits.length > 0) {
+          flaggedUnits.forEach((bottle: any) => {
             generatedAlerts.push({
-              id: `QR_${jar.id}`,
-              severity: jar.scannedCount >= 6 ? "HIGH" : "MEDIUM",
+              id: `QR_${bottle.id}`,
+              severity: bottle.scannedCount >= 6 ? "HIGH" : "MEDIUM",
               category: "ANTI_COUNTERFEIT",
-              title: `Possible QR Duplication on Batch ${jar.batchId} (Serial: ${jar.serial})`,
-              description: `Jar serial has been scanned ${jar.scannedCount} times from multiple client endpoints. Potential cloned or photocopied sticker.`,
-              actionLink: `/verify/${jar.batchId}`,
+              title: `Possible QR Duplication on Batch ${bottle.batchId} (Serial: ${bottle.serial})`,
+              description: `Bottle serial has been scanned ${bottle.scannedCount} times from multiple client endpoints. Potential cloned or photocopied sticker.`,
+              actionLink: `/verify/${bottle.batchId}`,
               actionLabel: "Audit Batch",
-              timestamp: jar.lastScannedAt || new Date().toISOString(),
+              timestamp: bottle.lastScannedAt || new Date().toISOString(),
             });
           });
         }

@@ -8,9 +8,9 @@ import {
 } from "@/lib/lineage";
 import {
   getOnChainPackagingInfo,
-  verifyJarUnitOnChain,
+  verifyBottleUnitOnChain,
 } from "@/lib/blockchain";
-import { verifyJarMerkleProof } from "@/lib/merkle";
+import { verifyBottleMerkleProof } from "@/lib/merkle";
 
 /**
  * GET /api/batches/:id/lineage
@@ -40,24 +40,24 @@ export async function GET(
     }
 
     const url = new URL(req.url);
-    const jarSerial = url.searchParams.get("jar");
+    const bottleSerial = url.searchParams.get("jar");
 
     // ─── Bottle-Specific Lineage ──────────────────────────────────────
-    if (jarSerial) {
-      const paddedSerial = jarSerial.padStart(4, "0");
+    if (bottleSerial) {
+      const paddedSerial = bottleSerial.padStart(4, "0");
 
       // Get bottle lineage from DAG
       const lineage = await getBottleLineage(batch.id, paddedSerial);
 
       if (!lineage || lineage.length === 0) {
         return NextResponse.json(
-          { error: `No lineage found for jar ${paddedSerial} in batch ${batch.batchId}` },
+          { error: `No lineage found for bottle ${paddedSerial} in batch ${batch.batchId}` },
           { status: 404 }
         );
       }
 
-      // Get the JarUnit record for Merkle proof
-      const jarUnit = await prisma.jarUnit.findUnique({
+      // Get the BottleUnit record for Merkle proof
+      const bottleUnit = await prisma.bottleUnit.findUnique({
         where: {
           batchId_serial: { batchId: batch.id, serial: paddedSerial },
         },
@@ -68,26 +68,26 @@ export async function GET(
       let onChainVerified = false;
       let packagingInfo: any = null;
 
-      if (jarUnit?.leafHash && jarUnit?.merkleProof) {
+      if (bottleUnit?.leafHash && bottleUnit?.merkleProof) {
         // Get on-chain packaging info for Merkle root
         try {
           packagingInfo = await getOnChainPackagingInfo(batch.batchId);
 
           if (packagingInfo?.isPackaged && packagingInfo?.merkleRoot) {
             // Off-chain verification against on-chain root
-            merkleVerified = verifyJarMerkleProof(
+            merkleVerified = verifyBottleMerkleProof(
               packagingInfo.merkleRoot,
-              jarUnit.leafHash,
-              jarUnit.merkleProof as string[]
+              bottleUnit.leafHash,
+              bottleUnit.merkleProof as string[]
             );
 
             // On-chain verification via smart contract
             try {
-              onChainVerified = await verifyJarUnitOnChain(
+              onChainVerified = await verifyBottleUnitOnChain(
                 batch.batchId,
                 paddedSerial,
                 packagingInfo.unitWeightGrams,
-                jarUnit.merkleProof as string[]
+                bottleUnit.merkleProof as string[]
               );
             } catch (e) {
               // On-chain call might fail; off-chain proof is sufficient
@@ -100,11 +100,11 @@ export async function GET(
 
       return NextResponse.json({
         batchId: batch.batchId,
-        jarSerial: paddedSerial,
+        bottleSerial: paddedSerial,
         lineage,
         merkle: {
-          leafHash: jarUnit?.leafHash || null,
-          proof: jarUnit?.merkleProof || null,
+          leafHash: bottleUnit?.leafHash || null,
+          proof: bottleUnit?.merkleProof || null,
           root: packagingInfo?.merkleRoot || null,
           offChainVerified: merkleVerified,
           onChainVerified,

@@ -47,7 +47,7 @@ export interface MarketplaceBatchItem {
     reportUrl?: string | null;
   } | null;
   seller: MarketplaceSeller;
-  packagingType: "RETAIL_JAR" | "WHOLESALE_BULK";
+  packagingType: "RETAIL_BOTTLE" | "RETAIL_JAR" | "WHOLESALE_BULK";
   packSizeLabel: string;
 }
 
@@ -215,7 +215,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                 }`}
               >
                 <Store className="w-3.5 h-3.5" />
-                <span>🏪 Retail Stores (Bottles / Jars)</span>
+                <span>🏪 Retail Stores (Honey Bottles)</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "RETAIL" ? "bg-emerald-700 text-emerald-100" : "bg-emerald-100 text-emerald-800"}`}>
                   {retailCount}
                 </span>
@@ -289,7 +289,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-black text-gray-900 tracking-tight">
               {activeTab === "RETAIL"
-                ? "Verified Retail Honey Jars"
+                ? "Verified Retail Honey Bottles"
                 : activeTab === "WHOLESALE"
                 ? "Commercial Wholesale Lots"
                 : "Genuine Tested Honey Batches"}
@@ -341,7 +341,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                     {/* Background Pattern */}
                     <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:12px_12px]" />
 
-                    {/* Honey Jar Presentation */}
+                    {/* Honey Bottle Presentation */}
                     <div className="relative z-10 flex flex-col items-center">
                       <div className="w-16 h-16 rounded-2xl bg-white/90 shadow-md border border-amber-200 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform">
                         {isRetailer ? "🍯" : "📦"}
@@ -361,7 +361,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                         }`}
                       >
                         {isRetailer ? <Store className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
-                        <span>{isRetailer ? "🏪 Retail Store Jar" : "🏢 Wholesale Bulk Stock"}</span>
+                        <span>{isRetailer ? "🏪 Retail Store Bottle" : "🏢 Wholesale Bulk Stock"}</span>
                       </span>
                     </div>
 

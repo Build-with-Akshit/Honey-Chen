@@ -369,11 +369,11 @@ export default function AdminBatchesPage() {
                               <span className="text-[11px] text-gray-400">KVIC Bottling Facility</span>
                             </div>
                             <p className="text-xs text-gray-600 mt-1">
-                              Honey processed and sealed into serialized retail jars with cryptographic Merkle tree audit proofs.
+                              Honey processed and sealed into serialized retail bottles with cryptographic Merkle tree audit proofs.
                             </p>
                             <div className="mt-2 flex items-center gap-4 text-xs">
                               <span className="text-gray-700 font-semibold">
-                                Total Serialized Jars: <span className="text-blue-700">{batch.jarsCount > 0 ? batch.jarsCount : "Ready for Retail Batching"}</span>
+                                Total Serialized Bottles: <span className="text-blue-700">{(batch.bottlesCount || batch.jarsCount) > 0 ? (batch.bottlesCount || batch.jarsCount) : "Ready for Retail Batching"}</span>
                               </span>
                             </div>
                           </div>
