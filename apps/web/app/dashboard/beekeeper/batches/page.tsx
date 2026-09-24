@@ -59,7 +59,7 @@ export default function BeekeeperBatchesPage() {
           setBatches(data);
           try {
             localStorage.setItem("honeychain_cache_batches", JSON.stringify(data));
-          } catch (e) {}
+          } catch (e) { }
 
           // Background pre-warm eligible facilities so modal opens with 0ms delay
           if (data.length > 0) {
@@ -73,10 +73,10 @@ export default function BeekeeperBatchesPage() {
                       "honeychain_cache_eligible_facilities",
                       JSON.stringify(facData.facilities)
                     );
-                  } catch (e) {}
+                  } catch (e) { }
                 }
               })
-              .catch(() => {});
+              .catch(() => { });
           }
         }
       })
@@ -102,7 +102,7 @@ export default function BeekeeperBatchesPage() {
           setCachedFacilities(parsedFacs);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2. Fetch immediately
     loadBatches(true);
@@ -140,7 +140,7 @@ export default function BeekeeperBatchesPage() {
         const { getContractWithSigner } = await import("@/lib/blockchain");
         const { ethers } = await import("ethers");
         const contract = await getContractWithSigner();
-        
+
         const metadataPayload = JSON.stringify({
           batchId: batch.batchId || batch.id,
           hive: batch.hive?.hiveCode || batch.hiveCode || "UNKNOWN",
@@ -148,7 +148,7 @@ export default function BeekeeperBatchesPage() {
           quantity: String(batch.quantityKg || batch.quantity || 0)
         });
         const metadataHash = ethers.keccak256(ethers.toUtf8Bytes(metadataPayload));
-        
+
         const quantityGrams = Math.floor(Number(batch.quantityKg || batch.quantity || 0) * 1000);
         const harvestTimestamp = Math.floor(new Date(batch.harvestDate || batch.createdAt || Date.now()).getTime() / 1000);
 
@@ -162,18 +162,18 @@ export default function BeekeeperBatchesPage() {
             quantityGrams,
             harvestTimestamp
           );
-          
+
           await tx.wait();
           finalTxHash = tx.hash;
         }
-        
+
         // Update backend
         await fetch(`/api/batches/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ batchId: batch.batchId || batch.id, txHash: finalTxHash, metadataHash })
         });
-        
+
         alert("Batch synced successfully!");
         window.location.reload(); // Reload the list
       } else {
@@ -183,7 +183,7 @@ export default function BeekeeperBatchesPage() {
       console.error(err);
       // Only alert if they didn't manually reject the transaction
       if (err.code !== 'ACTION_REJECTED' && err.code !== 4001) {
-         alert("Sync failed: " + (err.reason || err.message));
+        alert("Sync failed: " + (err.reason || err.message));
       }
     } finally {
       setLoading(false);
@@ -229,7 +229,7 @@ export default function BeekeeperBatchesPage() {
             "honeychain_cache_eligible_facilities",
             JSON.stringify(data.facilities)
           );
-        } catch (e) {}
+        } catch (e) { }
         setSelectedFacility((prev: any) => {
           if (prev && data.facilities.some((f: any) => f.id === prev.id)) return prev;
           return data.facilities.find((f: any) => f.walletAddress) || data.facilities[0];
@@ -260,9 +260,18 @@ export default function BeekeeperBatchesPage() {
       const { ethers } = await import("ethers");
       const contract = await getContractWithSigner();
 
-      // Check on-chain existence
+      // Check on-chain existence and transfer readiness
       const exists = await contract.doesBatchExist(batchId);
-      if (!exists) {
+      if (exists) {
+        const onChainBatch = await contract.getBatch(batchId);
+        if (onChainBatch.isTransferPending) {
+          setTransferStep("ERROR");
+          setTransferError(
+            `A transfer is already pending for batch ${batchId} on the blockchain. The destination facility must accept custody (or the pending transfer must be rejected) before you can initiate another transfer.`
+          );
+          return;
+        }
+      } else {
         setTransferStepMessage("Preparing blockchain record…");
         const metadataPayload = JSON.stringify({
           batchId,
@@ -346,6 +355,10 @@ export default function BeekeeperBatchesPage() {
       setTransferStep("ERROR");
       if (err.code === "ACTION_REJECTED" || err.code === 4001) {
         setTransferError("Transaction was cancelled in your wallet.");
+      } else if (err.code === "CALL_EXCEPTION" || (err.message && err.message.includes("missing revert data"))) {
+        setTransferError(
+          "Transaction reverted by smart contract: A transfer is already pending on-chain for this batch, or your connected wallet is not the on-chain owner."
+        );
       } else if (err.reason) {
         setTransferError(err.reason);
       } else {
@@ -420,129 +433,129 @@ export default function BeekeeperBatchesPage() {
               const isPendingForOther = lastEvent?.stage === "PENDING_TRANSFER" && lastEvent.actorId !== user?.id;
 
               return (
-              <div key={batch.id} className="p-5 hover:bg-amber-50/30 transition-colors">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-bold text-amber-900">
-                      {batch.batchId || batch.id}
-                    </span>
-                    <span className="badge badge-verified text-[10px]">{getDisplayStatus(batch, user)}</span>
-                  </div>
+                <div key={batch.id} className="p-5 hover:bg-amber-50/30 transition-colors">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-sm font-bold text-amber-900">
+                        {batch.batchId || batch.id}
+                      </span>
+                      <span className="badge badge-verified text-[10px]">{getDisplayStatus(batch, user)}</span>
+                    </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!batch.metadataHash && (
-                      <button
-                        onClick={() => handleSyncToBlockchain(batch)}
-                        className="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
-                        disabled={loading}
-                      >
-                        {loading ? "Syncing..." : "Sync to Ledger 🔄"}
-                      </button>
-                    )}
-                    {batch.qualityTests && batch.qualityTests.length > 0 && (
-                      <a
-                        href={batch.qualityTests[batch.qualityTests.length - 1].reportUrl || `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors"
-                      >
-                        Certificate 📝
-                      </a>
-                    )}
-                    {batch.status === "CREATED" || batch.status === "HARVESTED" ? (
-                      isPendingForOther ? (
-                        <span 
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]" 
-                          title={`Awaiting acceptance from ${lastEvent?.actor?.name || 'User'} (${lastEvent?.actor?.role || 'Unknown'})`}
-                        >
-                          <span className="shrink-0">⏳</span>
-                          <span className="truncate">Awaiting: {lastEvent?.actor?.name || "KVIC CFC"}</span>
-                        </span>
-                      ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!batch.metadataHash && (
                         <button
-                          onClick={() => openTransferModal(batch)}
-                          className="px-3.5 py-1.5 text-xs font-extrabold text-white bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 rounded-lg shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
-                          title="Initiate 2-Step KVIC Custody Transfer to Certified Processing Plant"
+                          onClick={() => handleSyncToBlockchain(batch)}
+                          className="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
+                          disabled={loading}
                         >
-                          <span>Initiate Transfer</span>
-                          <span>📤</span>
+                          {loading ? "Syncing..." : "Sync to Ledger 🔄"}
                         </button>
-                      )
-                    ) : null}
+                      )}
+                      {batch.qualityTests && batch.qualityTests.length > 0 && (
+                        <a
+                          href={batch.qualityTests[batch.qualityTests.length - 1].reportUrl || `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors"
+                        >
+                          Certificate 📝
+                        </a>
+                      )}
+                      {batch.status === "CREATED" || batch.status === "HARVESTED" ? (
+                        isPendingForOther ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]"
+                            title={`Awaiting acceptance from ${lastEvent?.actor?.name || 'User'} (${lastEvent?.actor?.role || 'Unknown'})`}
+                          >
+                            <span className="shrink-0">⏳</span>
+                            <span className="truncate">Awaiting: {lastEvent?.actor?.name || "KVIC CFC"}</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => openTransferModal(batch)}
+                            className="px-3.5 py-1.5 text-xs font-extrabold text-white bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 rounded-lg shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                            title="Initiate 2-Step KVIC Custody Transfer to Certified Processing Plant"
+                          >
+                            <span>Initiate Transfer</span>
+                            <span>📤</span>
+                          </button>
+                        )
+                      ) : null}
 
-                    {/* Bulk Drum Tag Modal Trigger (Physical Can / Drum Gate Pass) */}
-                    <button
-                      onClick={() => setDrumTagModal({ open: true, batch })}
-                      className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                      title="Open KVIC Bulk Transit Drum Tag & Gate Pass QR"
-                    >
-                      <Tag size={12} className="text-amber-700" />
-                      <span>Drum Tag</span>
-                    </button>
+                      {/* Bulk Drum Tag Modal Trigger (Physical Can / Drum Gate Pass) */}
+                      <button
+                        onClick={() => setDrumTagModal({ open: true, batch })}
+                        className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                        title="Open KVIC Bulk Transit Drum Tag & Gate Pass QR"
+                      >
+                        <Tag size={12} className="text-amber-700" />
+                        <span>Drum Tag</span>
+                      </button>
 
-                    {/* Cryptographic Audit Ledger */}
-                    <Link
-                      href={`/verify/${batch.batchId || batch.id}`}
-                      target="_blank"
-                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                      title="Open Stakeholder Cryptographic Audit Ledger"
-                    >
-                      <span>Audit Ledger</span>
-                      <span>🔐</span>
-                    </Link>
+                      {/* Cryptographic Audit Ledger */}
+                      <Link
+                        href={`/verify/${batch.batchId || batch.id}`}
+                        target="_blank"
+                        className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                        title="Open Stakeholder Cryptographic Audit Ledger"
+                      >
+                        <span>Audit Ledger</span>
+                        <span>🔐</span>
+                      </Link>
 
-                    {/* Subtle Trace Preview Link for Evaluation / Demos */}
-                    <Link
-                      href={`/trace/${batch.batchId || batch.id}`}
-                      target="_blank"
-                      className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
-                      title="Preview how this raw batch appears in the public trace ledger"
-                    >
-                      <span>Public Trace</span>
-                      <ExternalLink size={12} />
-                    </Link>
+                      {/* Subtle Trace Preview Link for Evaluation / Demos */}
+                      <Link
+                        href={`/trace/${batch.batchId || batch.id}`}
+                        target="_blank"
+                        className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                        title="Preview how this raw batch appears in the public trace ledger"
+                      >
+                        <span>Public Trace</span>
+                        <ExternalLink size={12} />
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 mt-3">
+                    <div>
+                      <span className="text-gray-400">Honey Flora:</span>
+                      <p className="font-semibold text-gray-800 mt-0.5">
+                        {batch.honeyType || "Mixed Flora"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Harvest Quantity:</span>
+                      <p className="font-semibold text-gray-800 mt-0.5">
+                        {batch.quantityKg || batch.quantity} KG
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Source Hive:</span>
+                      <p className="font-semibold text-gray-800 mt-0.5">
+                        {batch.hive?.hiveCode || batch.hiveCode || "Deleted Hive"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Trust Score:</span>
+                      <p className="font-bold text-amber-700 mt-0.5">
+                        {batch.trustScore || 95}/100
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
+                    <span className="font-mono truncate max-w-[280px]">
+                      Tx: {batch.blockchainTx || batch.transactionHash || "Pending..."}
+                    </span>
+                    <span>
+                      Harvested:{" "}
+                      {new Date(
+                        batch.createdAt || batch.harvestDate || Date.now()
+                      ).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 mt-3">
-                  <div>
-                    <span className="text-gray-400">Honey Flora:</span>
-                    <p className="font-semibold text-gray-800 mt-0.5">
-                      {batch.honeyType || "Mixed Flora"}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-gray-400">Harvest Quantity:</span>
-                    <p className="font-semibold text-gray-800 mt-0.5">
-                      {batch.quantityKg || batch.quantity} KG
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-gray-400">Source Hive:</span>
-                    <p className="font-semibold text-gray-800 mt-0.5">
-                      {batch.hive?.hiveCode || batch.hiveCode || "Deleted Hive"}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-gray-400">Trust Score:</span>
-                    <p className="font-bold text-amber-700 mt-0.5">
-                      {batch.trustScore || 95}/100
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
-                  <span className="font-mono truncate max-w-[280px]">
-                    Tx: {batch.blockchainTx || batch.transactionHash || "Pending..."}
-                  </span>
-                  <span>
-                    Harvested:{" "}
-                    {new Date(
-                      batch.createdAt || batch.harvestDate || Date.now()
-                    ).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
               );
             })}
           </div>
@@ -769,11 +782,10 @@ export default function BeekeeperBatchesPage() {
                               <div
                                 key={fac.id}
                                 onClick={() => setSelectedFacility(fac)}
-                                className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
-                                  isSelected
+                                className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${isSelected
                                     ? "border-amber-500 bg-amber-50/80 shadow-xs ring-1 ring-amber-400"
                                     : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                                }`}
+                                  }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <span className="text-xl shrink-0">🏭</span>
@@ -797,9 +809,8 @@ export default function BeekeeperBatchesPage() {
                                     </p>
                                   </div>
                                 </div>
-                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                  isSelected ? "border-amber-600 bg-amber-600" : "border-gray-300"
-                                }`}>
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? "border-amber-600 bg-amber-600" : "border-gray-300"
+                                  }`}>
                                   {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                                 </div>
                               </div>

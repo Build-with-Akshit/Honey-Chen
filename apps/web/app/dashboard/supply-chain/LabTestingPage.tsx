@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { FlaskConical } from "lucide-react";
 
 
 export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; user: any; onRefresh: () => void }) {
@@ -113,10 +114,15 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
   return (
     <div className="space-y-6">
       <div className="mb-2">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          🧪 Lab Quality Testing
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">Upload IPFS Lab Reports and certify batches.</p>
+        <div className="flex items-center gap-2.5 mb-1">
+          <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
+            <FlaskConical className="w-5 h-5 text-purple-700" strokeWidth={1.8} />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
+            Lab Quality Testing
+          </h1>
+        </div>
+        <p className="text-sm text-gray-500">Upload IPFS Lab Reports and certify batches.</p>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">

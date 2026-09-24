@@ -7,6 +7,29 @@ import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { LabTestingPage } from "../LabTestingPage";
+import {
+  Copy,
+  Check,
+  Layers,
+  Inbox,
+  Package,
+  PackageOpen,
+  PackageSearch,
+  Scale,
+  ClipboardCheck,
+  ClipboardPenLine,
+  ShieldCheck,
+  RefreshCw,
+  Search,
+  Factory,
+  FileText,
+  Award,
+  Warehouse,
+  Truck,
+  Boxes,
+  Store,
+  CheckCircle2,
+} from "lucide-react";
 
 // ── Batch Status Helpers ──
 export function getDisplayStatus(batch: any, user: any) {
@@ -662,10 +685,10 @@ export function BatchTable({
   if (filtered.length === 0) {
     return (
       <div className="p-12 text-center">
-        <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto mb-3 text-2xl">
-          🍯
+        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-200/80 flex items-center justify-center mx-auto mb-3 text-amber-700 shadow-xs">
+          <PackageSearch className="w-6 h-6 text-amber-700" strokeWidth={1.8} />
         </div>
-        <h4 className="text-sm font-bold text-gray-800 mb-1">No Batches Found</h4>
+        <h4 className="text-sm font-bold text-gray-900 mb-1">No Batches Found</h4>
         <p className="text-xs text-gray-500 max-w-sm mx-auto">{emptyMessage}</p>
       </div>
     );
@@ -697,16 +720,16 @@ export function BatchTable({
                     title="Copy Batch ID"
                   >
                     {copiedId === (batch.batchId || String(batch.id)) ? (
-                      <span className="text-emerald-600 text-[11px]">✓</span>
+                      <Check className="w-3 h-3 text-emerald-600" />
                     ) : (
-                      <span className="text-[11px]">📋</span>
+                      <Copy className="w-3 h-3 text-gray-400 hover:text-gray-600" />
                     )}
                   </button>
                 </div>
 
                 {/* Status Badge */}
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shadow-2xs ${statusBadge(getDisplayStatus(batch, user))}`}>
-                  <span>{statusIcon(getDisplayStatus(batch, user))}</span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
                   <span>{getDisplayStatus(batch, user)}</span>
                 </span>
 
@@ -1166,7 +1189,7 @@ function FilteredListPage({
   onRefresh,
 }: {
   title: string;
-  icon: string;
+  icon: React.ReactNode;
   description: string;
   batches: any[];
   user: any;
@@ -1244,8 +1267,10 @@ function FilteredListPage({
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-2xl">{icon}</span>
+          <div className="flex items-center gap-2.5 mb-1">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+              {icon}
+            </div>
             <h1 className="text-2xl font-bold text-gray-900 tracking-tight">{title}</h1>
             {user.role === "PROCESSOR" && (
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
@@ -1259,10 +1284,10 @@ function FilteredListPage({
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl shadow-2xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl shadow-2xs transition-colors cursor-pointer"
             title="Refresh from Blockchain Ledger"
           >
-            <span>🔄</span>
+            <RefreshCw size={13} className="text-gray-500" strokeWidth={2} />
             <span>Refresh</span>
           </button>
 
@@ -1274,7 +1299,7 @@ function FilteredListPage({
               }}
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 rounded-xl shadow-xs hover:shadow-md border border-amber-600/30 transition-all active:scale-[0.98] cursor-pointer"
             >
-              <span>⚙️</span>
+              <ClipboardPenLine size={15} strokeWidth={2} />
               <span>Log Processing Step</span>
             </button>
           )}
@@ -1286,8 +1311,8 @@ function FilteredListPage({
         <div className="bg-white rounded-2xl p-5 border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Total Batches</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm">
-              📦
+            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
+              <Package size={18} strokeWidth={2} />
             </div>
           </div>
           <p className="text-2xl font-bold text-gray-900">{baseBatches.length}</p>
@@ -1297,8 +1322,8 @@ function FilteredListPage({
         <div className="bg-white rounded-2xl p-5 border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Total Volume</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center text-sm">
-              ⚖️
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
+              <Scale size={18} strokeWidth={2} />
             </div>
           </div>
           <p className="text-2xl font-bold text-blue-900">{totalVolume.toFixed(1)} KG</p>
@@ -1308,8 +1333,8 @@ function FilteredListPage({
         <div className="bg-white rounded-2xl p-5 border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Pending Sign-offs</span>
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm ${pendingActionsCount > 0 ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-500"}`}>
-              ⚡
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${pendingActionsCount > 0 ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-500"}`}>
+              <ClipboardCheck size={18} strokeWidth={2} />
             </div>
           </div>
           <div className="flex items-baseline gap-2">
@@ -1326,8 +1351,8 @@ function FilteredListPage({
         <div className="bg-white rounded-2xl p-5 border border-gray-200/80 shadow-xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Ledger Security</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm">
-              🛡️
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <ShieldCheck size={18} strokeWidth={2} />
             </div>
           </div>
           <p className="text-2xl font-bold text-emerald-800">100% On-Chain</p>
@@ -1339,7 +1364,7 @@ function FilteredListPage({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-gray-200/80 shadow-xs">
         <div className="relative flex-1">
           <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-            🔍
+            <Search size={14} strokeWidth={2} />
           </span>
           <input
             type="text"
@@ -1405,8 +1430,8 @@ function FilteredListPage({
           <div className="bg-white rounded-3xl border border-gray-200 shadow-2xl max-w-lg w-full p-6 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center text-lg">
-                  ⚙️
+                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center">
+                  <ClipboardPenLine size={20} strokeWidth={2} />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-gray-900">Log Facility Processing Step</h3>
@@ -1626,7 +1651,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Incoming Raw Honey"
-          icon="📦"
+          icon={<PackageOpen className="w-5 h-5 text-amber-700" strokeWidth={1.8} />}
           description="Batches received from beekeepers awaiting processing."
           batches={batches}
           user={user}
@@ -1640,7 +1665,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Processing Queue"
-          icon="🏭"
+          icon={<Factory className="w-5 h-5 text-amber-700" strokeWidth={1.8} />}
           description="Batches currently being processed in your facility."
           batches={batches}
           user={user}
@@ -1664,7 +1689,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Test Results"
-          icon="📋"
+          icon={<FileText className="w-5 h-5 text-purple-700" strokeWidth={1.8} />}
           description="Completed quality test reports."
           batches={batches}
           user={user}
@@ -1678,7 +1703,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Quality Certificates"
-          icon="🎓"
+          icon={<Award className="w-5 h-5 text-emerald-700" strokeWidth={1.8} />}
           description="Blockchain-verified quality certificates issued for tested batches."
           batches={batches}
           user={user}
@@ -1696,7 +1721,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Incoming Shipments"
-          icon="📦"
+          icon={<PackageOpen className="w-5 h-5 text-blue-700" strokeWidth={1.8} />}
           description="Batches transferred from processing plants awaiting your acceptance."
           batches={batches}
           user={user}
@@ -1710,7 +1735,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Warehouse Stock"
-          icon="🏢"
+          icon={<Warehouse className="w-5 h-5 text-blue-700" strokeWidth={1.8} />}
           description="Batches physically stored in your distribution center ready for dispatch."
           batches={batches}
           user={user}
@@ -1724,7 +1749,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="In Transit"
-          icon="🚚"
+          icon={<Truck className="w-5 h-5 text-indigo-700" strokeWidth={1.8} />}
           description="Shipments dispatched to retailers currently on the road awaiting their receipt."
           batches={batches}
           user={user}
@@ -1744,7 +1769,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Dispatch History"
-          icon="📤"
+          icon={<Truck className="w-5 h-5 text-emerald-700" strokeWidth={1.8} />}
           description="Batches successfully delivered and received by retailers."
           batches={batches}
           user={user}
@@ -1765,7 +1790,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Incoming Purchases"
-          icon="🛒"
+          icon={<PackageOpen className="w-5 h-5 text-amber-700" strokeWidth={1.8} />}
           description="Purchased batches awaiting receipt."
           batches={batches}
           user={user}
@@ -1779,7 +1804,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Inventory"
-          icon="📦"
+          icon={<Warehouse className="w-5 h-5 text-amber-700" strokeWidth={1.8} />}
           description="Batches currently in your stock."
           batches={batches}
           user={user}
@@ -1793,7 +1818,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Retailer Transfers"
-          icon="🔄"
+          icon={<Boxes className="w-5 h-5 text-amber-700" strokeWidth={1.8} />}
           description="Batches transferred to retailers."
           batches={batches}
           user={user}
@@ -1811,7 +1836,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Incoming Shipments"
-          icon="🏪"
+          icon={<PackageOpen className="w-5 h-5 text-emerald-700" strokeWidth={1.8} />}
           description="Batches shipped to your store from distributors awaiting acceptance."
           batches={batches}
           user={user}
@@ -1828,7 +1853,7 @@ export default function SupplyChainDashboard() {
       return (
         <FilteredListPage
           title="Products Sold"
-          icon="💰"
+          icon={<CheckCircle2 className="w-5 h-5 text-emerald-700" strokeWidth={1.8} />}
           description="Batches that have been finalized and sold to consumers. These are permanently locked on the blockchain."
           batches={batches}
           user={user}
@@ -1846,7 +1871,7 @@ export default function SupplyChainDashboard() {
   return (
     <FilteredListPage
       title={`${title} Module`}
-      icon="📋"
+      icon={<FileText className="w-5 h-5 text-gray-700" strokeWidth={1.8} />}
       description={`Manage your ${title.toLowerCase()} operations and blockchain records.`}
       batches={batches}
       user={user}

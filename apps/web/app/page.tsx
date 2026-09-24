@@ -88,7 +88,7 @@ export default function Home() {
 
       {/* Mobile: single toggle. Desktop (hidden lg:flex): full nav. */}
       <div className="flex items-center gap-3 lg:hidden">
-        <Link href="/marketplace" className="nav-link !border-0">
+        <Link href="/marketplace" prefetch={true} className="nav-link !border-0 active:scale-95 transition-all">
           <Store size={17} className=" text-[#5C3A16]" />
           {t("land.nav.marketplace")}
         </Link>
@@ -96,7 +96,7 @@ export default function Home() {
         <button
           type="button"
           onClick={() => cycleLanguage()}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold active:scale-95 transition-all cursor-pointer"
           style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
           aria-label={t("language")}
         >
@@ -110,7 +110,7 @@ export default function Home() {
         aria-label={t("app.name")}
         className="hidden items-center gap-3 lg:flex"
       >
-        <Link href="/marketplace" className="nav-link !border-0">
+        <Link href="/marketplace" prefetch={true} className="nav-link !border-0 active:scale-95 transition-all">
           <Store size={17} className=" text-[#5C3A16]" />
           {t("land.nav.marketplace")}
         </Link>
@@ -118,25 +118,23 @@ export default function Home() {
         <button
           type="button"
           onClick={() => cycleLanguage()}
-          className="nav-link !font-semibold"
+          className="nav-link !font-semibold active:scale-95 transition-all cursor-pointer"
           aria-label={t("language")}
         >
           <AppIcon name="language" size={16} ariaLabel="" />
           {t("lang.toggle")}
         </button>
 
-        {!mounted || (isLoading && !user) ? (
-          <div className="h-8 w-20 rounded-md bg-stone-200/40 animate-pulse" />
-        ) : user ? (
-          <button type="button" onClick={logout} className="nav-link">
+        {mounted && user ? (
+          <button type="button" onClick={logout} className="nav-link active:scale-95 transition-all cursor-pointer">
             {t("logout")}
           </button>
         ) : (
           <>
-            <Link href="/login" className="nav-link">
+            <Link href="/login" prefetch={true} className="nav-link active:scale-95 transition-all">
               {t("land.nav.login")}
             </Link>
-            <Link href="/register" className="nav-link border !font-semibold !py-1 !px-5 !text-[14px]">
+            <Link href="/register" prefetch={true} className="nav-link border !font-semibold !py-1 !px-5 !text-[14px] active:scale-95 transition-all">
               {t("land.nav.register")}
             </Link>
           </>

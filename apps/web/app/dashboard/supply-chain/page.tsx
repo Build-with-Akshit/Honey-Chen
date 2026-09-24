@@ -5,6 +5,28 @@ import { useState, useEffect } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { BatchTable } from "./[...slug]/page";
+import {
+  Boxes,
+  Clock,
+  CheckCircle2,
+  Scale,
+  FlaskConical,
+  Microscope,
+  FileCheck2,
+  Truck,
+  Navigation,
+  Building2,
+  ShoppingCart,
+  Hourglass,
+  Store,
+  DollarSign,
+  ArrowDownToLine,
+  Factory,
+  QrCode,
+  ChevronRight,
+  ShieldCheck,
+  Zap,
+} from "lucide-react";
 
 export default function SupplyChainDashboard() {
   const { user } = useAuth();
@@ -14,7 +36,7 @@ export default function SupplyChainDashboard() {
     totalBatches: 0,
     pendingAction: 0,
     completed: 0,
-    totalKg: "0.0"
+    totalKg: "0.0",
   });
 
   const fetchData = async () => {
@@ -22,7 +44,7 @@ export default function SupplyChainDashboard() {
     try {
       const [batchesRes, statsRes] = await Promise.all([
         honeyApi.getBatches(),
-        fetch('/api/stats', { cache: 'no-store' }).then(res => res.json())
+        fetch("/api/stats", { cache: "no-store" }).then((res) => res.json()),
       ]);
       setBatches(batchesRes);
       if (statsRes.supplyChain) setStats(statsRes.supplyChain);
@@ -61,15 +83,18 @@ export default function SupplyChainDashboard() {
       {/* Welcome & Facility Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Welcome, {user.name} 👋</h1>
+          <div className="flex items-center gap-2.5 mb-1 flex-wrap">
+            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
+              Welcome, {user.name}
+            </h1>
             {user.role === "PROCESSOR" && (
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                Facility Active
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Facility Active</span>
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-500">
+          <p className="text-xs sm:text-sm text-gray-500">
             Real-time operations, custody tracking, and blockchain ledger for your {user.role.toLowerCase()} facility.
           </p>
         </div>
@@ -78,9 +103,9 @@ export default function SupplyChainDashboard() {
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard/supply-chain/incoming"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition-all active:scale-[0.98]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition-all active:scale-[0.98]"
             >
-              <span>📦</span>
+              <ArrowDownToLine className="w-4 h-4" />
               <span>Incoming Raw Honey</span>
             </Link>
           </div>
@@ -91,42 +116,42 @@ export default function SupplyChainDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {user.role === "PROCESSOR" && (
           <>
-            <Widget title="Total Batches" value={stats.totalBatches.toString()} icon="📦" subtitle="Inward & processing inventory" color="amber" />
-            <Widget title="Pending Actions" value={stats.pendingAction.toString()} icon="⚡" subtitle="Awaiting custody acceptance" color="orange" />
-            <Widget title="Processed" value={stats.completed.toString()} icon="🍯" subtitle="Batches ready for dispatch" color="emerald" />
-            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon="⚖️" subtitle="Total verified honey mass" color="blue" />
+            <Widget title="Total Batches" value={stats.totalBatches.toString()} icon={Boxes} subtitle="Inward & processing inventory" color="amber" />
+            <Widget title="Pending Actions" value={stats.pendingAction.toString()} icon={Clock} subtitle="Awaiting custody acceptance" color="orange" />
+            <Widget title="Processed" value={stats.completed.toString()} icon={CheckCircle2} subtitle="Batches ready for dispatch" color="emerald" />
+            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total verified honey mass" color="blue" />
           </>
         )}
         {user.role === "LAB" && (
           <>
-            <Widget title="Total Tests" value={stats.totalBatches.toString()} icon="🧪" subtitle="All sample submissions" color="purple" />
-            <Widget title="Pending Lab Review" value={stats.pendingAction.toString()} icon="🔬" subtitle="Awaiting spectrum test" color="amber" />
-            <Widget title="Tests Completed" value={stats.completed.toString()} icon="✅" subtitle="Certified reports issued" color="emerald" />
-            <Widget title="Volume Tested" value={`${stats.totalKg} kg`} icon="⚖️" subtitle="Certified volume" color="blue" />
+            <Widget title="Total Tests" value={stats.totalBatches.toString()} icon={FlaskConical} subtitle="All sample submissions" color="purple" />
+            <Widget title="Pending Lab Review" value={stats.pendingAction.toString()} icon={Microscope} subtitle="Awaiting spectrum test" color="amber" />
+            <Widget title="Tests Completed" value={stats.completed.toString()} icon={FileCheck2} subtitle="Certified reports issued" color="emerald" />
+            <Widget title="Volume Tested" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Certified volume" color="blue" />
           </>
         )}
         {user.role === "DISTRIBUTOR" && (
           <>
-            <Widget title="Total Shipments" value={stats.totalBatches.toString()} icon="🚚" subtitle="Total transport dispatches" color="blue" />
-            <Widget title="In Transit" value={stats.pendingAction.toString()} icon="🛣️" subtitle="Active on the road" color="amber" />
-            <Widget title="Delivered" value={stats.completed.toString()} icon="🏢" subtitle="Warehouse arrivals" color="emerald" />
-            <Widget title="Volume Handled" value={`${stats.totalKg} kg`} icon="⚖️" subtitle="Total tonnage moved" color="purple" />
+            <Widget title="Total Shipments" value={stats.totalBatches.toString()} icon={Truck} subtitle="Total transport dispatches" color="blue" />
+            <Widget title="In Transit" value={stats.pendingAction.toString()} icon={Navigation} subtitle="Active on the road" color="amber" />
+            <Widget title="Delivered" value={stats.completed.toString()} icon={Building2} subtitle="Warehouse arrivals" color="emerald" />
+            <Widget title="Volume Handled" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total tonnage moved" color="purple" />
           </>
         )}
         {user.role === "WHOLESALER" && (
           <>
-            <Widget title="My Purchases" value={stats.totalBatches.toString()} icon="🛒" subtitle="All trade lots bought" color="amber" />
-            <Widget title="Pending Receipt" value={stats.pendingAction.toString()} icon="⏳" subtitle="In transit to warehouse" color="orange" />
-            <Widget title="Inventory Ready" value={stats.completed.toString()} icon="🏢" subtitle="In commercial storage" color="emerald" />
-            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon="⚖️" subtitle="Total lot weight" color="blue" />
+            <Widget title="My Purchases" value={stats.totalBatches.toString()} icon={ShoppingCart} subtitle="All trade lots bought" color="amber" />
+            <Widget title="Pending Receipt" value={stats.pendingAction.toString()} icon={Hourglass} subtitle="In transit to warehouse" color="orange" />
+            <Widget title="Inventory Ready" value={stats.completed.toString()} icon={Building2} subtitle="In commercial storage" color="emerald" />
+            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total lot weight" color="blue" />
           </>
         )}
         {user.role === "RETAILER" && (
           <>
-            <Widget title="Total Stock" value={stats.totalBatches.toString()} icon="🏪" subtitle="Store shelves & backroom" color="emerald" />
-            <Widget title="Pending Delivery" value={stats.pendingAction.toString()} icon="📦" subtitle="Inward consignments" color="amber" />
-            <Widget title="Finalized Sales" value={stats.completed.toString()} icon="💰" subtitle="Consumer sales signed" color="purple" />
-            <Widget title="Volume Received" value={`${stats.totalKg} kg`} icon="⚖️" subtitle="Retail packaged weight" color="blue" />
+            <Widget title="Total Stock" value={stats.totalBatches.toString()} icon={Store} subtitle="Store shelves & backroom" color="emerald" />
+            <Widget title="Pending Delivery" value={stats.pendingAction.toString()} icon={Boxes} subtitle="Inward consignments" color="amber" />
+            <Widget title="Finalized Sales" value={stats.completed.toString()} icon={DollarSign} subtitle="Consumer sales signed" color="purple" />
+            <Widget title="Volume Received" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Retail packaged weight" color="blue" />
           </>
         )}
       </div>
@@ -138,45 +163,63 @@ export default function SupplyChainDashboard() {
             href="/dashboard/supply-chain/incoming"
             className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400 hover:shadow-md transition-all group"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
-              📦
+            <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-amber-200/60">
+              <ArrowDownToLine className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h4 className="text-xs font-bold text-gray-900 group-hover:text-amber-700 transition-colors">
-                1. Incoming Raw Honey
-              </h4>
-              <p className="text-[11px] text-gray-500 truncate">Inspect and accept beekeeper transfers</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold text-amber-800 bg-amber-100/70 px-1.5 py-0.5 rounded font-mono">
+                  01
+                </span>
+                <h4 className="text-xs font-bold text-gray-900 group-hover:text-amber-700 transition-colors">
+                  Incoming Raw Honey
+                </h4>
+              </div>
+              <p className="text-[11px] text-gray-500 truncate mt-0.5">Inspect and accept beekeeper transfers</p>
             </div>
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all shrink-0" />
           </Link>
 
           <Link
             href="/dashboard/supply-chain/processing"
-            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400 hover:shadow-md transition-all group"
+            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-blue-400 hover:shadow-md transition-all group"
           >
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
-              🏭
+            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-blue-200/60">
+              <Factory className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h4 className="text-xs font-bold text-gray-900 group-hover:text-blue-700 transition-colors">
-                2. Processing Queue
-              </h4>
-              <p className="text-[11px] text-gray-500 truncate">Heating &lt;45°C, filtration, lab sampling</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold text-blue-800 bg-blue-100/70 px-1.5 py-0.5 rounded font-mono">
+                  02
+                </span>
+                <h4 className="text-xs font-bold text-gray-900 group-hover:text-blue-700 transition-colors">
+                  Processing Queue
+                </h4>
+              </div>
+              <p className="text-[11px] text-gray-500 truncate mt-0.5">Heating &lt;45°C, filtration, lab sampling</p>
             </div>
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
           </Link>
 
           <Link
             href="/dashboard/supply-chain/processed"
-            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400 hover:shadow-md transition-all group"
+            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-emerald-400 hover:shadow-md transition-all group"
           >
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
-              🏷️
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-emerald-200/60">
+              <QrCode className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <h4 className="text-xs font-bold text-gray-900 group-hover:text-emerald-700 transition-colors">
-                3. Packaging & QR Generation
-              </h4>
-              <p className="text-[11px] text-gray-500 truncate">Generate bottle QR stickers & trace links</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded font-mono">
+                  03
+                </span>
+                <h4 className="text-xs font-bold text-gray-900 group-hover:text-emerald-700 transition-colors">
+                  Packaging & QR Generation
+                </h4>
+              </div>
+              <p className="text-[11px] text-gray-500 truncate mt-0.5">Generate Honey Bottle QR stickers & trace links</p>
             </div>
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0" />
           </Link>
         </div>
       )}
@@ -185,10 +228,13 @@ export default function SupplyChainDashboard() {
       <div className="mt-6">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-bold text-gray-900">
-            {user.role === "WHOLESALER" ? "My Purchased Batches" :
-              user.role === "RETAILER" ? "My Store Inventory" : "Recent Batch Activity & Custody"}
+            {user.role === "WHOLESALER"
+              ? "My Purchased Batches"
+              : user.role === "RETAILER"
+              ? "My Store Inventory"
+              : "Recent Batch Activity & Custody"}
           </h2>
-          <span className="text-xs text-gray-500">{batches.length} batches total</span>
+          <span className="text-xs text-gray-500 font-medium">{batches.length} batches total</span>
         </div>
 
         <div className="bg-white rounded-2xl shadow-xs border border-gray-200/90 overflow-hidden">
@@ -198,7 +244,12 @@ export default function SupplyChainDashboard() {
               <p className="text-xs font-medium">Syncing with Blockchain Ledger...</p>
             </div>
           ) : (
-            <BatchTable batches={batches} user={user} emptyMessage="No batches in your custody yet." onRefresh={fetchData} />
+            <BatchTable
+              batches={batches}
+              user={user}
+              emptyMessage="No batches in your custody yet."
+              onRefresh={fetchData}
+            />
           )}
         </div>
       </div>
@@ -209,35 +260,35 @@ export default function SupplyChainDashboard() {
 function Widget({
   title,
   value,
-  icon,
+  icon: Icon,
   subtitle,
   color = "amber",
 }: {
   title: string;
   value: string;
-  icon: string;
+  icon: React.ComponentType<{ className?: string }>;
   subtitle?: string;
-  color?: string;
+  color?: "amber" | "orange" | "emerald" | "blue" | "purple";
 }) {
-  const colorMap: Record<string, { bg: string; text: string }> = {
-    amber: { bg: "bg-amber-50", text: "text-amber-700" },
-    orange: { bg: "bg-orange-50", text: "text-orange-700" },
-    emerald: { bg: "bg-emerald-50", text: "text-emerald-700" },
-    blue: { bg: "bg-blue-50", text: "text-blue-700" },
-    purple: { bg: "bg-purple-50", text: "text-purple-700" },
+  const colorMap = {
+    amber: { bg: "bg-amber-500/10", text: "text-amber-700", border: "border-amber-200/60" },
+    orange: { bg: "bg-orange-500/10", text: "text-orange-700", border: "border-orange-200/60" },
+    emerald: { bg: "bg-emerald-500/10", text: "text-emerald-700", border: "border-emerald-200/60" },
+    blue: { bg: "bg-blue-500/10", text: "text-blue-700", border: "border-blue-200/60" },
+    purple: { bg: "bg-purple-500/10", text: "text-purple-700", border: "border-purple-200/60" },
   };
 
   const c = colorMap[color] || colorMap.amber;
 
   return (
-    <div className="bg-white p-5 rounded-2xl border border-gray-200/80 transition-all shadow-xs hover:shadow-md">
+    <div className="bg-white p-5 rounded-2xl border border-gray-200/80 transition-all shadow-xs hover:shadow-md hover:border-gray-300 group">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="text-gray-400 text-xs font-semibold uppercase tracking-wider">{title}</h3>
-        <div className={`w-8 h-8 rounded-lg ${c.bg} ${c.text} flex items-center justify-center text-sm`}>
-          {icon}
+        <h3 className="text-gray-400 text-[11px] font-bold uppercase tracking-wider">{title}</h3>
+        <div className={`w-8 h-8 rounded-xl ${c.bg} ${c.text} flex items-center justify-center transition-transform group-hover:scale-105 border ${c.border}`}>
+          <Icon className="w-4 h-4" />
         </div>
       </div>
-      <p className="text-2xl font-bold text-gray-900 tracking-tight">{value}</p>
+      <p className="text-2xl font-extrabold text-gray-900 tracking-tight">{value}</p>
       {subtitle && <p className="text-[11px] text-gray-500 mt-1 truncate">{subtitle}</p>}
     </div>
   );

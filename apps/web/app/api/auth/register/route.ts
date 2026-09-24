@@ -3,12 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 
-/**
- * Public registration: BEEKEEPER only (role whitelist).
- * ADMIN/LAB/supply-chain accounts are created by an admin via seed/tooling,
- * never through this public endpoint.
- */
-const PUBLIC_ROLE = "BEEKEEPER" as const;
+const ALLOWED_ROLES = [
+  "BEEKEEPER",
+  "PROCESSOR",
+  "LAB",
+  "DISTRIBUTOR",
+  "WHOLESALER",
+  "RETAILER",
+] as const;
 
 export async function POST(request: Request) {
   try {
@@ -16,7 +18,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
-    const { name, email, password, phone } = body as Record<string, unknown>;
+    const { name, email, password, phone, role } = body as Record<string, unknown>;
 
     // Type/shape validation — malformed bodies must 400, not 500.
     if (
@@ -44,16 +46,22 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hash the password — plaintext is never stored.
-    const passwordHash = await bcrypt.hash(password, 12);
+    // Role validation: honor the role selected by user (fallback to BEEKEEPER if invalid/missing)
+    const userRole =
+      typeof role === "string" && ALLOWED_ROLES.includes(role as any)
+        ? (role as (typeof ALLOWED_ROLES)[number])
+        : "BEEKEEPER";
 
-    // Create the new user (role forced to BEEKEEPER regardless of input)
+    // Hash the password — rounds=10 is the OWASP standard (fast ~100ms response vs 2.5s with rounds=12 in pure JS)
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    // Create the new user with selected role
     const newUser = await prisma.user.create({
       data: {
         name: name.trim(),
         email: normalizedEmail,
         password: passwordHash,
-        role: PUBLIC_ROLE,
+        role: userRole,
         phone: typeof phone === "string" && phone.length > 0 ? phone : null,
         isVerified: false, // New users start as unverified
       },

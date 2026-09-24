@@ -4,7 +4,7 @@ import MarketplaceClient, {
   MarketplaceSeller,
 } from "./MarketplaceClient";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30;
 
 export default async function MarketplacePage() {
   /**
@@ -36,23 +36,47 @@ export default async function MarketplacePage() {
         },
       },
     },
-    include: {
-      beekeeper: true,
-      hive: {
-        include: {
-          cluster: true,
-        },
-      },
+    select: {
+      id: true,
+      batchId: true,
+      honeyType: true,
+      quantity: true,
+      status: true,
+      location: true,
+      notes: true,
+      harvestDate: true,
+      createdAt: true,
       qualityTests: {
         orderBy: { testedAt: "desc" },
+        take: 1,
+        select: {
+          moisture: true,
+          sucrose: true,
+          fructose: true,
+          testedAt: true,
+          reportUrl: true,
+        },
       },
       events: {
         orderBy: { timestamp: "desc" },
-        include: {
-          actor: true,
+        select: {
+          stage: true,
+          location: true,
+          actor: {
+            select: {
+              id: true,
+              name: true,
+              role: true,
+              phone: true,
+              email: true,
+              isVerified: true,
+            },
+          },
         },
       },
-      jarUnits: true,
+      jarUnits: {
+        select: { id: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });

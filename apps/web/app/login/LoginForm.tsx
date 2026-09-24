@@ -29,8 +29,15 @@ const DEMO_ACCOUNTS = [
 ];
 
 interface LoginFormProps {
-  initialStats: PublicStats;
+  initialStats?: PublicStats;
 }
+
+const DEFAULT_STATS: PublicStats = {
+  beekeepers: 0,
+  activeHives: 0,
+  batches: 0,
+  totalHoneyKg: "0 kg",
+};
 
 export default function LoginForm({ initialStats }: LoginFormProps) {
   const { login, user, isLoading } = useAuth();
@@ -55,7 +62,7 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
         }
       } catch (e) {}
     }
-    return initialStats;
+    return initialStats || DEFAULT_STATS;
   });
 
   // Real-time synchronization: sync whenever any beekeeper creates or deletes a hive, batch, etc.
@@ -190,10 +197,10 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
 
           <div className="grid grid-cols-2 gap-3">
             {[
-              { value: stats.beekeepers, label: "Beekeepers" },
-              { value: stats.activeHives, label: "Active Hives" },
-              { value: stats.batches, label: "Honey Batches" },
-              { value: stats.totalHoneyKg, label: "Honey Tracked" },
+              { value: stats?.beekeepers ?? 0, label: "Beekeepers" },
+              { value: stats?.activeHives ?? 0, label: "Active Hives" },
+              { value: stats?.batches ?? 0, label: "Honey Batches" },
+              { value: stats?.totalHoneyKg ?? "0 kg", label: "Honey Tracked" },
             ].map((stat) => (
               <div key={stat.label} className="p-4 rounded-[var(--radius-lg)] bg-white/10 backdrop-blur-sm border border-white/15 shadow-xs transition-all">
                 <p className="text-xl font-bold font-[family-name:var(--font-outfit)]">{stat.value}</p>

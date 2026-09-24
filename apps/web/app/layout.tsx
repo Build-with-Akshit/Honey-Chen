@@ -6,6 +6,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import { BeekeeperAudioProvider } from "@/context/BeekeeperAudioContext";
 import { WalletProvider } from "@/hooks/useWallet";
 import RouteTracker from "@/components/RouteTracker";
+import NavigationProgressBar from "@/components/NavigationProgressBar";
 import { DevImpersonationBanner } from "@/components/dev/DevImpersonationBanner";
 
 const inter = Inter({
@@ -52,6 +53,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body suppressHydrationWarning className={`${inter.variable} ${devanagari.variable} font-sans antialiased min-h-screen`}>
+        <NavigationProgressBar />
         <LanguageProvider>
           <AuthProvider>
             <WalletProvider>

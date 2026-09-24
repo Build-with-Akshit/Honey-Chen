@@ -281,7 +281,6 @@ export default function BeekeeperHivesPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="text-2xl">🐝</span>
               <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
                 {isHi ? "मेरे स्मार्ट मधुमक्खी छत्ते" : "My Smart Beehives"}
               </h1>
