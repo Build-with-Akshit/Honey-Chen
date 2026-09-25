@@ -8,15 +8,17 @@ import {
 
 describe("contracts.ts", () => {
   describe("BATCH_STATUS_MAP", () => {
-    it("maps all 7 batch statuses (0-6)", () => {
-      expect(Object.keys(BATCH_STATUS_MAP)).toHaveLength(7);
+    it("maps all 9 batch statuses (0-8)", () => {
+      expect(Object.keys(BATCH_STATUS_MAP)).toHaveLength(9);
       expect(BATCH_STATUS_MAP[0]).toBe("Created");
-      expect(BATCH_STATUS_MAP[1]).toBe("Harvested");
+      expect(BATCH_STATUS_MAP[1]).toBe("Collected");
       expect(BATCH_STATUS_MAP[2]).toBe("Processing");
       expect(BATCH_STATUS_MAP[3]).toBe("Quality Tested");
-      expect(BATCH_STATUS_MAP[4]).toBe("Distributed");
-      expect(BATCH_STATUS_MAP[5]).toBe("Retail");
-      expect(BATCH_STATUS_MAP[6]).toBe("Completed");
+      expect(BATCH_STATUS_MAP[4]).toBe("Quality Failed");
+      expect(BATCH_STATUS_MAP[5]).toBe("Packaged");
+      expect(BATCH_STATUS_MAP[6]).toBe("Distributed");
+      expect(BATCH_STATUS_MAP[7]).toBe("Retail");
+      expect(BATCH_STATUS_MAP[8]).toBe("Completed");
     });
 
     it("returns undefined for unknown status codes", () => {
@@ -26,10 +28,15 @@ describe("contracts.ts", () => {
   });
 
   describe("SUPPLY_CHAIN_STAGE_MAP", () => {
-    it("maps all 6 supply chain stages (0-5)", () => {
-      expect(Object.keys(SUPPLY_CHAIN_STAGE_MAP)).toHaveLength(6);
+    it("maps all 7 supply chain stages (0-6)", () => {
+      expect(Object.keys(SUPPLY_CHAIN_STAGE_MAP)).toHaveLength(7);
       expect(SUPPLY_CHAIN_STAGE_MAP[0]).toBe("Harvest");
-      expect(SUPPLY_CHAIN_STAGE_MAP[5]).toBe("Retail");
+      expect(SUPPLY_CHAIN_STAGE_MAP[1]).toBe("Collection");
+      expect(SUPPLY_CHAIN_STAGE_MAP[2]).toBe("Processing");
+      expect(SUPPLY_CHAIN_STAGE_MAP[3]).toBe("Lab Testing");
+      expect(SUPPLY_CHAIN_STAGE_MAP[4]).toBe("Packaging");
+      expect(SUPPLY_CHAIN_STAGE_MAP[5]).toBe("Distribution");
+      expect(SUPPLY_CHAIN_STAGE_MAP[6]).toBe("Retail");
     });
   });
 
