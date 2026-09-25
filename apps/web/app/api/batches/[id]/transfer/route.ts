@@ -43,12 +43,19 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         return NextResponse.json({ error: "Recipient wallet address is required to initiate transfer." }, { status: 400 });
       }
 
-      // Check if a transfer is already pending for this batch
-      const lastEvent = await prisma.supplyChainEvent.findFirst({
-        where: { batchId: batch.id },
-        orderBy: { timestamp: "desc" },
-        include: { actor: { select: { id: true, name: true, role: true } } }
-      });
+      // Check if a transfer is already pending for this batch and fetch recipient in parallel
+      const [lastEvent, recipient] = await Promise.all([
+        prisma.supplyChainEvent.findFirst({
+          where: { batchId: batch.id },
+          orderBy: { timestamp: "desc" },
+          include: { actor: { select: { id: true, name: true, role: true } } }
+        }),
+        recipientWallet
+          ? prisma.user.findFirst({
+              where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
+            })
+          : Promise.resolve(null)
+      ]);
 
       if (lastEvent?.stage === "PENDING_TRANSFER") {
         return NextResponse.json({
@@ -56,13 +63,10 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         }, { status: 400 });
       }
 
-      // Find recipient user
+      // Validate recipient user
       let recipientId = null;
       let recipientUser = null;
       if (recipientWallet) {
-        const recipient = await prisma.user.findFirst({
-          where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
-        });
         if (recipient) {
           recipientId = recipient.id;
           recipientUser = recipient;

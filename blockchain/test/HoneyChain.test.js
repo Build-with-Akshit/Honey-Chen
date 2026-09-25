@@ -250,10 +250,22 @@ describe("HoneyChain", function () {
       expect(batch.isTransferPending).to.be.false;
     });
 
-    it("should reject skipping stage (FIX #9: Created → Processing without Collection)", async function () {
+    it("should allow direct Beekeeper to Processor transfer (Created → Processing)", async function () {
+      await honeyChain.connect(beekeeper).initiateTransfer(
+        batchId, processor.address, 2 // Direct to Processing
+      );
+      const tx = await honeyChain.connect(processor).acceptTransfer(batchId);
+      await expect(tx).to.emit(honeyChain, "BatchTransferred");
+
+      const batch = await honeyChain.getBatch(batchId);
+      expect(batch.currentOwner).to.equal(processor.address);
+      expect(batch.status).to.equal(2); // Processing
+    });
+
+    it("should reject skipping to Distribution from Created (FIX #9)", async function () {
       await expect(
         honeyChain.connect(beekeeper).initiateTransfer(
-          batchId, processor.address, 2 // Skipping Collection
+          batchId, distributor.address, 5 // Skipping to Distribution
         )
       ).to.be.revertedWithCustomError(honeyChain, "InvalidStageProgression");
     });

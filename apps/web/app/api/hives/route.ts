@@ -119,14 +119,25 @@ export async function POST(req: Request) {
       }
     });
 
-    // Keep cluster hive counter in sync with cloud database
+    // Keep cluster hive and beekeeper counters in exact sync with real live data
     try {
+      const activeHives = await prisma.hive.count({
+        where: { clusterId: targetClusterId, status: { not: "DELETED" } },
+      });
+      const activeBeekeepers = await prisma.hive.findMany({
+        where: { clusterId: targetClusterId, status: { not: "DELETED" }, beekeeperId: { not: null } },
+        select: { beekeeperId: true },
+        distinct: ["beekeeperId"],
+      });
       await prisma.cluster.update({
         where: { id: targetClusterId },
-        data: { totalHives: { increment: 1 } },
+        data: {
+          totalHives: activeHives,
+          totalBeekeepers: activeBeekeepers.length,
+        },
       });
     } catch (clusterUpdateErr) {
-      console.warn("Could not increment cluster totalHives:", clusterUpdateErr);
+      console.warn("Could not sync cluster counters on hive creation:", clusterUpdateErr);
     }
 
     // Auto-initialize calibrated IoT scale reading (HX711 load cell) and AI health baseline

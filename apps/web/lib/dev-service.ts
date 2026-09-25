@@ -104,9 +104,32 @@ export async function getEntityList(entityType: string, search?: string) {
     }
 
     case "clusters": {
-      return prisma.cluster.findMany({
+      const clusters = await prisma.cluster.findMany({
         orderBy: { id: "asc" },
-        include: { _count: { select: { hives: true } } },
+        include: {
+          hives: {
+            where: { status: { not: "DELETED" } },
+            select: { beekeeperId: true },
+          },
+          _count: {
+            select: {
+              hives: { where: { status: { not: "DELETED" } } },
+            },
+          },
+        },
+      });
+
+      return clusters.map((cluster) => {
+        const liveHives = cluster._count.hives;
+        const beekeeperIds = new Set(
+          cluster.hives.map((h) => h.beekeeperId).filter((id): id is number => typeof id === "number" && id > 0)
+        );
+        const liveBeekeepers = beekeeperIds.size;
+        return {
+          ...cluster,
+          totalHives: liveHives,
+          totalBeekeepers: liveBeekeepers,
+        };
       });
     }
 

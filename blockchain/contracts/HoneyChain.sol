@@ -333,8 +333,8 @@ contract HoneyChain is AccessControl {
 
         HoneyBatch storage batch = batches[batchId];
 
-        // FIX Bug #11: One-time quality test — must be in Processing status
-        if (batch.status != BatchStatus.Processing) {
+        // FIX #11: One-time quality test — must be in Processing or Collected status
+        if (batch.status != BatchStatus.Processing && batch.status != BatchStatus.Collected) {
             revert InvalidTransition(batch.status, BatchStatus.QualityTested);
         }
 
@@ -568,13 +568,14 @@ contract HoneyChain is AccessControl {
             revert InvalidTransferStage(stage);
         }
 
-        // FIX Bug #9: Enforce strict next-stage based on current batch status
+        // FIX #9: Enforce valid next-stage based on current batch status
         if (stage == SupplyChainStage.Collection) {
             if (batch.status != BatchStatus.Created) {
                 revert InvalidStageProgression(batch.status, stage);
             }
         } else if (stage == SupplyChainStage.Processing) {
-            if (batch.status != BatchStatus.Collected) {
+            // Allows both direct transfer from Beekeeper (Created) or via Collection Centre (Collected)
+            if (batch.status != BatchStatus.Created && batch.status != BatchStatus.Collected) {
                 revert InvalidStageProgression(batch.status, stage);
             }
         } else if (stage == SupplyChainStage.Distribution) {

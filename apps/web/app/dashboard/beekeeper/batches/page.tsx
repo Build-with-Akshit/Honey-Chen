@@ -338,12 +338,14 @@ export default function BeekeeperBatchesPage() {
           ).getTime() / 1000
         );
 
+        setTransferStepMessage("Please approve batch creation in MetaMask…");
         const regTx = await contract.createBatch(
           batchId,
           metadataHash,
           quantityGrams,
           harvestTimestamp
         );
+        setTransferStepMessage("Registering batch on Ethereum Sepolia (~12-15s)…");
         await regTx.wait();
 
         // Sync registration to DB
@@ -355,7 +357,7 @@ export default function BeekeeperBatchesPage() {
       }
 
       setTransferStep("WAITING_WALLET");
-      setTransferStepMessage("Waiting for confirmation…");
+      setTransferStepMessage("Please approve transaction in MetaMask…");
 
       if (!selectedFacility?.walletAddress) {
         setTransferError(`Cannot transfer to ${selectedFacility?.name || "selected facility"}: MetaMask wallet is not linked yet.`);
@@ -372,11 +374,11 @@ export default function BeekeeperBatchesPage() {
       );
 
       setTransferStep("SUBMITTING_TX");
-      setTransferStepMessage("Sending honey…");
+      setTransferStepMessage("Mining block on Ethereum Sepolia (~12-15s)…");
       await tx.wait();
 
       setTransferStep("CONFIRMING_DB");
-      setTransferStepMessage("Completing transfer…");
+      setTransferStepMessage("Recording cryptographic custody lineage…");
 
       await honeyApi.transferBatch(batchId, {
         recipientWallet: recipientAddress,
@@ -402,16 +404,12 @@ export default function BeekeeperBatchesPage() {
     } catch (err: any) {
       console.error("Transfer failed:", err);
       setTransferStep("ERROR");
-      if (err.code === "ACTION_REJECTED" || err.code === 4001) {
-        setTransferError("Transaction was cancelled in your wallet.");
-      } else if (err.code === "CALL_EXCEPTION" || (err.message && err.message.includes("missing revert data"))) {
-        setTransferError(
-          "Transaction reverted by smart contract: A transfer is already pending on-chain for this batch, or your connected wallet is not the on-chain owner."
-        );
-      } else if (err.reason) {
-        setTransferError(err.reason);
-      } else {
-        setTransferError(err.message || "Couldn't send this batch right now.");
+      try {
+        const { parseBlockchainError } = await import("@/lib/blockchain");
+        const parsed = parseBlockchainError(err, contract);
+        setTransferError(parsed);
+      } catch {
+        setTransferError(err?.reason || err?.message || "Couldn't send this batch right now.");
       }
     } finally {
       setTransferring(false);

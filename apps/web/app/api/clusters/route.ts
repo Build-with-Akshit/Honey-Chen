@@ -47,6 +47,9 @@ export async function GET() {
     const clusters = await prisma.cluster.findMany({
       include: {
         hives: {
+          where: {
+            status: { not: "DELETED" },
+          },
           include: {
             honeyBatches: {
               select: { id: true, quantity: true, blockchainTx: true },
@@ -113,8 +116,8 @@ export async function GET() {
           longitude: coords.longitude,
           defaultLat: coords.latitude,
           defaultLng: coords.longitude,
-          totalBeekeepers: liveBeekeepersCount > 0 ? liveBeekeepersCount : (cluster.totalBeekeepers || 0),
-          totalHives: liveHivesCount > 0 ? liveHivesCount : (cluster.totalHives || 0),
+          totalBeekeepers: liveBeekeepersCount,
+          totalHives: liveHivesCount,
           avgHealth,
           totalProductionTons,
           batches: totalBatches,
