@@ -220,6 +220,33 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       });
       return NextResponse.json({ success: true, message: "Transfer rejected" });
 
+    } else if (action === 'PROCESS' || action === 'FILTER') {
+      // Record factory processing (cold micro-filtration & settling)
+      const newEvent = await prisma.supplyChainEvent.create({
+        data: {
+          batchId: batch.id,
+          stage: "FILTERED",
+          location: location || "KVIC Processing Facility — Cold Micro-Filtration & Settling Unit",
+          notes: notes || `Cold micro-filtration (<45°C) & gravity settling completed by ${user!.name}. Moisture profile verified under KVIC standards.`,
+          txHash: generatedTx,
+          actorId: user!.id,
+        }
+      });
+
+      try {
+        await ensureHarvestNode(batch.id, batch.batchId, batch.metadataHash || computeNodeHash({ batchId: batch.batchId }));
+        await appendLineageEvent(batch.id, "FILTERED", {
+          batchId: batch.batchId,
+          event: "COLD_FILTRATION_AND_SETTLING",
+          processedBy: user!.name,
+          standard: "KVIC Honey Mission Protocol",
+          tempLimit: "<45°C",
+          txHash: generatedTx,
+        });
+      } catch (e) {}
+
+      return NextResponse.json({ success: true, event: newEvent });
+
     } else {
       // Fallback for old transfer mechanism
       let recipientId = user!.id;
