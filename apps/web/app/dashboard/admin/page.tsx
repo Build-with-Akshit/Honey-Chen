@@ -25,13 +25,11 @@ import {
   ExternalLink,
 } from "lucide-react";
 
+import MapSkeleton from "./MapSkeleton";
+
 const AdminMap = dynamic(() => import("./AdminMap"), {
   ssr: false,
-  loading: () => (
-    <div className="h-[380px] w-full bg-[var(--bg-muted)] rounded-[var(--radius-lg)] flex items-center justify-center text-[var(--text-muted)] text-xs">
-      Loading Geospatial Cluster Map...
-    </div>
-  ),
+  loading: () => <MapSkeleton />,
 });
 
 export default function AdminDashboard() {
@@ -352,18 +350,48 @@ export default function AdminDashboard() {
               {isHindi ? "केवीआईसी बीकीपिंग क्लस्टर्स एवं भू-स्थानिक मानचित्र" : "KVIC Beekeeping Clusters & Geospatial Map"}
             </h2>
             <span className="text-xs text-[var(--text-muted)] font-mono">
-              {clusters.length} {isHindi ? "सक्रिय क्षेत्र" : "Active Regions"}
+              {loading ? (
+                <span className="inline-block w-16 h-3 skeleton rounded" />
+              ) : (
+                `${clusters.length} ${isHindi ? "सक्रिय क्षेत्र" : "Active Regions"}`
+              )}
             </span>
           </div>
 
           <div className="p-4 bg-[var(--bg-muted)] border-b border-[var(--border-default)]">
-            <AdminMap clusters={clusters} />
+            {loading ? (
+              <MapSkeleton isHindi={isHindi} />
+            ) : (
+              <AdminMap clusters={clusters} />
+            )}
           </div>
 
           <div className="divide-y divide-[var(--border-default)] max-h-[360px] overflow-y-auto">
-            {clusters.length === 0 ? (
+            {loading ? (
+              <div className="divide-y divide-[var(--border-default)]">
+                {[1, 2, 3].map((idx) => (
+                  <div key={idx} className="p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="skeleton h-4 w-28 rounded" />
+                        <div className="skeleton h-3 w-16 rounded" />
+                      </div>
+                      <div className="skeleton h-5 w-20 rounded" />
+                    </div>
+                    <div className="grid grid-cols-4 gap-2 pt-1">
+                      {[1, 2, 3, 4].map((j) => (
+                        <div key={j} className="space-y-1">
+                          <div className="skeleton h-2.5 w-12 rounded" />
+                          <div className="skeleton h-4 w-16 rounded" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : clusters.length === 0 ? (
               <div className="p-6 text-center text-xs text-[var(--text-muted)]">
-                Loading cluster telemetry...
+                {isHindi ? "कोई सक्रिय क्लस्टर नहीं मिला" : "No active clusters found."}
               </div>
             ) : (
               clusters.map((cluster) => (
