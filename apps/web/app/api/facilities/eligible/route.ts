@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { syncParticipantRoleOnChain } from "@/lib/blockchain";
 
 export const dynamic = "force-dynamic";
 
@@ -145,14 +146,15 @@ export async function GET(req: Request) {
       blockReason = "No registered KVIC processing facility was found in the network.";
     }
 
-    // 5. Dynamic workflow rules (no hardcoded frontend assumptions)
+    // 5. Dynamic workflow rules (direct transfer from Harvested to Processing)
     const honeyFlora = batch.honeyType || "Raw Comb Honey";
+    const isHarvested = currentStatus === "HARVESTED" || currentStatus === "CREATED";
     const workflow = {
       currentStage: currentStatus,
-      currentStageLabel: currentStatus === "CREATED" ? "Harvested" : currentStatus,
-      nextStage: currentStatus === "CREATED" ? "COLLECTION" : "PROCESSING",
-      nextStageLabel: currentStatus === "CREATED" ? "Collection" : "Processing",
-      blockchainStageInt: currentStatus === "CREATED" ? 1 : 2, // 1 = Collection, 2 = Processing in HoneyChain.sol
+      currentStageLabel: isHarvested ? "Harvested" : currentStatus,
+      nextStage: "PROCESSING",
+      nextStageLabel: "Processing",
+      blockchainStageInt: 2, // 2 = SupplyChainStage.Processing in HoneyChain.sol
       allowedRole: "PROCESSOR",
       targetFacilityType: "KVIC Common Facility Centre (CFC)",
       requirementText: `Mandatory KVIC processing protocol: Cold settling, fine filtration, and moisture reduction are required for ${honeyFlora} prior to laboratory testing.`,

@@ -397,11 +397,35 @@ export function parseBlockchainError(err: any, contract?: Contract): string {
         if (parsed.name === "InvalidQuantity") {
           return "Invalid quantity: honey batch quantity must be greater than zero.";
         }
-        if (parsed.name === "InvalidBatchId") {
-          return "Invalid batch ID: batch identifier cannot be empty.";
+        if (parsed.name === "NotRegisteredParticipant") {
+          const account = parsed.args[0];
+          return `Recipient wallet ${account.slice(0, 6)}...${account.slice(-4)} is not registered on the Sepolia smart contract. Please ensure the destination facility is verified.`;
         }
-        if (parsed.name === "QualityNotVerified") {
-          return "Quality test has not been verified by an accredited lab for this batch.";
+        if (parsed.name === "InvalidStageProgression") {
+          return "Smart contract rejected stage progression: Batch status does not permit this transfer stage.";
+        }
+        if (parsed.name === "NotBatchOwner") {
+          const batchId = parsed.args[0];
+          const sender = parsed.args[1];
+          return `Access Denied: Connected wallet ${sender.slice(0, 6)}...${sender.slice(-4)} is not the on-chain owner of batch ${batchId}.`;
+        }
+        if (parsed.name === "TransferAlreadyPending") {
+          return `A custody transfer is already pending on-chain for batch ${parsed.args[0]}. The recipient must accept or reject it first.`;
+        }
+        if (parsed.name === "NoTransferPending") {
+          return `No custody transfer is currently pending on-chain for batch ${parsed.args[0]}.`;
+        }
+        if (parsed.name === "NotPendingOwner") {
+          return "Connected wallet is not the designated recipient for this transfer.";
+        }
+        if (parsed.name === "TransferStillPending") {
+          return "This operation cannot proceed while a custody transfer is pending on-chain.";
+        }
+        if (parsed.name === "InvalidTransferStage") {
+          return "Requested supply chain stage cannot be initiated via direct transfer.";
+        }
+        if (parsed.name === "ReconciliationLimitExceeded") {
+          return `Reconciliation Error: Packaging amount (${parsed.args[0]}g) exceeds harvested batch biomass (${parsed.args[1]}g).`;
         }
         return `Smart Contract Revert: ${parsed.name}`;
       }

@@ -36,6 +36,18 @@ async function main() {
     JSON.stringify(artifact.abi, null, 2)
   );
 
+  // Update apps/web/.env NEXT_PUBLIC_CONTRACT_ADDRESS
+  const envPath = path.join(__dirname, "..", "..", "apps", "web", ".env");
+  if (fs.existsSync(envPath)) {
+    let envContent = fs.readFileSync(envPath, "utf8");
+    envContent = envContent.replace(
+      /NEXT_PUBLIC_CONTRACT_ADDRESS=".*"/,
+      `NEXT_PUBLIC_CONTRACT_ADDRESS="${contractAddress}"`
+    );
+    fs.writeFileSync(envPath, envContent, "utf8");
+    console.log("✅ Updated NEXT_PUBLIC_CONTRACT_ADDRESS in apps/web/.env");
+  }
+
   console.log("✅ ABI and Contract Address exported to apps/web/lib/");
 }
 

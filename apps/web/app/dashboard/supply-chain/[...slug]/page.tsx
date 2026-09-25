@@ -28,6 +28,7 @@ import {
   Boxes,
   Store,
   CheckCircle2,
+  ExternalLink,
 } from "lucide-react";
 
 // ── Batch Status Helpers ──
@@ -69,7 +70,7 @@ export function statusIcon(status: string) {
 }
 
 // ── Transfer Button Component ──
-function TransferButton({ batch, user, onDone }: { batch: any; user: any; onDone: () => void }) {
+function TransferButton({ batch, user, onDone, label }: { batch: any; user: any; onDone: () => void; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
@@ -202,9 +203,9 @@ function TransferButton({ batch, user, onDone }: { batch: any; user: any; onDone
       <button
         onClick={openModal}
         disabled={busy}
-        className="px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 transition-colors disabled:opacity-50"
+        className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
       >
-        {busy ? "Processing..." : "Initiate Transfer 📤"}
+        {busy ? "Processing..." : (label || "Initiate Transfer 📤")}
       </button>
 
       {modalOpen && (
@@ -710,6 +711,7 @@ export function BatchTable({
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bottlingBatch, setBottlingBatch] = useState<any | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const filtered = filterFn ? batches.filter(filterFn) : batches;
 
   const handleCopy = (id: string, e: React.MouseEvent) => {
@@ -718,6 +720,35 @@ export function BatchTable({
     navigator.clipboard.writeText(id);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleFilterBatch = async (batch: any) => {
+    const targetId = batch.batchId || String(batch.id);
+    setProcessingId(targetId);
+    try {
+      const res = await fetch(`/api/batches/${targetId}/transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "PROCESS",
+          stage: "FILTERED",
+          location: "KVIC Processing Facility — Cold Micro-Filtration & Settling Unit",
+          notes: "Cold micro-filtration (<45°C) & settling completed. Moisture content verified <17% under KVIC Honey Mission protocol.",
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to record filtration");
+      }
+
+      alert(`✅ Cold micro-filtration & gravity settling recorded for batch ${targetId}!`);
+      onRefresh();
+    } catch (err: any) {
+      alert("Error: " + (err.message || "Failed to record processing"));
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   if (filtered.length === 0) {
@@ -741,15 +772,42 @@ export function BatchTable({
         const isPendingForOther = lastEvent?.stage === "PENDING_TRANSFER" && lastEvent.actorId !== user.id;
         const batchQty = batch.quantityKg || (batch.quantity ? batch.quantity.toString() : "0");
 
+        // 1. Lab Test Passed check
+        const isLabPassed =
+          batch.status === "QUALITY_TESTED" ||
+          batch.status === "TESTED" ||
+          (batch.qualityTests &&
+            batch.qualityTests.length > 0 &&
+            batch.qualityTests.some(
+              (t: any) =>
+                (t.result || "").toUpperCase() === "PASS" ||
+                (t.result || "").toUpperCase() === "PASSED"
+            ));
+
+        // 2. Factory Processing Complete check (Cold Micro-Filtration & Settling)
+        const isProcessingCompleted =
+          batch.events?.some(
+            (e: any) =>
+              e.stage === "FILTERED" ||
+              e.stage === "PROCESSED" ||
+              (e.notes && e.notes.toLowerCase().includes("filtration"))
+          ) ||
+          batch.lineageNodes?.some((n: any) => n.nodeType === "FILTERED") ||
+          batch.status === "QUALITY_TESTED" ||
+          batch.status === "TESTED";
+
+        // 3. Bottling Studio eligible ONLY when: intake accepted, lab test passed, and processing completed!
+        const isBottlingEligible = !isPendingForMe && isLabPassed && isProcessingCompleted;
+
         return (
           <div
             key={batch.id || batch.batchId}
-            className="p-5 sm:p-6 hover:bg-amber-50/20 transition-colors group"
+            className="p-5 hover:bg-amber-50/30 transition-colors"
           >
             {/* Header: ID, Status, and Action Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {/* Batch ID with Copy */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-3">
+                {/* Batch ID with Copy (Retained as requested) */}
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-mono font-bold text-gray-900">
                   <span>{batch.batchId || batch.id}</span>
                   <button
@@ -765,129 +823,215 @@ export function BatchTable({
                   </button>
                 </div>
 
-                {/* Status Badge */}
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shadow-2xs ${statusBadge(getDisplayStatus(batch, user))}`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" />
-                  <span>{getDisplayStatus(batch, user)}</span>
+                {/* Status Badge (Matching Beekeeper) */}
+                <span className="badge badge-verified text-[10px]">
+                  {getDisplayStatus(batch, user)}
                 </span>
 
                 {/* On-Chain Verified Pill */}
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>On-Chain Verified</span>
-                </span>
+                {batch.blockchainTx && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>On-Chain Verified</span>
+                  </span>
+                )}
               </div>
 
-              {/* Action Toolbar */}
+              {/* Action Toolbar: Accept Intake -> Reject -> Verify QR -> Public Trace */}
               {showActions && (
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* 1. Accept Intake & Reject (when pending transfer for me) */}
+                  {isPendingForMe && (
+                    <AcceptRejectButtons batch={batch} user={user} onDone={onRefresh} />
+                  )}
+
+                  {/* 2. Awaiting Someone Else's Acceptance */}
+                  {isPendingForOther && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]"
+                      title={`Awaiting acceptance from ${lastEvent?.actor?.name || "User"} (${lastEvent?.actor?.role || "Unknown"})`}
+                    >
+                      <span className="shrink-0 text-[10px]">⏳</span>
+                      <span className="truncate">
+                        Awaiting: {lastEvent?.actor?.name || "Recipient"}
+                      </span>
+                    </span>
+                  )}
+
+                  {/* 3. In-Facility Processing Actions (Processor after acceptance) */}
+                  {!isPendingForMe &&
+                    !isPendingForOther &&
+                    isOwner(batch, user.id) &&
+                    user.role === "PROCESSOR" && (
+                      <>
+                        {/* Cold Micro-Filtration Action (if not yet recorded) */}
+                        {!isProcessingCompleted && (
+                          <button
+                            onClick={() => handleFilterBatch(batch)}
+                            disabled={processingId === (batch.batchId || String(batch.id))}
+                            className="px-3 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-300 rounded-lg hover:bg-cyan-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                            title="Record KVIC Cold Micro-Filtration (<45°C) & Gravity Settling"
+                          >
+                            <span>🌀</span>
+                            <span>
+                              {processingId === (batch.batchId || String(batch.id))
+                                ? "Filtering..."
+                                : "Cold Filtration"}
+                            </span>
+                          </button>
+                        )}
+
+                        {/* Request Lab Test (if not yet passed) */}
+                        {!isLabPassed && (
+                          <TransferButton
+                            batch={batch}
+                            user={user}
+                            onDone={onRefresh}
+                            label="Request Lab Test 🧪"
+                          />
+                        )}
+
+                        {/* Bottling Studio: ONLY when sample lab test passed AND factory processing complete! */}
+                        {isBottlingEligible && (
+                          <button
+                            type="button"
+                            onClick={() => setBottlingBatch(batch)}
+                            className="px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                            title="Open KVIC Honey Bottling & Packaging Studio"
+                          >
+                            <span>🍯</span>
+                            <span>Bottling Studio</span>
+                          </button>
+                        )}
+
+                        {/* Dispatch to Distributor (once bottled) */}
+                        {isBottlingEligible &&
+                          batch.bottleUnits &&
+                          batch.bottleUnits.length > 0 && (
+                            <TransferButton
+                              batch={batch}
+                              user={user}
+                              onDone={onRefresh}
+                              label="Dispatch to Distributor 📤"
+                            />
+                          )}
+                      </>
+                    )}
+
+                  {/* Transfer button for other roles */}
+                  {!isPendingForMe &&
+                    !isPendingForOther &&
+                    isOwner(batch, user.id) &&
+                    user.role !== "PROCESSOR" &&
+                    user.role !== "RETAILER" &&
+                    batch.status !== "COMPLETED" && (
+                      <TransferButton batch={batch} user={user} onDone={onRefresh} />
+                    )}
+
+                  {/* 4. Verify QR Button (Placed in requested order) */}
+                  <Link
+                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    target="_blank"
+                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                    title="Verify on Blockchain Ledger / QR Scan"
+                  >
+                    <span>Verify QR</span>
+                    <span>📱</span>
+                  </Link>
+
+                  {/* 5. Public Trace Link (Placed in requested order) */}
+                  <Link
+                    href={`/trace/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    target="_blank"
+                    className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                    title="View full blockchain trace"
+                  >
+                    <span>Public Trace</span>
+                    <ExternalLink size={12} />
+                  </Link>
+
+                  {/* 6. Certificate (if lab test report exists) */}
                   {batch.qualityTests && batch.qualityTests.length > 0 && (
                     <a
-                      href={batch.qualityTests[batch.qualityTests.length - 1].reportUrl || `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`}
+                      href={
+                        batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
+                        `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`
+                      }
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs"
+                      className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                      title="View NABL Quality Test Certificate"
                     >
                       <span>📝</span>
                       <span>Certificate</span>
                     </a>
                   )}
-
-                  <Link
-                    href={`/verify/${encodeURIComponent(batch.batchId)}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors shadow-2xs"
-                  >
-                    <span>📱</span>
-                    <span>Verify QR</span>
-                  </Link>
-
-                  {isPendingForMe ? (
-                    <AcceptRejectButtons batch={batch} user={user} onDone={onRefresh} />
-                  ) : isPendingForOther ? (
-                    <span 
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg max-w-[200px]" 
-                      title={`Awaiting acceptance from ${lastEvent?.actor?.name || 'User'} (${lastEvent?.actor?.role || 'Unknown'})`}
-                    >
-                      <span className="shrink-0 animate-spin text-[10px]">⏳</span>
-                      <span className="truncate">Awaiting: {lastEvent?.actor?.name || "Recipient"}</span>
-                    </span>
-                  ) : batch.status !== "COMPLETED" && isOwner(batch, user.id) && user.role !== "RETAILER" ? (
-                    <TransferButton batch={batch} user={user} onDone={onRefresh} />
-                  ) : null}
-
-                  {user?.role === "PROCESSOR" && (
-                    <button
-                      type="button"
-                      onClick={() => setBottlingBatch(batch)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors shadow-2xs cursor-pointer"
-                      title="Open Bottling & Label Studio"
-                    >
-                      <span>🍯</span>
-                      <span>Bottling Studio</span>
-                    </button>
-                  )}
-
-                  <Link
-                    href={`/trace/${encodeURIComponent(batch.batchId)}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-100 transition-colors"
-                    title="View full blockchain trace"
-                  >
-                    <span>Trace →</span>
-                  </Link>
                 </div>
               )}
             </div>
 
-            {/* Honey Spec Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4 bg-gray-50/60 rounded-xl p-3.5 border border-gray-100">
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Honey Flora</span>
-                <p className="text-xs font-bold text-gray-900 flex items-center gap-1">
-                  <span>🌼</span>
-                  <span className="truncate">{batch.honeyType || "Wild Multiflora"}</span>
+            {/* Honey Spec Grid (Open, clean 4-column layout matching Beekeeper) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 mt-3">
+              <div>
+                <span className="text-gray-400">Honey Flora:</span>
+                <p className="font-semibold text-gray-800 mt-0.5">
+                  {batch.honeyType || "Mixed Flora"}
                 </p>
               </div>
 
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Intake Volume</span>
-                <p className="text-xs font-bold text-gray-900 flex items-center gap-1">
-                  <span>⚖️</span>
-                  <span>{batchQty} KG</span>
+              <div>
+                <span className="text-gray-400">Intake Volume:</span>
+                <p className="font-semibold text-gray-800 mt-0.5">
+                  {batchQty} KG
                 </p>
               </div>
 
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Source Apiary & Hive</span>
-                <p className="text-xs font-bold text-gray-900 flex items-center gap-1">
-                  <span>🐝</span>
-                  <span className="truncate">{batch.beekeeper?.name || batch.hive?.hiveCode || batch.hiveCode || "Apiary Hive"}</span>
+              <div>
+                <span className="text-gray-400">Source Apiary &amp; Hive:</span>
+                <p
+                  className="font-semibold text-gray-800 mt-0.5 truncate"
+                  title={
+                    batch.beekeeper?.name
+                      ? `${batch.beekeeper.name} • ${batch.hive?.hiveCode || "Hive"}`
+                      : batch.hive?.hiveCode || batch.hiveCode || "Apiary Hive"
+                  }
+                >
+                  {batch.beekeeper?.name
+                    ? `${batch.beekeeper.name} • ${batch.hive?.hiveCode || "Hive"}`
+                    : batch.hive?.hiveCode || batch.hiveCode || "Apiary Hive"}
                 </p>
               </div>
 
-              <div className="min-w-0">
-                <span className="text-[11px] font-medium text-gray-400 block mb-0.5">Geographic Origin</span>
-                <p className="text-xs font-bold text-gray-900 flex items-center gap-1 truncate" title={batch.location}>
-                  <span>📍</span>
-                  <span className="truncate">{batch.location || "Origin Location"}</span>
+              <div>
+                <span className="text-gray-400">Geographic Origin:</span>
+                <p
+                  className="font-semibold text-gray-800 mt-0.5 truncate"
+                  title={batch.location || "Origin Location"}
+                >
+                  {batch.location || "Origin Location"}
                 </p>
               </div>
             </div>
 
-            {/* Footer: Tx Hash & Harvest Date */}
-            <div className="mt-3 pt-2.5 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-gray-500 font-mono">
-              <div className="flex items-center gap-2 truncate max-w-md">
-                <span className="text-gray-400">Ledger Anchor:</span>
-                <span className="truncate text-gray-700" title={batch.blockchainTx || batch.transactionHash}>
-                  {batch.blockchainTx || batch.transactionHash ? `${(batch.blockchainTx || batch.transactionHash).slice(0, 18)}...${(batch.blockchainTx || batch.transactionHash).slice(-8)}` : "Pending Block Confirmation"}
-                </span>
-              </div>
-              <div className="text-right sm:text-left text-gray-400 text-[11px]">
-                Harvested: {new Date(batch.createdAt || batch.harvestDate || Date.now()).toLocaleDateString("en-IN", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric"
-                })}
-              </div>
+            {/* Footer: Tx Hash & Harvest Date (Matching Beekeeper) */}
+            <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400 font-mono">
+              <span className="truncate max-w-[280px]">
+                Tx:{" "}
+                {batch.blockchainTx || batch.transactionHash
+                  ? `${(batch.blockchainTx || batch.transactionHash).slice(0, 18)}...${(batch.blockchainTx || batch.transactionHash).slice(-8)}`
+                  : "Pending..."}
+              </span>
+              <span className="font-sans">
+                Harvested:{" "}
+                {new Date(batch.createdAt || batch.harvestDate || Date.now()).toLocaleDateString(
+                  "en-IN",
+                  {
+                    year: "numeric",
+                    month: "numeric",
+                    day: "numeric",
+                  }
+                )}
+              </span>
             </div>
           </div>
         );

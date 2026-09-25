@@ -36,24 +36,38 @@ export async function DELETE(
       await prisma.sensorReading.deleteMany({ where: { hiveId } });
       await prisma.alertFeedback.deleteMany({ where: { hiveId } });
       await prisma.hive.delete({ where: { id: hiveId } });
-      if (hive.clusterId) {
-        try {
-          await prisma.cluster.update({
-            where: { id: hive.clusterId },
-            data: { totalHives: { decrement: 1 } },
-          });
-        } catch (e) {}
-      }
-      return NextResponse.json({ success: true, mode: "HARD_DELETED" });
+    } else {
+      // 2. Batches exist: soft delete to protect supply chain provenance
+      await prisma.hive.update({
+        where: { id: hiveId },
+        data: { status: "DELETED" }
+      });
     }
 
-    // 2. Batches exist: soft delete to protect supply chain provenance
-    await prisma.hive.update({
-      where: { id: hiveId },
-      data: { status: "DELETED" }
-    });
+    // Keep cluster stats in exact sync with real live data
+    if (hive.clusterId) {
+      try {
+        const remainingHives = await prisma.hive.count({
+          where: { clusterId: hive.clusterId, status: { not: "DELETED" } },
+        });
+        const remainingBeekeepers = await prisma.hive.findMany({
+          where: { clusterId: hive.clusterId, status: { not: "DELETED" }, beekeeperId: { not: null } },
+          select: { beekeeperId: true },
+          distinct: ["beekeeperId"],
+        });
+        await prisma.cluster.update({
+          where: { id: hive.clusterId },
+          data: {
+            totalHives: remainingHives,
+            totalBeekeepers: remainingBeekeepers.length,
+          },
+        });
+      } catch (e) {
+        console.warn("Could not sync cluster counters on hive deletion:", e);
+      }
+    }
 
-    return NextResponse.json({ success: true, mode: "SOFT_DELETED" });
+    return NextResponse.json({ success: true, mode: hasBatches ? "SOFT_DELETED" : "HARD_DELETED" });
   } catch (error) {
     console.error("Delete hive error:", error);
     return NextResponse.json({ error: "Failed to delete hive" }, { status: 500 });

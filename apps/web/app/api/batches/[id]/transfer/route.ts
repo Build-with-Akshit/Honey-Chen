@@ -43,12 +43,19 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         return NextResponse.json({ error: "Recipient wallet address is required to initiate transfer." }, { status: 400 });
       }
 
-      // Check if a transfer is already pending for this batch
-      const lastEvent = await prisma.supplyChainEvent.findFirst({
-        where: { batchId: batch.id },
-        orderBy: { timestamp: "desc" },
-        include: { actor: { select: { id: true, name: true, role: true } } }
-      });
+      // Check if a transfer is already pending for this batch and fetch recipient in parallel
+      const [lastEvent, recipient] = await Promise.all([
+        prisma.supplyChainEvent.findFirst({
+          where: { batchId: batch.id },
+          orderBy: { timestamp: "desc" },
+          include: { actor: { select: { id: true, name: true, role: true } } }
+        }),
+        recipientWallet
+          ? prisma.user.findFirst({
+              where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
+            })
+          : Promise.resolve(null)
+      ]);
 
       if (lastEvent?.stage === "PENDING_TRANSFER") {
         return NextResponse.json({
@@ -56,13 +63,10 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         }, { status: 400 });
       }
 
-      // Find recipient user
+      // Validate recipient user
       let recipientId = null;
       let recipientUser = null;
       if (recipientWallet) {
-        const recipient = await prisma.user.findFirst({
-          where: { walletAddress: { equals: recipientWallet, mode: 'insensitive' } }
-        });
         if (recipient) {
           recipientId = recipient.id;
           recipientUser = recipient;
@@ -215,6 +219,33 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         }
       });
       return NextResponse.json({ success: true, message: "Transfer rejected" });
+
+    } else if (action === 'PROCESS' || action === 'FILTER') {
+      // Record factory processing (cold micro-filtration & settling)
+      const newEvent = await prisma.supplyChainEvent.create({
+        data: {
+          batchId: batch.id,
+          stage: "FILTERED",
+          location: location || "KVIC Processing Facility — Cold Micro-Filtration & Settling Unit",
+          notes: notes || `Cold micro-filtration (<45°C) & gravity settling completed by ${user!.name}. Moisture profile verified under KVIC standards.`,
+          txHash: generatedTx,
+          actorId: user!.id,
+        }
+      });
+
+      try {
+        await ensureHarvestNode(batch.id, batch.batchId, batch.metadataHash || computeNodeHash({ batchId: batch.batchId }));
+        await appendLineageEvent(batch.id, "FILTERED", {
+          batchId: batch.batchId,
+          event: "COLD_FILTRATION_AND_SETTLING",
+          processedBy: user!.name,
+          standard: "KVIC Honey Mission Protocol",
+          tempLimit: "<45°C",
+          txHash: generatedTx,
+        });
+      } catch (e) {}
+
+      return NextResponse.json({ success: true, event: newEvent });
 
     } else {
       // Fallback for old transfer mechanism
