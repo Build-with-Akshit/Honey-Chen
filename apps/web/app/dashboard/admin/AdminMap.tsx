@@ -11,6 +11,7 @@ import {
 } from "react-leaflet";
 import type { GeoJsonObject } from "geojson";
 import "leaflet/dist/leaflet.css";
+import MapSkeleton from "./MapSkeleton";
 
 type Cluster = {
   id?: number | string;
@@ -151,11 +152,7 @@ export default function AdminMap({
   }, []);
 
   if (!mounted) {
-    return (
-      <div className="h-[400px] w-full bg-slate-50 rounded-xl flex items-center justify-center text-slate-400 font-medium text-sm">
-        Loading Map...
-      </div>
-    );
+    return <MapSkeleton />;
   }
 
   return (
