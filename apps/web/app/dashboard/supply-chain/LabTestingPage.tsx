@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FlaskConical } from "lucide-react";
 
 
@@ -12,6 +12,29 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
   const [fructose, setFructose] = useState<string>("");
   const [glucose, setGlucose] = useState<string>("");
   const [hfmContent, setHfmContent] = useState<string>("");
+
+  const testModalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (testModal.open) {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      const timer = setTimeout(() => {
+        if (testModalRef.current) {
+          testModalRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 80);
+
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [testModal.open]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -149,8 +172,16 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
       </div>
 
       {testModal.open && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md">
+        <div
+          className="fixed inset-0 bg-black/50 z-50 overflow-y-auto p-4 flex items-center justify-center animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !uploading) {
+              setTestModal({ open: false, batch: null });
+              setFile(null);
+            }
+          }}
+        >
+          <div ref={testModalRef} className="bg-white rounded-2xl p-6 w-full max-w-md my-auto max-h-[94vh] flex flex-col overflow-y-auto animate-in zoom-in-95 duration-150">
             <h2 className="text-lg font-bold mb-1">Submit CBRTI Lab Test for {testModal.batch?.batchId}</h2>
             <p className="text-xs text-gray-500 mb-4">Central Bee Research & Training Institute (CBRTI Pune) • Evaluated to FSSAI Limits</p>
             

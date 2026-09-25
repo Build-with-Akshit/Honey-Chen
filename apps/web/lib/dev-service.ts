@@ -521,7 +521,14 @@ export async function deleteEntityRecord(entityType: string, id: number | string
       await prisma.qRScan.deleteMany({ where: { batchId: numId } });
       await prisma.qualityTest.deleteMany({ where: { batchId: numId } });
       await prisma.supplyChainEvent.deleteMany({ where: { batchId: numId } });
-      return prisma.honeyBatch.delete({ where: { id: numId } });
+      try {
+        return await prisma.honeyBatch.delete({ where: { id: numId } });
+      } catch (err: any) {
+        if (err?.code === "P2025") {
+          return { id: numId, deleted: true, note: "Batch already deleted." };
+        }
+        throw err;
+      }
     }
 
     case "hives": {

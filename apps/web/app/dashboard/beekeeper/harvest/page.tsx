@@ -75,23 +75,15 @@ export default function BeekeeperHarvestPage() {
     return Number((17.5 + ((id * 1.3) % 6.0)).toFixed(1));
   };
 
-  /** Official KVIC National Clusters */
-  const KVIC_CLUSTERS = [
-    { name: "Sonipat Honey Cluster", district: "Sonipat", state: "Haryana" },
-    { name: "Muzaffarpur Litchi Honey Cluster", district: "Muzaffarpur", state: "Bihar" },
-    { name: "Kangra Valley Flora Cluster", district: "Kangra", state: "Himachal Pradesh" },
-    { name: "Sundarbans Mangrove Honey Cluster", district: "South 24 Parganas", state: "West Bengal" },
-    { name: "Ramnagar Forest Honey Cluster", district: "Nainital", state: "Uttarakhand" },
-    { name: "Kashmir Multifloral Honey Cluster", district: "Pulwama", state: "Jammu & Kashmir" },
-    { name: "Nilgiris Tribal Honey Cluster", district: "Nilgiris", state: "Tamil Nadu" },
-  ];
+  const [clusters, setClusters] = useState<any[]>([]);
 
   /** Format a verified location & cluster string from a hive node */
   const getHiveLocationStr = (h: any): string => {
-    if (!h) return "Sonipat Apiary Node, Haryana (Sonipat Honey Cluster)";
+    if (!h) return "";
     const loc = h.location || "Apiary Node";
-    const clusterName = h.cluster?.name || "Sonipat Honey Cluster";
+    const clusterName = h.cluster?.name;
     const state = h.cluster?.state ? `, ${h.cluster.state}` : "";
+    if (!clusterName) return loc;
     if (loc.includes(clusterName)) return loc;
     return `${loc} (${clusterName}${state})`;
   };
@@ -112,7 +104,7 @@ export default function BeekeeperHarvestPage() {
     honeyType: "Mustard Flower (Sarson)",
     quantityKg: "",
     harvestDate: new Date().toISOString().split("T")[0],
-    originLocation: "Sonipat Apiary Node, Haryana (Sonipat Honey Cluster)",
+    originLocation: "",
     notes: "Pure raw honey extracted using modern solar centrifugal extractor.",
   });
 
@@ -200,6 +192,14 @@ export default function BeekeeperHarvestPage() {
       })
       .catch(console.error)
       .finally(() => setHivesLoading(false));
+
+    // Fetch clusters dynamically from database
+    fetch("/api/clusters")
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) setClusters(data);
+      })
+      .catch(console.error);
   }, []);
 
   /** Toggle a hive chip; primary hive (first selected) drives honeyType/location defaults. */
@@ -1308,7 +1308,7 @@ export default function BeekeeperHarvestPage() {
                   ) : !isEditingLocation ? (
                     <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1">
                       <CheckCircle2 size={11} className="text-emerald-700" />
-                      <span>{isHi ? "छत्ता GPS से लॉक" : "Locked to Hive GPS"}</span>
+                      <span>{isHi ? "छत्ता Location से लॉक" : "Locked to Hive Location"}</span>
                     </span>
                   ) : (
                     <button
@@ -1425,10 +1425,10 @@ export default function BeekeeperHarvestPage() {
                           );
                         })}
                         <optgroup label={isHi ? "KVIC पंजीकृत राष्ट्रीय क्लस्टर" : "Official KVIC Registered Clusters"}>
-                          {KVIC_CLUSTERS.map((c) => {
+                          {clusters.map((c) => {
                             const clusterVal = `${c.name}, ${c.district} (${c.state})`;
                             return (
-                              <option key={c.name} value={clusterVal}>
+                              <option key={c.id || c.name} value={clusterVal}>
                                 {clusterVal}
                               </option>
                             );

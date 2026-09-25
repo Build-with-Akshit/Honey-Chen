@@ -1,7 +1,46 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
+
+function getClusterDefaultCoordinates(name?: string | null, district?: string | null, state?: string | null): { latitude: number; longitude: number } {
+  const d = (district || "").toLowerCase();
+  const s = (state || "").toLowerCase();
+  const n = (name || "").toLowerCase();
+
+  if (d.includes("sonipat") || d.includes("ganaur") || d.includes("murthal") || n.includes("sonipat")) {
+    return { latitude: 28.9931, longitude: 77.0151 };
+  }
+  if (d.includes("pulwama") || d.includes("kashmir") || s.includes("jammu") || n.includes("kashmir")) {
+    return { latitude: 33.8718, longitude: 74.8955 };
+  }
+  if (d.includes("shimla") || d.includes("kangra") || s.includes("himachal") || n.includes("kangra") || n.includes("shimla")) {
+    return { latitude: 31.1048, longitude: 77.1734 };
+  }
+  if (d.includes("muzaffarpur") || s.includes("bihar") || n.includes("muzaffarpur") || n.includes("litchi")) {
+    return { latitude: 26.1209, longitude: 85.3647 };
+  }
+  if (d.includes("nainital") || d.includes("ramnagar") || s.includes("uttarakhand") || n.includes("ramnagar")) {
+    return { latitude: 29.3949, longitude: 79.1278 };
+  }
+  if (d.includes("south 24 parganas") || d.includes("sundarbans") || s.includes("west bengal") || n.includes("sundarban")) {
+    return { latitude: 21.9497, longitude: 89.1833 };
+  }
+  if (d.includes("moradabad")) {
+    return { latitude: 28.8386, longitude: 78.7733 };
+  }
+  if (d.includes("alwar") || s.includes("rajasthan")) {
+    return { latitude: 27.5530, longitude: 76.6346 };
+  }
+  if (d.includes("pune") || s.includes("maharashtra")) {
+    return { latitude: 18.5204, longitude: 73.8567 };
+  }
+  if (d.includes("ranchi") || s.includes("jharkhand")) {
+    return { latitude: 23.3441, longitude: 85.3096 };
+  }
+  return { latitude: 28.6139, longitude: 77.2090 };
+}
 
 export async function GET() {
   try {
@@ -66,10 +105,16 @@ export async function GET() {
         );
         const liveBeekeepersCount = beekeeperIds.size;
 
+        const coords = getClusterDefaultCoordinates(cluster.name, cluster.district, cluster.state);
+
         return {
           ...cluster,
-          totalBeekeepers: liveBeekeepersCount,
-          totalHives: liveHivesCount,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          defaultLat: coords.latitude,
+          defaultLng: coords.longitude,
+          totalBeekeepers: liveBeekeepersCount > 0 ? liveBeekeepersCount : (cluster.totalBeekeepers || 0),
+          totalHives: liveHivesCount > 0 ? liveHivesCount : (cluster.totalHives || 0),
           avgHealth,
           totalProductionTons,
           batches: totalBatches,
@@ -85,6 +130,70 @@ export async function GET() {
 
     return NextResponse.json(
       { error: "Failed to fetch clusters" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const { user, errorResponse } = await requireAuth(["ADMIN"]);
+    if (errorResponse) return errorResponse;
+
+    const body = await req.json();
+    const { name, district, state, totalBeekeepers, totalHives } = body || {};
+
+    if (!name || typeof name !== "string" || name.trim().length < 2) {
+      return NextResponse.json(
+        { error: "Cluster name must be at least 2 characters long." },
+        { status: 400 }
+      );
+    }
+
+    if (!district || typeof district !== "string" || district.trim().length < 2) {
+      return NextResponse.json(
+        { error: "District name is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!state || typeof state !== "string" || state.trim().length < 2) {
+      return NextResponse.json(
+        { error: "State name is required." },
+        { status: 400 }
+      );
+    }
+
+    // Check for duplicate in same state
+    const existing = await prisma.cluster.findFirst({
+      where: {
+        name: { equals: name.trim(), mode: "insensitive" },
+        state: { equals: state.trim(), mode: "insensitive" },
+      },
+    });
+
+    if (existing) {
+      return NextResponse.json(
+        { error: `A cluster named "${name.trim()}" already exists in ${state.trim()}.` },
+        { status: 409 }
+      );
+    }
+
+    const cluster = await prisma.cluster.create({
+      data: {
+        name: name.trim(),
+        district: district.trim(),
+        state: state.trim(),
+        totalBeekeepers: Math.max(0, parseInt(totalBeekeepers, 10) || 0),
+        totalHives: Math.max(0, parseInt(totalHives, 10) || 0),
+      },
+    });
+
+    return NextResponse.json(cluster, { status: 201 });
+  } catch (error: any) {
+    console.error("Failed to create cluster:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to create cluster" },
       { status: 500 }
     );
   }

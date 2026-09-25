@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import Image from "next/image";
@@ -18,18 +18,30 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-const DEMO_ACCOUNTS = [
-  { label: "Beekeeper", email: "kumarritesh2006912@gmail.com", icon: "🐝" },
-  { label: "Processor", email: "akshit9359@gmail.com", icon: "🏭" },
-  { label: "Lab Officer", email: "hacknology4@gmail.com", icon: "🧪" },
-  { label: "Distributor", email: "akshit9359beta@gmail.com", icon: "🚚" },
-  { label: "Wholesaler", email: "controlerxyz@gmail.com", icon: "📦" },
-  { label: "Retailer", email: "my.lib.pc@gmail.com", icon: "🏪" },
-  { label: "Admin Console", email: "akshitgupta9359@gmail.com", icon: "🏛️", colSpan: "col-span-3" },
-];
+export interface DbUserAccount {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  walletAddress: string | null;
+}
+
+const ROLE_CONFIG: Record<
+  string,
+  { label: string; icon: string; colSpan?: string; sortOrder: number }
+> = {
+  BEEKEEPER: { label: "Beekeeper", icon: "🐝", sortOrder: 1 },
+  PROCESSOR: { label: "Processor", icon: "🏭", sortOrder: 2 },
+  LAB: { label: "Lab Officer", icon: "🧪", sortOrder: 3 },
+  DISTRIBUTOR: { label: "Distributor", icon: "🚚", sortOrder: 4 },
+  WHOLESALER: { label: "Wholesaler", icon: "📦", sortOrder: 5 },
+  RETAILER: { label: "Retailer", icon: "🏪", sortOrder: 6 },
+  ADMIN: { label: "Admin Console", icon: "🏛️", colSpan: "col-span-3", sortOrder: 7 },
+};
 
 interface LoginFormProps {
   initialStats?: PublicStats;
+  initialAccounts?: DbUserAccount[];
 }
 
 const DEFAULT_STATS: PublicStats = {
@@ -39,7 +51,7 @@ const DEFAULT_STATS: PublicStats = {
   totalHoneyKg: "0 kg",
 };
 
-export default function LoginForm({ initialStats }: LoginFormProps) {
+export default function LoginForm({ initialStats, initialAccounts }: LoginFormProps) {
   const { login, user, isLoading } = useAuth();
   const wallet = useWallet();
   const router = useRouter();
@@ -50,6 +62,83 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [web3Loading, setWeb3Loading] = useState(false);
+
+  // Initialize accounts with real database data from SSR / cache
+  const [accounts, setAccounts] = useState<DbUserAccount[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("honeychain_demo_accounts");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+    }
+    return initialAccounts && initialAccounts.length > 0 ? initialAccounts : [];
+  });
+
+  // Re-sync accounts from database in real-time
+  useEffect(() => {
+    if (initialAccounts && initialAccounts.length > 0) {
+      setAccounts(initialAccounts);
+      try {
+        localStorage.setItem("honeychain_demo_accounts", JSON.stringify(initialAccounts));
+      } catch (e) {}
+    }
+
+    const refreshAccounts = async () => {
+      try {
+        const res = await fetch("/api/auth/demo-accounts", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.accounts) && data.accounts.length > 0) {
+            setAccounts(data.accounts);
+            try {
+              localStorage.setItem("honeychain_demo_accounts", JSON.stringify(data.accounts));
+            } catch (e) {}
+          }
+        }
+      } catch (err) {}
+    };
+
+    refreshAccounts();
+  }, [initialAccounts]);
+
+  // Derive demo quick-fill buttons dynamically from live DB accounts
+  const demoButtons = useMemo(() => {
+    const roleMap = new Map<string, DbUserAccount>();
+    accounts.forEach((acc) => {
+      if (!roleMap.has(acc.role)) {
+        roleMap.set(acc.role, acc);
+      }
+    });
+
+    return Object.entries(ROLE_CONFIG)
+      .map(([role, config]) => {
+        const acc = roleMap.get(role);
+        if (!acc) return null;
+        return {
+          role,
+          label: config.label,
+          icon: config.icon,
+          colSpan: config.colSpan,
+          email: acc.email,
+          name: acc.name,
+          walletAddress: acc.walletAddress,
+          sortOrder: config.sortOrder,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a!.sortOrder - b!.sortOrder)) as Array<{
+        role: string;
+        label: string;
+        icon: string;
+        colSpan?: string;
+        email: string;
+        name: string;
+        walletAddress: string | null;
+      }>;
+  }, [accounts]);
 
   // Initialize with real server-rendered data (zero fake data on reload)
   const [stats, setStats] = useState<PublicStats>(() => {
@@ -349,35 +438,38 @@ export default function LoginForm({ initialStats }: LoginFormProps) {
             </Link>
           </div>
 
-          {/* Quick Demo Autofill */}
-          <div className="mt-6 pt-5 border-t border-[var(--border-default)]">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                Demo Accounts
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                Click to autofill
-              </span>
+          {/* Quick Demo Autofill from live database */}
+          {demoButtons.length > 0 && (
+            <div className="mt-6 pt-5 border-t border-[var(--border-default)]">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  Real Testing Accounts
+                </span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Click to autofill
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {demoButtons.map((btn) => (
+                  <button
+                    key={btn.role}
+                    type="button"
+                    onClick={() => {
+                      setEmail(btn.email);
+                      setPassword("password123");
+                    }}
+                    title={`${btn.name}\nEmail: ${btn.email}\nWallet: ${btn.walletAddress || "Not connected"}`}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-medium rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white hover:border-[var(--honey-400)] hover:bg-[var(--honey-50)] text-[var(--text-primary)] transition-all cursor-pointer shadow-xs ${
+                      btn.colSpan || ""
+                    }`}
+                  >
+                    <span>{btn.icon}</span>
+                    <span className="truncate">{btn.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(account.email);
-                    setPassword("password123");
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-medium rounded-[var(--radius-md)] border border-[var(--border-default)] bg-white hover:border-[var(--honey-400)] hover:bg-[var(--honey-50)] text-[var(--text-primary)] transition-all cursor-pointer shadow-xs ${
-                    account.colSpan || ""
-                  }`}
-                >
-                  <span>{account.icon}</span>
-                  <span className="truncate">{account.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
       </div>
       <WalletGuideModal />

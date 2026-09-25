@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 
@@ -28,6 +28,55 @@ export default function BeekeeperBatchesPage() {
   }>({ open: false, batch: null });
   const [copiedSeal, setCopiedSeal] = useState(false);
   const [copiedBatchId, setCopiedBatchId] = useState(false);
+
+  const transferModalRef = useRef<HTMLDivElement>(null);
+  const drumTagModalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (transferModal.open) {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      const timer = setTimeout(() => {
+        if (transferModalRef.current) {
+          transferModalRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [transferModal.open]);
+
+  useEffect(() => {
+    if (drumTagModal.open) {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      const timer = setTimeout(() => {
+        if (drumTagModalRef.current) {
+          drumTagModalRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [drumTagModal.open]);
+
+  useEffect(() => {
+    if (transferModal.open || drumTagModal.open) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          setTransferModal({ open: false, batch: null });
+          setDrumTagModal({ open: false, batch: null });
+        }
+      };
+      window.addEventListener("keydown", onKeyDown);
+      return () => {
+        document.body.style.overflow = originalOverflow;
+        window.removeEventListener("keydown", onKeyDown);
+      };
+    }
+  }, [transferModal.open, drumTagModal.open]);
 
   // Dynamic Transfer Modal State (Zero Hardcoded Data)
   const [eligibilityData, setEligibilityData] = useState<any | null>(null);
@@ -564,8 +613,18 @@ export default function BeekeeperBatchesPage() {
 
       {/* ── "Send the Honey" Modal ── */}
       {transferModal.open && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-amber-100/80">
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-50 overflow-y-auto p-3 sm:p-4 flex items-center justify-center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !transferring) {
+              setTransferModal({ open: false, batch: null });
+              setTransferSuccess(null);
+              setTransferError(null);
+              setTransferStep("IDLE");
+            }
+          }}
+        >
+          <div ref={transferModalRef} className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-amber-100/80 my-auto max-h-[94vh] flex flex-col">
             {/* Header */}
             <div className="p-4 px-6 border-b border-gray-100 flex items-center justify-between">
               <h2 className="text-base font-bold text-gray-900">Send this batch</h2>
@@ -891,8 +950,15 @@ export default function BeekeeperBatchesPage() {
 
       {/* ── Bulk Drum Tag & Transit Gate Pass Modal ── */}
       {drumTagModal.open && drumTagModal.batch && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 overflow-y-auto p-3 sm:p-4 flex items-center justify-center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDrumTagModal({ open: false, batch: null });
+            }
+          }}
+        >
+          <div ref={drumTagModalRef} className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto max-h-[94vh] flex flex-col">
             {/* Header */}
             <div className="p-5 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 flex items-center justify-between">
               <div className="flex items-center gap-2">

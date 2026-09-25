@@ -36,6 +36,14 @@ export async function DELETE(
       await prisma.sensorReading.deleteMany({ where: { hiveId } });
       await prisma.alertFeedback.deleteMany({ where: { hiveId } });
       await prisma.hive.delete({ where: { id: hiveId } });
+      if (hive.clusterId) {
+        try {
+          await prisma.cluster.update({
+            where: { id: hive.clusterId },
+            data: { totalHives: { decrement: 1 } },
+          });
+        } catch (e) {}
+      }
       return NextResponse.json({ success: true, mode: "HARD_DELETED" });
     }
 

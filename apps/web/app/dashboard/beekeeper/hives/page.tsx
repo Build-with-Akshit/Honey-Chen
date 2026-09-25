@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
@@ -16,15 +16,19 @@ import {
   Sparkles,
 } from "lucide-react";
 
-// KVIC Honey Mission Standard Clusters
-const KVIC_CLUSTERS = [
-  { id: 1, name: "Sonipat Honey Cluster", district: "Sonipat", state: "Haryana", defaultLat: 28.9931, defaultLng: 77.0151 },
-  { id: 2, name: "Kashmir Valley Apiary Cluster", district: "Pulwama", state: "Jammu & Kashmir", defaultLat: 33.8718, defaultLng: 74.8955 },
-  { id: 3, name: "Kangra & Shimla Valley Cluster", district: "Shimla", state: "Himachal Pradesh", defaultLat: 31.1048, defaultLng: 77.1734 },
-  { id: 4, name: "Muzaffarpur Litchi Honey Cluster", district: "Muzaffarpur", state: "Bihar", defaultLat: 26.1209, defaultLng: 85.3647 },
-  { id: 5, name: "Ramnagar Forest Apiary Cluster", district: "Nainital", state: "Uttarakhand", defaultLat: 29.3949, defaultLng: 79.1278 },
-  { id: 6, name: "Sundarbans Bio-Reserve Cluster", district: "South 24 Parganas", state: "West Bengal", defaultLat: 21.9497, defaultLng: 89.1833 },
-];
+// Regional Apiary Cluster Type (Synced with Cloud Database)
+interface ApiCluster {
+  id: number;
+  name: string;
+  district: string;
+  state: string;
+  latitude?: number;
+  longitude?: number;
+  defaultLat?: number;
+  defaultLng?: number;
+  totalHives?: number;
+  totalBeekeepers?: number;
+}
 
 // Structured Farm / Orchard Node Sectors (Eliminating arbitrary junk text)
 const APIARY_SECTORS = [
@@ -70,6 +74,41 @@ export default function BeekeeperHivesPage() {
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
 
+  const addModalRef = useRef<HTMLDivElement>(null);
+  const hiveCodeInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showAddModal) {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      const timer = setTimeout(() => {
+        if (addModalRef.current) {
+          addModalRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        if (hiveCodeInputRef.current) {
+          hiveCodeInputRef.current.focus();
+        }
+      }, 80);
+
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          setShowAddModal(false);
+        }
+      };
+      window.addEventListener("keydown", onKeyDown);
+
+      return () => {
+        clearTimeout(timer);
+        window.removeEventListener("keydown", onKeyDown);
+      };
+    }
+  }, [showAddModal]);
+
+  // Clusters State (Live from Supabase / PostgreSQL)
+  const [clusters, setClusters] = useState<ApiCluster[]>([]);
+  const [clustersLoading, setClustersLoading] = useState(true);
+
   // Form State
   const [newHiveCode, setNewHiveCode] = useState("");
   const [selectedClusterId, setSelectedClusterId] = useState<number>(1);
@@ -80,10 +119,11 @@ export default function BeekeeperHivesPage() {
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // GPS State
+  // GPS State (Live Hardware / Satellite Fix)
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsDetecting, setGpsDetecting] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<string>("");
+  const [isLiveGps, setIsLiveGps] = useState(false);
 
   // Hive Harvest Readiness Filter (All vs Ready vs Maturing)
   const [filterStatus, setFilterStatus] = useState<"all" | "ready" | "maturing">("all");
@@ -109,11 +149,26 @@ export default function BeekeeperHivesPage() {
           setHives(data);
           try {
             localStorage.setItem("honeychain_cache_hives", JSON.stringify(data));
-          } catch (e) {}
+          } catch (e) { }
         }
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
+  };
+
+  const loadClusters = () => {
+    honeyApi
+      .getClusters()
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setClusters(data);
+          try {
+            localStorage.setItem("honeychain_cache_clusters", JSON.stringify(data));
+          } catch (e) { }
+        }
+      })
+      .catch((err) => console.error("Failed to load clusters:", err))
+      .finally(() => setClustersLoading(false));
   };
 
   useEffect(() => {
@@ -127,14 +182,28 @@ export default function BeekeeperHivesPage() {
           setLoading(false);
         }
       }
-    } catch (e) {}
+      const cachedClusters = localStorage.getItem("honeychain_cache_clusters");
+      if (cachedClusters) {
+        const parsedClusters = JSON.parse(cachedClusters);
+        if (Array.isArray(parsedClusters) && parsedClusters.length > 0) {
+          setClusters(parsedClusters);
+          setClustersLoading(false);
+        }
+      }
+    } catch (e) { }
 
-    // 2. Fetch immediately
+    // 2. Fetch immediately from Cloud Database
     loadHives(true);
+    loadClusters();
 
     // 3. Real-time polling & multi-tab/event sync
-    const interval = setInterval(() => loadHives(true), 4000);
-    const handleSync = () => loadHives(true);
+    const interval = setInterval(() => {
+      loadHives(true);
+    }, 4000);
+    const handleSync = () => {
+      loadHives(true);
+      loadClusters();
+    };
     window.addEventListener("focus", handleSync);
     window.addEventListener("honeychain:data-sync", handleSync);
     document.addEventListener("visibilitychange", handleSync);
@@ -147,49 +216,111 @@ export default function BeekeeperHivesPage() {
     };
   }, []);
 
+  const requestLiveGps = (activeCluster?: ApiCluster | null) => {
+    const currentCluster =
+      activeCluster ||
+      clusters.find((c) => c.id === Number(selectedClusterId)) ||
+      (clusters.length > 0 ? clusters[0] : null);
+
+    const fallbackLat = currentCluster?.latitude ?? currentCluster?.defaultLat ?? 28.9931;
+    const fallbackLng = currentCluster?.longitude ?? currentCluster?.defaultLng ?? 77.0151;
+    const clusterTitle = currentCluster ? `${currentCluster.name}` : "Cluster Reference";
+
+    setGpsDetecting(true);
+    setGpsStatus(
+      isHi
+        ? "लाइव लोकेशन प्राप्त कर रहे हैं..."
+        : "Fetching live location..."
+    );
+
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          const accuracy = Math.round(pos.coords.accuracy || 5);
+          setGpsCoords({ lat, lng });
+          setIsLiveGps(true);
+          setGpsDetecting(false);
+          setGpsStatus(
+            isHi
+              ? `${lat}° N, ${lng}° E (डिवाइस GPS accuracy ± ${accuracy}m)`
+              : `${lat}° N, ${lng}° E (Device GPS accuracy ± ${accuracy}m)`
+          );
+        },
+        (err) => {
+          console.warn("Live GPS unavailable, using database cluster reference:", err.message);
+          setIsLiveGps(false);
+          setGpsCoords({ lat: fallbackLat, lng: fallbackLng });
+          setGpsDetecting(false);
+          setGpsStatus(
+            isHi
+              ? `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} संदर्भ)`
+              : `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} Reference)`
+          );
+        },
+        { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+      );
+    } else {
+      setIsLiveGps(false);
+      setGpsCoords({ lat: fallbackLat, lng: fallbackLng });
+      setGpsDetecting(false);
+      setGpsStatus(
+        isHi
+          ? `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} संदर्भ)`
+          : `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} Reference)`
+      );
+    }
+  };
+
   const openRegistrationModal = () => {
     const nextSeq = String(hives.length + 1).padStart(2, "0");
     setNewHiveCode(`HC-HIVE-${nextSeq}`);
-    setSelectedClusterId(1);
+
+    // Resolve initial cluster from real database clusters
+    const initCluster = clusters.length > 0 ? clusters[0] : null;
+    const initClusterId = initCluster ? initCluster.id : 1;
+    setSelectedClusterId(initClusterId);
+
     setSelectedSector(APIARY_SECTORS[0]);
     setNewFlower(FLORAL_SOURCES[0]);
     setNewColonyType(BEE_SPECIES[0].value);
     setNewFrameSpec(FRAME_SPECS[0]);
     setFormError("");
 
-    // Set initial cluster GPS defaults
-    const cluster = KVIC_CLUSTERS[0];
-    setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
-    setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
+    const fallbackLat = initCluster?.latitude ?? initCluster?.defaultLat ?? 28.9931;
+    const fallbackLng = initCluster?.longitude ?? initCluster?.defaultLng ?? 77.0151;
+    const clusterTitle = initCluster ? `${initCluster.name} (${initCluster.district})` : "Cluster Reference";
+
+    setGpsCoords({ lat: fallbackLat, lng: fallbackLng });
+    setIsLiveGps(false);
+    setGpsStatus(
+      isHi
+        ? `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} संदर्भ)`
+        : `${fallbackLat}° N, ${fallbackLng}° E (${clusterTitle} Reference)`
+    );
 
     setShowAddModal(true);
+
+    // Auto-detect live GPS immediately from user's device/browser
+    requestLiveGps(initCluster);
   };
 
-  const handleDetectGps = () => {
-    setGpsDetecting(true);
-    setGpsStatus(isHi ? "GPS सिग्नल खोजा जा रहा है..." : "Acquiring live GPS fix...");
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-          setGpsCoords({ lat, lng });
-          setGpsDetecting(false);
-          setGpsStatus(`${lat}° N, ${lng}° E (GPS Verified)`);
-        },
-        () => {
-          const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
-          setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
-          setGpsDetecting(false);
-          setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
-        },
-        { timeout: 8000 }
-      );
-    } else {
-      const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
-      setGpsCoords({ lat: cluster.defaultLat, lng: cluster.defaultLng });
-      setGpsDetecting(false);
-      setGpsStatus(`${cluster.defaultLat}° N, ${cluster.defaultLng}° E (Cluster Default)`);
+  const handleClusterSelect = (clusterIdNum: number) => {
+    setSelectedClusterId(clusterIdNum);
+    // If not locked to live GPS, update the fallback coordinates to match the newly selected cluster from the DB!
+    if (!isLiveGps) {
+      const selected = clusters.find((c) => c.id === clusterIdNum);
+      if (selected) {
+        const lat = selected.latitude ?? selected.defaultLat ?? 28.9931;
+        const lng = selected.longitude ?? selected.defaultLng ?? 77.0151;
+        setGpsCoords({ lat, lng });
+        setGpsStatus(
+          isHi
+            ? `${lat}° N, ${lng}° E (${selected.name} संदर्भ)`
+            : `${lat}° N, ${lng}° E (${selected.name} Reference)`
+        );
+      }
     }
   };
 
@@ -208,18 +339,22 @@ export default function BeekeeperHivesPage() {
     }
 
     setSubmitting(true);
-    const cluster = KVIC_CLUSTERS.find((c) => c.id === Number(selectedClusterId)) || KVIC_CLUSTERS[0];
-    const fullLocation = `${cluster.name}, ${cluster.district} (${cluster.state}) • ${selectedSector}`;
+    const cluster = clusters.find((c) => c.id === Number(selectedClusterId)) || (clusters.length > 0 ? clusters[0] : null);
+    const clusterName = cluster ? `${cluster.name}, ${cluster.district} (${cluster.state})` : "Apiary Field";
+    const fullLocation = `${clusterName} • ${selectedSector}`;
+
+    const lat = gpsCoords?.lat ?? cluster?.latitude ?? cluster?.defaultLat ?? 28.9931;
+    const lng = gpsCoords?.lng ?? cluster?.longitude ?? cluster?.defaultLng ?? 77.0151;
 
     try {
       await honeyApi.createHive({
         hiveCode: cleaned,
         location: fullLocation,
-        clusterId: cluster.id,
+        clusterId: cluster?.id ?? 1,
         flowerSource: newFlower,
         colonyType: newColonyType,
-        latitude: gpsCoords?.lat ?? cluster.defaultLat,
-        longitude: gpsCoords?.lng ?? cluster.defaultLng,
+        latitude: lat,
+        longitude: lng,
       });
       setShowAddModal(false);
       setFormError("");
@@ -247,7 +382,7 @@ export default function BeekeeperHivesPage() {
         const next = prev.filter((h) => h.id !== id && h.hiveCode !== code);
         try {
           localStorage.setItem("honeychain_cache_hives", JSON.stringify(next));
-        } catch (e) {}
+        } catch (e) { }
         return next;
       });
       loadHives(true);
@@ -265,7 +400,7 @@ export default function BeekeeperHivesPage() {
           const next = prev.filter((h) => h.id !== id && h.hiveCode !== code);
           try {
             localStorage.setItem("honeychain_cache_hives", JSON.stringify(next));
-          } catch (e) {}
+          } catch (e) { }
           return next;
         });
         return;
@@ -315,7 +450,7 @@ export default function BeekeeperHivesPage() {
 
       {/* ─── Smart Hive Registration Modal ───────────────────────────────── */}
       {showAddModal && (
-        <div className="p-6 md:p-8 rounded-3xl bg-white border-2 border-amber-300 shadow-xl space-y-5 page-enter">
+        <div ref={addModalRef} className="p-6 md:p-8 rounded-3xl bg-white border-2 border-amber-300 shadow-xl space-y-5 page-enter">
           <div className="flex items-start justify-between pb-3.5 border-b border-amber-200/80">
             <div>
               <h2 className="font-black text-lg text-amber-950 flex items-center gap-2 font-[family-name:var(--font-outfit)]">
@@ -365,18 +500,18 @@ export default function BeekeeperHivesPage() {
                   </button>
                 </div>
                 <input
+                  ref={hiveCodeInputRef}
                   type="text"
                   placeholder="e.g. HC-HIVE-08"
                   value={newHiveCode}
                   onChange={(e) => setNewHiveCode(e.target.value.toUpperCase())}
                   required
-                  className={`w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border rounded-xl focus:outline-none font-mono font-bold text-amber-950 tracking-wide transition-colors ${
-                    isHiveCodeValid
-                      ? "border-emerald-400 focus:border-emerald-500 bg-emerald-50/20"
-                      : newHiveCode
+                  className={`w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border rounded-xl focus:outline-none font-mono font-bold text-amber-950 tracking-wide transition-colors ${isHiveCodeValid
+                    ? "border-emerald-400 focus:border-emerald-500 bg-emerald-50/20"
+                    : newHiveCode
                       ? "border-rose-300 focus:border-rose-500 bg-rose-50/20"
                       : "border-amber-300 focus:border-amber-500"
-                  }`}
+                    }`}
                 />
                 <div className="mt-1 flex items-center justify-between text-[10px]">
                   {isHiveCodeValid ? (
@@ -429,17 +564,21 @@ export default function BeekeeperHivesPage() {
                 </label>
                 <select
                   value={selectedClusterId}
-                  onChange={(e) => setSelectedClusterId(Number(e.target.value))}
+                  onChange={(e) => handleClusterSelect(Number(e.target.value))}
                   className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
                 >
-                  {KVIC_CLUSTERS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.district}, {c.state})
-                    </option>
-                  ))}
+                  {clusters.length === 0 ? (
+                    <option value={1}>{isHi ? "क्लस्टर लोड हो रहे हैं..." : "Loading clusters from cloud..."}</option>
+                  ) : (
+                    clusters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.district}, {c.state})
+                      </option>
+                    ))
+                  )}
                 </select>
                 <span className="text-[10px] text-gray-500 mt-1 block">
-                  {isHi ? "सरकारी मान्यता प्राप्त क्लस्टर क्षेत्र" : "Government recognized KVIC regional cluster"}
+                  {isHi ? "सरकारी मान्यता प्राप्त क्लस्टर क्षेत्र (डेटाबेस से सिंक)" : "Government recognized KVIC regional cluster (synced with DB)"}
                 </span>
               </div>
 
@@ -467,24 +606,45 @@ export default function BeekeeperHivesPage() {
             {/* ROW 3: GPS Coordinates 1-Click Verification */}
             <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <span className="text-xs font-extrabold text-amber-950 block">
-                  {isHi ? "जीपीएस भू-स्थान प्रमाण (GPS Lock)" : "Geographical GPS Provenance"}
-                </span>
-                <span className="text-[11px] font-mono text-gray-600 block mt-0.5">
-                  📍 {gpsStatus || `${gpsCoords?.lat ?? 28.9931}° N, ${gpsCoords?.lng ?? 77.0151}° E`}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold text-amber-950 block">
+                    {isHi ? "जीपीएस भू-स्थान प्रमाण (GPS Provenance)" : "Geographical GPS Provenance"}
+                  </span>
+                  {isLiveGps ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <span>{isHi ? "लाइव GPS लॉक" : "Live Device GPS"}</span>
+                    </span>
+                  ) : !gpsDetecting ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-100/70 px-2 py-0.5 rounded-full border border-amber-300">
+                      <span>{isHi ? "क्लस्टर डिफ़ॉल्ट" : "Cluster Reference"}</span>
+                    </span>
+                  ) : null}
+                </div>
+                <span className="text-[11px] font-mono text-gray-700 block mt-1 font-semibold">
+                  {gpsDetecting ? (
+                    <span className="inline-flex items-center gap-1.5 text-amber-900 animate-pulse">
+                      <RefreshCw size={12} className="animate-spin text-amber-600" />
+                      <span>{gpsStatus}</span>
+                    </span>
+                  ) : (
+                    gpsStatus || `📍 ${gpsCoords?.lat ?? 28.9931}° N, ${gpsCoords?.lng ?? 77.0151}° E`
+                  )}
                 </span>
               </div>
               <button
                 type="button"
-                onClick={handleDetectGps}
+                onClick={() => requestLiveGps()}
                 disabled={gpsDetecting}
                 className="bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
               >
-                <MapPin size={13} className="text-amber-700" />
+                <MapPin size={13} className={`text-amber-700 ${gpsDetecting ? "animate-bounce" : ""}`} />
                 <span>
                   {gpsDetecting
                     ? (isHi ? "खोज रहे हैं..." : "Detecting...")
-                    : (isHi ? "लाइव GPS लॉक करें" : "Auto-Detect Live GPS")}
+                    : isLiveGps
+                      ? (isHi ? "पुनः Location लॉक करें" : "Refresh Live Location")
+                      : (isHi ? "लाइव Location लॉक करें" : "Auto-Detect Live Location")}
                 </span>
               </button>
             </div>
@@ -561,23 +721,23 @@ export default function BeekeeperHivesPage() {
                 onClick={() => setShowAddModal(false)}
                 className="px-4 py-2.5 text-xs font-bold text-amber-900/80 hover:text-amber-950 bg-white hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer transition-colors"
               >
-                  {isHi ? "रद्द करें" : "Cancel"}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !isHiveCodeValid}
-                  className="btn-primary text-xs font-bold py-2.5 px-6 rounded-xl shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-                >
-                  {submitting ? (
-                    <span>{isHi ? "पंजीकरण जारी है..." : "Registering..."}</span>
-                  ) : (
-                    <>
-                      <span>✓</span>
-                      <span>{isHi ? "छत्ता पंजीकृत करें" : "Register Beehive"}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+                {isHi ? "रद्द करें" : "Cancel"}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || !isHiveCodeValid}
+                className="btn-primary text-xs font-bold py-2.5 px-6 rounded-xl shadow-xs cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {submitting ? (
+                  <span>{isHi ? "पंजीकरण जारी है..." : "Registering..."}</span>
+                ) : (
+                  <>
+                    <span>✓</span>
+                    <span>{isHi ? "छत्ता पंजीकृत करें" : "Register Beehive"}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -617,22 +777,20 @@ export default function BeekeeperHivesPage() {
               <button
                 type="button"
                 onClick={() => setFilterStatus("all")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  filterStatus === "all"
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${filterStatus === "all"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
               >
                 {isHi ? "सभी बक्से" : "All Hives"} ({hives.length})
               </button>
               <button
                 type="button"
                 onClick={() => setFilterStatus("ready")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  filterStatus === "ready"
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${filterStatus === "ready"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
+                  }`}
               >
                 <span>🍯</span>
                 <span>{isHi ? "शहद तैयार" : "Ready for Harvest"} ({readyHivesCount})</span>
@@ -640,11 +798,10 @@ export default function BeekeeperHivesPage() {
               <button
                 type="button"
                 onClick={() => setFilterStatus("maturing")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  filterStatus === "maturing"
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "bg-blue-50 text-blue-900 border border-blue-200 hover:bg-blue-100"
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${filterStatus === "maturing"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "bg-blue-50 text-blue-900 border border-blue-200 hover:bg-blue-100"
+                  }`}
               >
                 <span>⏳</span>
                 <span>{isHi ? "पक रहा है" : "Maturing (< 38 kg)"} ({maturingHivesCount})</span>
@@ -699,11 +856,10 @@ export default function BeekeeperHivesPage() {
                 return (
                   <div
                     key={hive.id}
-                    className={`p-5 sm:p-6 rounded-3xl bg-white border-2 transition-all flex flex-col justify-between space-y-4 shadow-xs hover:shadow-md ${
-                      isReady
-                        ? "border-amber-400 ring-1 ring-amber-300/50"
-                        : "border-gray-200/90 hover:border-amber-200"
-                    }`}
+                    className={`p-5 sm:p-6 rounded-3xl bg-white border-2 transition-all flex flex-col justify-between space-y-4 shadow-xs hover:shadow-md ${isReady
+                      ? "border-amber-400 ring-1 ring-amber-300/50"
+                      : "border-gray-200/90 hover:border-amber-200"
+                      }`}
                   >
                     <div className="space-y-3.5">
                       {/* 1. Header: Friendly Hive Name + Semantic Status */}
@@ -813,9 +969,8 @@ export default function BeekeeperHivesPage() {
                               {isHi ? "वजन" : "Weight"}
                             </span>
                           </div>
-                          <div className={`text-base sm:text-lg font-black tracking-tight ${
-                            isReady ? "text-amber-950 font-extrabold" : "text-gray-900"
-                          }`}>
+                          <div className={`text-base sm:text-lg font-black tracking-tight ${isReady ? "text-amber-950 font-extrabold" : "text-gray-900"
+                            }`}>
                             {numWeight.toFixed(1)} <span className="text-xs font-bold text-amber-800">kg</span>
                           </div>
                         </div>

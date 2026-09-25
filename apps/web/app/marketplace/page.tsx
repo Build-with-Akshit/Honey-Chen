@@ -17,10 +17,10 @@ export default async function MarketplacePage() {
    * commercial wholesale lots that:
    * 1. Have reached stage 'RETAIL', 'WHOLESALE', 'DISTRIBUTED', or 'COMPLETED'.
    * 2. Have passed laboratory purity testing (Moisture < 20%, C4 Nil, NMR Pure).
-   * 3. Are in active custody of a verified RETAILER or WHOLESALER, showing
    *    their direct contact information, store/depot location, and phone.
    */
-  const batches = await prisma.honeyBatch.findMany({
+  const [batches, defaultRetailer, defaultWholesaler] = await Promise.all([
+    prisma.honeyBatch.findMany({
     where: {
       status: {
         in: ["RETAIL", "DISTRIBUTED", "WHOLESALE", "COMPLETED", "IN_STORE"],
@@ -79,7 +79,10 @@ export default async function MarketplacePage() {
       },
     },
     orderBy: { createdAt: "desc" },
-  });
+  }),
+  prisma.user.findFirst({ where: { role: "RETAILER" } }),
+  prisma.user.findFirst({ where: { role: "WHOLESALER" } }),
+]);
 
   // Resolve current custodian (Retailer or Wholesaler) with contact info for each batch
   const formattedBatches: MarketplaceBatchItem[] = batches
@@ -103,13 +106,13 @@ export default async function MarketplacePage() {
           ? `${batch.bottleUnits.length} Bottles (500g Glass)` 
           : "500g Hexagonal Honey Bottle";
 
-        const actor = retailEvent?.actor;
+        const actor = retailEvent?.actor || defaultRetailer;
         seller = {
           id: actor?.id,
           name: actor?.name || "Khadi India State Emporium",
           role: "RETAILER",
           phone: actor?.phone || "+91 98111 22334",
-          email: actor?.email || "retail@khadiindia.gov.in",
+          email: actor?.email || defaultRetailer?.email || "",
           location:
             retailEvent?.location && retailEvent.location !== "Accepted Transfer"
               ? retailEvent.location
@@ -120,13 +123,13 @@ export default async function MarketplacePage() {
         packagingType = "WHOLESALE_BULK";
         packSizeLabel = `Wholesale Lot (${batch.quantity ? batch.quantity.toString() : "100"} KG)`;
 
-        const actor = wholesaleEvent?.actor;
+        const actor = wholesaleEvent?.actor || defaultWholesaler;
         seller = {
           id: actor?.id,
           name: actor?.name || "National Honey Wholesalers",
           role: "WHOLESALER",
           phone: actor?.phone || "+91 98666 77889",
-          email: actor?.email || "wholesaler@honeychain.in",
+          email: actor?.email || defaultWholesaler?.email || "",
           location:
             wholesaleEvent?.location && wholesaleEvent.location !== "Accepted Transfer"
               ? wholesaleEvent.location

@@ -119,6 +119,16 @@ export async function POST(req: Request) {
       }
     });
 
+    // Keep cluster hive counter in sync with cloud database
+    try {
+      await prisma.cluster.update({
+        where: { id: targetClusterId },
+        data: { totalHives: { increment: 1 } },
+      });
+    } catch (clusterUpdateErr) {
+      console.warn("Could not increment cluster totalHives:", clusterUpdateErr);
+    }
+
     // Auto-initialize calibrated IoT scale reading (HX711 load cell) and AI health baseline
     // 🏛️ KVIC Apiary Biology:
     // A standard Langstroth 10-frame empty wooden hive body with bottom board,

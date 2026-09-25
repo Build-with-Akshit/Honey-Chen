@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
@@ -448,6 +448,35 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
   const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
   const [anchorError, setAnchorError] = useState<string | null>(null);
 
+  const bottlingModalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    const timer = setTimeout(() => {
+      if (bottlingModalRef.current) {
+        bottlingModalRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 80);
+
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose]);
+
   const qty = Number(batch.quantity || batch.quantityKg || 0);
   const sizeNum = Number(jarSize);
   const calculatedCount = Math.max(1, Math.ceil(qty / sizeNum));
@@ -516,8 +545,15 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95">
+    <div
+      className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 overflow-y-auto p-3 sm:p-4 flex items-center justify-center animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !anchoring) {
+          onClose();
+        }
+      }}
+    >
+      <div ref={bottlingModalRef} className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full my-auto max-h-[94vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-gray-100 bg-gradient-to-r from-amber-50 to-orange-50 flex items-center justify-between">
           <div>
