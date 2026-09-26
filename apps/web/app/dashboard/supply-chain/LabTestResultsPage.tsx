@@ -47,23 +47,30 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
         batch.events?.some((e: any) => e.stage === "QUALITY_TESTED")
       ) {
         const qualityEvent = batch.events?.find((e: any) => e.stage === "QUALITY_TESTED");
+        const isFailed = Boolean(
+          qualityEvent?.notes?.toLowerCase().includes("failed") ||
+          qualityEvent?.location?.toLowerCase().includes("failed")
+        );
+        const cidFromNote = qualityEvent?.notes?.match(/Report CID:\s*([a-zA-Z0-9_-]+)/i)?.[1];
         list.push({
           batch,
           test: {
             id: `evt-${batch.id}`,
-            result: "PASS",
+            result: isFailed ? "FAIL" : "PASS",
             testedAt: qualityEvent?.timestamp || batch.updatedAt,
             txHash: qualityEvent?.txHash || batch.blockchainTx,
-            reportHash: batch.qualityCertificate || qualityEvent?.reportHash || null,
+            reportHash: batch.qualityCertificate || cidFromNote || qualityEvent?.reportHash || null,
             reportUrl: batch.qualityCertificate
               ? (batch.qualityCertificate.startsWith("http")
                   ? batch.qualityCertificate
                   : `https://gateway.pinata.cloud/ipfs/${batch.qualityCertificate}`)
+              : cidFromNote
+              ? `https://gateway.pinata.cloud/ipfs/${cidFromNote}`
               : null,
-            moisture: batch.moisture ?? 18.2,
-            hfmContent: 0.0,
-            sucrose: 3.5,
-            fructose: 38.0,
+            moisture: batch.moisture ? Number(batch.moisture) : null,
+            hfmContent: null,
+            sucrose: null,
+            fructose: null,
           },
         });
       }
@@ -401,7 +408,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                     <div className="bg-white rounded-lg p-2.5 border border-slate-200/70 shadow-2xs">
                       <span className="text-[10px] text-gray-400 block font-medium">HFM / Adulteration (%)</span>
                       <p className="text-base font-bold text-gray-900 mt-0.5">
-                        {test.hfmContent !== null && test.hfmContent !== undefined ? `${test.hfmContent}%` : "0.0%"}
+                        {test.hfmContent !== null && test.hfmContent !== undefined ? `${test.hfmContent}%` : "—"}
                       </p>
                       <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded inline-block mt-1">
                         Purity Check

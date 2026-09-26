@@ -109,6 +109,9 @@ export default function ConsumerTracePage() {
     };
   }, [stopSpeech]);
 
+  const geoCoordinatesRef = useRef(geoCoordinates);
+  geoCoordinatesRef.current = geoCoordinates;
+
   const fetchConsumerPassport = useCallback(async (overrideCoords?: {
     latitude: number;
     longitude: number;
@@ -125,7 +128,7 @@ export default function ConsumerTracePage() {
       if (sParam) q.set("s", sParam);
 
       // Attach high-precision GPS telemetry coordinates if available
-      const activeCoords = overrideCoords || geoCoordinates;
+      const activeCoords = overrideCoords || geoCoordinatesRef.current;
       if (activeCoords?.latitude && activeCoords?.longitude) {
         q.set("lat", activeCoords.latitude.toString());
         q.set("lng", activeCoords.longitude.toString());
@@ -156,8 +159,7 @@ export default function ConsumerTracePage() {
     } finally {
       setLoading(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchId, geoCoordinates]);
+  }, [batchId, searchParams, data]);
 
   // High-accuracy device GPS requester (Laptop Wi-Fi Triangulation + Mobile GPS Chip)
   const requestHighPrecisionLocation = useCallback(() => {
@@ -300,6 +302,23 @@ export default function ConsumerTracePage() {
         }
       }
 
+      const isDirectLabTest =
+        current.stage === "QUALITY_TESTED" || current.stage === "LAB_TESTING";
+
+      if (isDirectLabTest) {
+        const isFailed =
+          current.notes?.toLowerCase().includes("failed") ||
+          current.location?.toLowerCase().includes("failed");
+        result.push({
+          type: "LAB_TEST",
+          initiated: current,
+          completed: current,
+          status: isFailed ? "FAILED" : "PASSED",
+        });
+        i++;
+        continue;
+      }
+
       result.push({
         type: "SINGLE",
         event: current,
@@ -310,22 +329,11 @@ export default function ConsumerTracePage() {
     return result;
   }, [data?.journey]);
 
-  const isTampered = !!data?.tampered;
-  const isRecalled = !!data?.recalled;
-  const inDanger = isTampered || isRecalled;
-  const hasAnomaly =
-    !!data?.anomalyWarning ||
-    data?.bottleCheck?.status === "INVALID" ||
-    data?.jarCheck?.status === "INVALID" ||
-    data?.bottleCheck?.status === "CLONE_SUSPECTED" ||
-    data?.jarCheck?.status === "CLONE_SUSPECTED" ||
-    ((data?.bottleCheck?.scannedCount || data?.jarCheck?.scannedCount || 0) > 3);
-
   const journeyLabItem = groupedJourney.find((item: any) => item.type === "LAB_TEST");
   const isLabVerified = Boolean(
-    data?.isLabTested ||
     (data?.quality?.tested && (data?.quality?.status === "PASS" || data?.quality?.status === "PASSED")) ||
-    (journeyLabItem && journeyLabItem.status === "PASSED")
+    (journeyLabItem && journeyLabItem.status === "PASSED") ||
+    data?.isLabTested
   );
   const isLabFailed = Boolean(
     (data?.quality?.tested && (data?.quality?.status === "FAIL" || data?.quality?.status === "FAILED")) ||
@@ -337,20 +345,34 @@ export default function ConsumerTracePage() {
     journeyLabItem?.initiated?.actorName ||
     journeyLabItem?.initiated?.actor;
 
-  const isLabTested = isLabVerified;
+  const isTampered = !!data?.tampered;
+  const isRecalled = !!data?.recalled;
+  const inDanger = isTampered || isRecalled || isLabFailed;
+  const hasAnomaly =
+    !inDanger &&
+    (!!data?.anomalyWarning ||
+    data?.bottleCheck?.status === "INVALID" ||
+    data?.jarCheck?.status === "INVALID" ||
+    data?.bottleCheck?.status === "CLONE_SUSPECTED" ||
+    data?.jarCheck?.status === "CLONE_SUSPECTED" ||
+    ((data?.bottleCheck?.scannedCount || data?.jarCheck?.scannedCount || 0) > 3));
+
+  const isLabTestingComplete = isLabVerified || isLabFailed;
   const eventsCount = data?.journey?.length || 0;
   const isJourneyComplete = Boolean(data?.isJourneyComplete ?? (eventsCount >= 3));
 
   const rawTrustScore = Number(data?.trustScore || 0);
   // Without certified lab testing, honey authenticity cannot be verified: strictly capped at 45% (amber warning zone)
-  const trustScore = !isLabTested
+  const trustScore = inDanger
+    ? 0
+    : !isLabVerified
     ? Math.min(45, rawTrustScore || 45)
     : !isJourneyComplete
     ? Math.min(65, rawTrustScore)
     : rawTrustScore;
 
   // A batch is ONLY truly verified if:
-  // 1. Not in danger (no tampering, no recall)
+  // 1. Not in danger (no tampering, no recall, no lab failure)
   // 2. No anomaly flagged
   // 3. Blockchain verified
   // 4. Lab quality certified
@@ -360,14 +382,14 @@ export default function ConsumerTracePage() {
     !inDanger &&
     !hasAnomaly &&
     data?.verified &&
-    isLabTested &&
+    isLabVerified &&
     isJourneyComplete &&
     trustScore >= 70
   );
 
-  const isPendingLab = !inDanger && !hasAnomaly && !isLabTested;
-  const isPendingJourney = !inDanger && !hasAnomaly && isLabTested && !isJourneyComplete;
-  const isLowTrust = !inDanger && !hasAnomaly && isLabTested && isJourneyComplete && trustScore < 70;
+  const isPendingLab = !inDanger && !hasAnomaly && !isLabTestingComplete;
+  const isPendingJourney = !inDanger && !hasAnomaly && isLabVerified && !isJourneyComplete;
+  const isLowTrust = !inDanger && !hasAnomaly && isLabVerified && isJourneyComplete && trustScore < 70;
 
   const verdictState: "ok" | "fail" | "warn" | "pending" = inDanger
     ? "fail"
@@ -382,11 +404,15 @@ export default function ConsumerTracePage() {
       stopSpeech();
       return;
     }
-    const reasonText = data?.recallReason || (isTampered ? "Cryptographic hash mismatch" : "Product recall active");
+    const reasonText = data?.recallReason || (isTampered ? "Cryptographic hash mismatch" : isLabFailed ? "Laboratory food safety inspection failed" : "Product recall active");
     const script = isTampered
       ? (isHi
           ? "चेतावनी! इस शहद के डेटा में अनधिकृत छेड़छाड़ पाई गई है। इसका Keccak-256 हैश ब्लॉकचेन से मेल नहीं खाता। कृपया इस शहद का सेवन न करें।"
           : "Warning! Tampering detected in this honey batch. Cryptographic hash does not match the blockchain. Do not consume.")
+      : isLabFailed
+      ? (isHi
+          ? "चेतावनी! यह शहद प्रयोगशाला गुणवत्ता परीक्षण में विफल रहा है। यह FSSAI सुरक्षा मानकों के अनुरूप नहीं है। कृपया इसका सेवन न करें।"
+          : "Warning! This honey batch failed laboratory quality inspection and does not meet food safety standards. Do not consume.")
       : (isHi
           ? `सावधानी! KVIC अधिकारियों ने यह बैच वापस ले लिया है। कारण: ${reasonText}। कृपया इसका सेवन न करें और बोतल को विक्रेता को वापस लौटाएं।`
           : `Alert! Authorities have recalled this honey batch. Reason: ${reasonText}. Please do not consume and return the bottle to point of sale.`);
@@ -405,7 +431,7 @@ export default function ConsumerTracePage() {
       },
     });
     cancelSpeechRef.current = cancelFn;
-  }, [speaking, isTampered, isHi, data, stopSpeech]);
+  }, [speaking, isTampered, isLabFailed, isHi, data, stopSpeech]);
 
   if (loading && !data) {
     return <BeeLoader message="Loading Honey Passport..." />;
@@ -478,7 +504,11 @@ export default function ConsumerTracePage() {
             }`}
           >
             {verdictState === "fail"
-              ? (isTampered ? (isHi ? "छेड़छाड़" : "Tampered") : (isHi ? "वापस" : "Recalled"))
+              ? (isTampered
+                  ? (isHi ? "छेड़छाड़" : "Tampered")
+                  : isLabFailed
+                  ? (isHi ? "गुणवत्ता विफल" : "Test Failed")
+                  : (isHi ? "वापस" : "Recalled"))
               : verdictState === "ok"
               ? (isHi ? "सत्यापित" : "Verified")
               : isPendingLab
@@ -500,13 +530,19 @@ export default function ConsumerTracePage() {
             <div className="flex-1 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 border border-rose-300">
-                  {isTampered ? (isHi ? "ब्लॉकचेन मिसमैच" : "Tamper Alert") : (isHi ? "खाद्य सुरक्षा आदेश" : "Official Food Safety Recall")}
+                  {isTampered
+                    ? (isHi ? "ब्लॉकचेन मिसमैच" : "Tamper Alert")
+                    : isLabFailed
+                    ? (isHi ? "गुणवत्ता परीक्षण विफल" : "Quality Test Failed")
+                    : (isHi ? "खाद्य सुरक्षा आदेश" : "Official Food Safety Recall")}
                 </span>
                 <span className="text-[10px] font-mono font-bold text-rose-800/80">KVIC Directive #2026</span>
               </div>
               <h2 className="text-base font-black text-rose-950 font-[family-name:var(--font-outfit)] leading-snug">
                 {isTampered
                   ? (isHi ? "उत्पाद छेड़छाड़ चेतावनी — सेवन न करें" : "Cryptographic Tamper Alert — Do Not Consume")
+                  : isLabFailed
+                  ? (isHi ? "प्रयोगशाला परीक्षण विफल — सेवन न करें" : "Laboratory Test Failed — Do Not Consume")
                   : (isHi ? "आधिकारिक बैच रिकॉल — सेवन न करें" : "Official Batch Recall — Do Not Consume")}
               </h2>
               <p className="text-xs text-rose-900/85 leading-relaxed">
@@ -514,6 +550,10 @@ export default function ConsumerTracePage() {
                   ? (isHi
                       ? "इस बोतल का डेटा ब्लॉकचेन पर दर्ज अपरिवर्तनीय रिकॉर्ड से मेल नहीं खाता है। संभावित मिलावट या अनधिकृत फेरबदल।"
                       : "This bottle's metadata does not match the immutable blockchain record. Suspected illicit blending or unauthorized tampering.")
+                  : isLabFailed
+                  ? (isHi
+                      ? "यह बैच अधिकृत प्रयोगशाला परीक्षण (FSSAI/CBRTI) में फेल हो गया है। नमी या मिलावट मार्कर स्वीकार्य सीमा से बाहर पाए गए हैं।"
+                      : "This batch failed official laboratory testing (FSSAI/CBRTI). Moisture or adulteration markers exceeded permissible safety limits.")
                   : (data.recallReason || (isHi
                       ? "अधिकारियों ने यह बैच वापस ले लिया है: बाजार निगरानी परीक्षण (NMR / C4) के बाद विसंगति पाई गई।"
                       : "Authorities have recalled this batch: Product anomaly detected via post-market NMR / C4 testing."))}
@@ -588,6 +628,11 @@ export default function ConsumerTracePage() {
                 <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
                 <span>{isHi ? "क्रिप्टोग्राफिक विफलता" : "Cryptographic Tamper"}</span>
               </span>
+            ) : isLabFailed ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-red-100 text-red-700 border border-red-200 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                <span>{isHi ? "गुणवत्ता परीक्षण विफल" : "Quality Test Failed"}</span>
+              </span>
             ) : isRecalled ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-red-100 text-red-700 border border-red-200 shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
@@ -629,6 +674,10 @@ export default function ConsumerTracePage() {
             {isTampered ? (
               <span className="text-2xl font-black text-red-600 block">
                 {isHi ? "डेटा में छेड़छाड़ पाई गई" : "Tampering Detected"}
+              </span>
+            ) : isLabFailed ? (
+              <span className="text-2xl font-black text-red-600 block">
+                {isHi ? "गुणवत्ता परीक्षण विफल" : "Quality Test Failed"}
               </span>
             ) : isRecalled ? (
               <span className="text-2xl font-black text-red-600 block">
@@ -687,6 +736,8 @@ export default function ConsumerTracePage() {
           >
             {isTampered
               ? (isHi ? "क्रिप्टोग्राफिक हैश मिसमैच — इसका सेवन न करें" : "Cryptographic verification failed — Do not consume")
+              : isLabFailed
+              ? (isHi ? "प्रयोगशाला गुणवत्ता मानकों में विफल — इसका सेवन न करें" : "Failed official laboratory quality testing — Do not consume")
               : isRecalled
               ? (data.recallReason || (isHi ? "खाद्य सुरक्षा अधिकारियों द्वारा वापस लिया गया" : "Recalled by safety authorities"))
               : hasAnomaly
@@ -764,9 +815,9 @@ export default function ConsumerTracePage() {
 
           {/* Verification Status Criteria Checklist */}
           <div className="w-full mt-3 grid grid-cols-2 gap-2 text-left text-[11px]">
-            <div className={`p-2 rounded-xl border flex items-center gap-1.5 ${isLabTested ? "bg-emerald-50/80 border-emerald-200 text-emerald-800" : "bg-amber-50/80 border-amber-200 text-amber-800"}`}>
-              <AppIcon name={isLabTested ? "check" : "pending"} size={13} ariaLabel="" className={isLabTested ? "text-emerald-600" : "text-amber-600"} />
-              <span className="font-semibold">{isLabTested ? (isHi ? "लैब टेस्ट: पास" : "Lab: Certified") : (isHi ? "लैब टेस्ट: लंबित" : "Lab: Pending")}</span>
+            <div className={`p-2 rounded-xl border flex items-center gap-1.5 ${isLabVerified ? "bg-emerald-50/80 border-emerald-200 text-emerald-800" : isLabFailed ? "bg-rose-50/80 border-rose-200 text-rose-800" : "bg-amber-50/80 border-amber-200 text-amber-800"}`}>
+              <AppIcon name={isLabVerified ? "check" : isLabFailed ? "cross" : "pending"} size={13} ariaLabel="" className={isLabVerified ? "text-emerald-600" : isLabFailed ? "text-rose-600" : "text-amber-600"} />
+              <span className="font-semibold">{isLabVerified ? (isHi ? "लैब टेस्ट: पास" : "Lab: Certified") : isLabFailed ? (isHi ? "लैब टेस्ट: विफल" : "Lab: Failed") : (isHi ? "लैब टेस्ट: लंबित" : "Lab: Pending")}</span>
             </div>
             <div className={`p-2 rounded-xl border flex items-center gap-1.5 ${isJourneyComplete ? "bg-emerald-50/80 border-emerald-200 text-emerald-800" : "bg-amber-50/80 border-amber-200 text-amber-800"}`}>
               <AppIcon name={isJourneyComplete ? "check" : "pending"} size={13} ariaLabel="" className={isJourneyComplete ? "text-emerald-600" : "text-amber-600"} />
@@ -863,6 +914,8 @@ export default function ConsumerTracePage() {
               <p className="text-[11px] text-gray-500">
                 {isLabVerified
                   ? (data.quality?.labName ? `Tested by ${data.quality.labName}` : (journeyLabActor ? `Tested by ${journeyLabActor}` : "NABL Accredited Testing Facility"))
+                  : isLabFailed
+                  ? (isHi ? "परीक्षण मानकों पर विफल (FSSAI अस्वीकृत)" : "Failed Quality Standards (FSSAI Rejected)")
                   : (isHi ? "प्रयोगशाला परीक्षण लंबित" : "Awaiting Quality Lab Verification")}
               </p>
             </div>
@@ -888,15 +941,19 @@ export default function ConsumerTracePage() {
           </div>
         </div>
 
-        {/* Lab Parameters pill row — only shown when lab test is completed */}
-        {isLabVerified && (
+        {/* Lab Parameters pill row — shown when lab test is verified or failed */}
+        {(isLabVerified || isLabFailed) && (
           <div className="grid grid-cols-3 gap-2 pt-1">
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">Moisture</span>
               <span className="text-xs font-bold text-gray-800">
                 {data.quality?.moisture !== null && data.quality?.moisture !== undefined ? `${data.quality.moisture}%` : "—"}
               </span>
-              <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
+              <span className={`text-[9px] block ${data.quality?.moisture && data.quality.moisture > 20 ? "text-rose-600 font-bold" : "text-emerald-600"}`}>
+                {data.quality?.moisture !== null && data.quality?.moisture !== undefined
+                  ? (data.quality.moisture <= 20 ? "< 20% (Govt OK)" : "> 20% (High)")
+                  : "< 20% Limit"}
+              </span>
             </div>
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">F/G Ratio</span>
@@ -905,14 +962,20 @@ export default function ConsumerTracePage() {
                   ? (data.quality.fructose / data.quality.glucose).toFixed(2)
                   : "—"}
               </span>
-              <span className="text-[9px] text-emerald-600 block">Natural</span>
+              <span className="text-[9px] text-emerald-600 block">
+                {data.quality?.fructose && data.quality?.glucose ? "Natural Ratio" : "—"}
+              </span>
             </div>
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">HMF Level</span>
               <span className="text-xs font-bold text-gray-800">
                 {data.quality?.hmf !== null && data.quality?.hmf !== undefined ? `${data.quality.hmf} mg/kg` : "—"}
               </span>
-              <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg</span>
+              <span className={`text-[9px] block ${data.quality?.hmf && data.quality.hmf > 80 ? "text-rose-600 font-bold" : "text-emerald-600"}`}>
+                {data.quality?.hmf !== null && data.quality?.hmf !== undefined
+                  ? (data.quality.hmf <= 80 ? "< 80 mg/kg (Fresh)" : "> 80 mg/kg (Aged)")
+                  : "< 80 mg/kg Limit"}
+              </span>
             </div>
           </div>
         )}
@@ -1144,6 +1207,42 @@ export default function ConsumerTracePage() {
                   label: "Consumer Retail Ready",
                   hiLabel: "उपभोक्ता बिक्री हेतु तैयार",
                 },
+                QUALITY_TESTED: {
+                  icon: "lab",
+                  bg: "bg-emerald-600",
+                  border: "border-emerald-200",
+                  cardBg: "bg-emerald-50/30",
+                  text: "text-emerald-950",
+                  dateBg: "bg-emerald-100",
+                  dateText: "text-emerald-900",
+                  dateBorder: "border-emerald-200",
+                  label: "Quality Tested & Certified",
+                  hiLabel: "गुणवत्ता परीक्षित एवं प्रमाणित",
+                },
+                LAB_TESTING: {
+                  icon: "lab",
+                  bg: "bg-emerald-600",
+                  border: "border-emerald-200",
+                  cardBg: "bg-emerald-50/30",
+                  text: "text-emerald-950",
+                  dateBg: "bg-emerald-100",
+                  dateText: "text-emerald-900",
+                  dateBorder: "border-emerald-200",
+                  label: "Laboratory Inspection",
+                  hiLabel: "प्रयोगशाला परीक्षण",
+                },
+                TEST_REQUESTED: {
+                  icon: "lab",
+                  bg: "bg-amber-600",
+                  border: "border-amber-200",
+                  cardBg: "bg-amber-50/30",
+                  text: "text-amber-950",
+                  dateBg: "bg-amber-100",
+                  dateText: "text-amber-900",
+                  dateBorder: "border-amber-200",
+                  label: "Quality Inspection Requested",
+                  hiLabel: "गुणवत्ता परीक्षण अनुरोधित",
+                },
               };
 
               const config = stageConfig[step.stage] || {
@@ -1270,11 +1369,11 @@ export default function ConsumerTracePage() {
             <p className="leading-relaxed">
               {isHi ? (
                 <>
-                  <strong>1. पेरेंट-चाइल्ड डीएनए:</strong> जब किसान अनेक बक्सों (Hives) से 26 किग्रा शहद निकालता है, तो उसका मास्टर हैश बनता है। पैकेजिंग के समय 26 किग्रा से जितनी बोतलें बनती हैं, हर बोतल के QR में उस मूल फसल, ड्रम सील, और NABL CBRTI लैब रिपोर्ट का हैश <em>गणितीय रूप से अंतर्निहित</em> रहता है।
+                  <strong>1. पेरेंट-चाइल्ड डीएनए:</strong> जब किसान अनेक बक्सों (Hives) से {data.quantityKg ? `${data.quantityKg} किग्रा` : "थोक"} शहद निकालता है, तो उसका मास्टर हैश बनता है। पैकेजिंग के समय इससे जितनी बोतलें बनती हैं, हर बोतल के QR में उस मूल फसल, ड्रम सील, और NABL CBRTI लैब रिपोर्ट का हैश <em>गणितीय रूप से अंतर्निहित</em> रहता है।
                 </>
               ) : (
                 <>
-                  <strong>1. Parent-Child DNA Inheritance:</strong> When a beekeeper harvests raw honey from multiple hives into a master drum, it forms a Master Batch. At packaging, whether it splits into 1kg or 250g jars, every single bottle inherits 100% of the parent harvest, drum transfer, and CBRTI lab test report DNA.
+                  <strong>1. Parent-Child DNA Inheritance:</strong> When a beekeeper harvests raw honey {data.quantityKg ? `(${data.quantityKg}kg)` : ""} from multiple hives into a master drum, it forms a Master Batch. At packaging, whether it splits into 1kg or 250g jars, every single bottle inherits 100% of the parent harvest, drum transfer, and CBRTI lab test report DNA.
                 </>
               )}
             </p>
@@ -1314,7 +1413,13 @@ export default function ConsumerTracePage() {
           {inDanger ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
               <AppIcon name={isTampered ? "warn" : "cross"} size={10} ariaLabel="" />
-              <span>{isTampered ? (isHi ? "छेड़छाड़" : "Tampered") : (isHi ? "रिकॉल" : "Recalled")}</span>
+              <span>
+                {isTampered
+                  ? (isHi ? "छेड़छाड़" : "Tampered")
+                  : isLabFailed
+                  ? (isHi ? "गुणवत्ता विफल" : "Test Failed")
+                  : (isHi ? "रिकॉल" : "Recalled")}
+              </span>
             </span>
           ) : hasAnomaly ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
@@ -1339,10 +1444,16 @@ export default function ConsumerTracePage() {
           <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs font-semibold text-rose-950">
             <span className="flex items-center gap-2">
               <AppIcon name={isTampered ? "warn" : "cross"} size={16} ariaLabel="" className="text-rose-600" />
-              <span>{isTampered ? (isHi ? "डेटा अखंडता विसंगति" : "Integrity Discrepancy Flagged") : (isHi ? "नियामक रिकॉल सक्रिय" : "Regulatory Recall Notice Active")}</span>
+              <span>
+                {isTampered
+                  ? (isHi ? "डेटा अखंडता विसंगति" : "Integrity Discrepancy Flagged")
+                  : isLabFailed
+                  ? (isHi ? "गुणवत्ता परीक्षण विफल — मानक अस्वीकृत" : "Quality Standards Failed — Inspection Rejected")
+                  : (isHi ? "नियामक रिकॉल सक्रिय" : "Regulatory Recall Notice Active")}
+              </span>
             </span>
             <span className="text-[10px] text-rose-700 font-extrabold uppercase tracking-wider">
-              {isTampered ? "Hash Mismatch" : "Recall Flagged"}
+              {isTampered ? "Hash Mismatch" : isLabFailed ? "Quality Rejected" : "Recall Flagged"}
             </span>
           </div>
         ) : hasAnomaly ? (

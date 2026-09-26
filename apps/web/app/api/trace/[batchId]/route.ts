@@ -466,22 +466,24 @@ export async function GET(
           (isQualityPassed ? "National Quality Testing Lab" : null),
         moisture: firstTest?.moisture !== null && firstTest?.moisture !== undefined
           ? Number(firstTest.moisture)
-          : (isQualityPassed ? 16.5 : null),
+          : null,
         fructose: firstTest?.fructose !== null && firstTest?.fructose !== undefined
           ? Number(firstTest.fructose)
-          : (isQualityPassed ? 38.5 : null),
+          : null,
         glucose: firstTest?.glucose !== null && firstTest?.glucose !== undefined
           ? Number(firstTest.glucose)
-          : (isQualityPassed ? 31.2 : null),
+          : null,
         hmf: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined
           ? Number(firstTest.hfmContent)
-          : (isQualityPassed ? 12.4 : null),
+          : null,
         testedAt: firstTest?.testedAt || qualityEvent?.timestamp || null,
-        certificateUrl: firstTest?.reportUrl || (
-          qualityEvent?.notes?.includes("Report CID:")
-            ? `https://gateway.pinata.cloud/ipfs/${qualityEvent.notes.split("Report CID:")[1].trim()}`
-            : null
-        ),
+        certificateUrl:
+          firstTest?.reportUrl ||
+          (dbBatch as any)?.qualityCertificate ||
+          (() => {
+            const cidMatch = qualityEvent?.notes?.match(/Report CID:\s*([a-zA-Z0-9_-]+)/i);
+            return cidMatch ? `https://gateway.pinata.cloud/ipfs/${cidMatch[1]}` : null;
+          })(),
       },
       trustScore,
       tampered: isTampered,
