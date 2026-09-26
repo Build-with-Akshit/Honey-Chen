@@ -7,6 +7,7 @@ import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { LabTestingPage } from "../LabTestingPage";
+import { LabTestResultsPage } from "../LabTestResultsPage";
 import {
   Copy,
   Check,
@@ -227,17 +228,15 @@ function RequestLabTestModal({
                     key={lab.id}
                     type="button"
                     onClick={() => setSelectedLab(lab)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left cursor-pointer ${
-                      selectedLab?.id === lab.id
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left cursor-pointer ${selectedLab?.id === lab.id
                         ? "border-purple-600 bg-purple-50/70 shadow-xs ring-2 ring-purple-600/10"
                         : "border-gray-200/80 hover:border-purple-200 hover:bg-purple-50/20"
-                    }`}
+                      }`}
                   >
-                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                      selectedLab?.id === lab.id
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${selectedLab?.id === lab.id
                         ? "bg-purple-600 text-white shadow-xs"
                         : "bg-purple-100 text-purple-700"
-                    }`}>
+                      }`}>
                       <FlaskConical className="w-4.5 h-4.5" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -517,8 +516,8 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
                         key={u.id}
                         onClick={() => setSelectedUser(u)}
                         className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left cursor-pointer ${selectedUser?.id === u.id
-                            ? "border-amber-400 bg-amber-50 shadow-sm"
-                            : "border-gray-100 hover:border-amber-200 hover:bg-amber-50/30"
+                          ? "border-amber-400 bg-amber-50 shadow-sm"
+                          : "border-gray-100 hover:border-amber-200 hover:bg-amber-50/30"
                           }`}
                       >
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-lg shrink-0">
@@ -870,8 +869,8 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
                   type="button"
                   onClick={() => setJarSize(opt.val)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${jarSize === opt.val
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "bg-white border border-gray-200 text-gray-700 hover:border-amber-300"
+                    ? "bg-amber-600 text-white shadow-xs"
+                    : "bg-white border border-gray-200 text-gray-700 hover:border-amber-300"
                     }`}
                 >
                   {opt.label}
@@ -1214,29 +1213,7 @@ export function BatchTable({
                       <TransferButton batch={batch} user={user} onDone={onRefresh} />
                     )}
 
-                  {/* 4. Verify QR Button (Placed in requested order) */}
-                  <Link
-                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
-                    target="_blank"
-                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                    title="Verify on Blockchain Ledger / QR Scan"
-                  >
-                    <span>Verify QR</span>
-                    <span>📱</span>
-                  </Link>
-
-                  {/* 5. Public Trace Link (Placed in requested order) */}
-                  <Link
-                    href={`/trace/${encodeURIComponent(batch.batchId || batch.id)}`}
-                    target="_blank"
-                    className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
-                    title="View full blockchain trace"
-                  >
-                    <span>Public Trace</span>
-                    <ExternalLink size={12} />
-                  </Link>
-
-                  {/* 6. Certificate (if lab test report exists) */}
+                  {/* 1. Certificate (if lab test report exists) */}
                   {batch.qualityTests && batch.qualityTests.length > 0 && (
                     <a
                       href={
@@ -1252,6 +1229,28 @@ export function BatchTable({
                       <span>Certificate</span>
                     </a>
                   )}
+
+                  {/* 2. Verify QR Button */}
+                  <Link
+                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    target="_blank"
+                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                    title="Verify on Blockchain Ledger / QR Scan"
+                  >
+                    <span>Verify QR</span>
+                    <span>📱</span>
+                  </Link>
+
+                  {/* 3. Public Trace Link */}
+                  <Link
+                    href={`/trace/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    target="_blank"
+                    className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                    title="View full blockchain trace"
+                  >
+                    <span>Public Trace</span>
+                    <ExternalLink size={12} />
+                  </Link>
                 </div>
               )}
             </div>
@@ -1818,8 +1817,8 @@ function FilteredListPage({
           <button
             onClick={() => setActiveFilter("ALL")}
             className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "ALL"
-                ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-2xs border border-amber-600/30"
-                : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
+              ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-2xs border border-amber-600/30"
+              : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
               }`}
           >
             All ({baseBatches.length})
@@ -1827,8 +1826,8 @@ function FilteredListPage({
           <button
             onClick={() => setActiveFilter("PENDING")}
             className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "PENDING"
-                ? "bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-2xs border border-amber-700/30"
-                : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
+              ? "bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-2xs border border-amber-700/30"
+              : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
               }`}
           >
             Pending Actions ({pendingActionsCount})
@@ -1836,8 +1835,8 @@ function FilteredListPage({
           <button
             onClick={() => setActiveFilter("HIGH_VOLUME")}
             className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "HIGH_VOLUME"
-                ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-2xs border border-amber-600/30"
-                : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
+              ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-2xs border border-amber-600/30"
+              : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
               }`}
           >
             High Volume (&ge;5 KG)
@@ -1985,18 +1984,7 @@ export default function SupplyChainDashboard() {
       return <LabTestingPage batches={batches} user={user} onRefresh={refresh} />;
     }
     if (slug === "results") {
-      return (
-        <FilteredListPage
-          title="Test Results"
-          icon={<FileText className="w-5 h-5 text-purple-700" strokeWidth={1.8} />}
-          description="Completed quality test reports."
-          batches={batches}
-          user={user}
-          filterFn={(b) => (b.status === "QUALITY_TESTED" || b.status === "TESTED") && b.events?.some((e: any) => e.stage === "TEST_REQUESTED" && e.actorId === user.id)}
-          emptyMessage="No test results available yet."
-          onRefresh={refresh}
-        />
-      );
+      return <LabTestResultsPage batches={batches} user={user} onRefresh={refresh} />;
     }
     if (slug === "certificates") {
       return (
@@ -2006,7 +1994,7 @@ export default function SupplyChainDashboard() {
           description="Blockchain-verified quality certificates issued for tested batches."
           batches={batches}
           user={user}
-          filterFn={(b) => ["TESTED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status)}
+          filterFn={(b) => (b.qualityTests && b.qualityTests.length > 0) || ["QUALITY_TESTED", "TESTED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status)}
           emptyMessage="No certificates issued yet."
           onRefresh={refresh}
         />

@@ -193,8 +193,8 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
                   value={passed ? "PASS" : "FAIL"}
                   onChange={e => setPassed(e.target.value === "PASS")}
                 >
-                  <option value="PASS">✅ PASSED (CBRTI Tested • FSSAI Compliant)</option>
-                  <option value="FAIL">❌ FAILED (CBRTI Flagged: Adulterated / High Moisture)</option>
+                  <option value="PASS">✅ CBRTI TEST PASSED (FSSAI Compliant)</option>
+                  <option value="FAIL">❌ CBRTI TEST FAILED (Flagged)</option>
                 </select>
               </div>
 
