@@ -2135,17 +2135,22 @@ export default function SupplyChainDashboard() {
     }
   }
 
-  // ── Fallback for any unmapped slug ──
-  const title = slug.charAt(0).toUpperCase() + slug.slice(1);
+  // ── Fallback for any unmapped slug (404 Not Found) ──
   return (
-    <FilteredListPage
-      title={`${title} Module`}
-      icon={<FileText className="w-5 h-5 text-gray-700" strokeWidth={1.8} />}
-      description={`Manage your ${title.toLowerCase()} operations and blockchain records.`}
-      batches={batches}
-      user={user}
-      emptyMessage="No data available for this module yet."
-      onRefresh={refresh}
-    />
+    <div className="bg-white rounded-2xl p-12 text-center border border-gray-200/80 shadow-xs max-w-md mx-auto my-12">
+      <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4 border border-amber-200">
+        <Package className="w-6 h-6" />
+      </div>
+      <h2 className="text-base font-bold text-gray-900 mb-1">Section Not Found</h2>
+      <p className="text-xs text-gray-500 mb-6">
+        The requested supply chain section does not exist or has been removed.
+      </p>
+      <Link
+        href="/dashboard/supply-chain"
+        className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
+      >
+        Back to Dashboard
+      </Link>
+    </div>
   );
 }
