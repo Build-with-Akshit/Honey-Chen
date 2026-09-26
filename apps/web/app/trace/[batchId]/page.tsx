@@ -8,7 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
-import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
+import { Boxes, ChevronDown, ChevronUp } from "lucide-react";
 import BeeLoader from "@/components/ui/BeeLoader";
 import dynamic from "next/dynamic";
 
@@ -91,6 +91,7 @@ export default function ConsumerTracePage() {
   const [loading, setLoading] = useState(!data);
   const [error, setError] = useState("");
   const [speaking, setSpeaking] = useState(false);
+  const [showBranchingExplainer, setShowBranchingExplainer] = useState(false);
   const cancelSpeechRef = useRef<(() => void) | null>(null);
 
   // GPS Location Telemetry State (Laptop & Mobile)
@@ -329,10 +330,23 @@ export default function ConsumerTracePage() {
     data?.jarCheck?.status === "CLONE_SUSPECTED" ||
     ((data?.bottleCheck?.scannedCount || data?.jarCheck?.scannedCount || 0) > 3);
 
-  const isLabTested = Boolean(
-    data?.isLabTested ??
-    (data?.quality?.tested && (data?.quality?.status === "PASS" || data?.quality?.status === "PASSED"))
+  const journeyLabItem = groupedJourney.find((item: any) => item.type === "LAB_TEST");
+  const isLabVerified = Boolean(
+    data?.isLabTested ||
+    (data?.quality?.tested && (data?.quality?.status === "PASS" || data?.quality?.status === "PASSED")) ||
+    (journeyLabItem && journeyLabItem.status === "PASSED")
   );
+  const isLabFailed = Boolean(
+    (data?.quality?.tested && (data?.quality?.status === "FAIL" || data?.quality?.status === "FAILED")) ||
+    (journeyLabItem && journeyLabItem.status === "FAILED")
+  );
+  const journeyLabActor =
+    journeyLabItem?.completed?.actorName ||
+    journeyLabItem?.completed?.actor ||
+    journeyLabItem?.initiated?.actorName ||
+    journeyLabItem?.initiated?.actor;
+
+  const isLabTested = isLabVerified;
   const eventsCount = data?.journey?.length || 0;
   const isJourneyComplete = Boolean(data?.isJourneyComplete ?? (eventsCount >= 3));
 
@@ -899,20 +913,20 @@ export default function ConsumerTracePage() {
                 {isHi ? "प्रयोगशाला गुणवत्ता परीक्षण" : "Laboratory Quality Inspection"}
               </h3>
               <p className="text-[11px] text-gray-500">
-                {data.quality?.tested
-                  ? (data.quality.labName ? `Tested by ${data.quality.labName}` : "NABL Accredited Testing Facility")
+                {isLabVerified
+                  ? (data.quality?.labName ? `Tested by ${data.quality.labName}` : (journeyLabActor ? `Tested by ${journeyLabActor}` : "NABL Accredited Testing Facility"))
                   : (isHi ? "प्रयोगशाला परीक्षण लंबित" : "Awaiting Quality Lab Verification")}
               </p>
             </div>
           </div>
 
           <div className="text-right text-xs">
-            {data.quality?.tested && (data.quality?.status === "PASS" || data.quality?.status === "PASSED") ? (
+            {isLabVerified ? (
               <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                 <AppIcon name="check" size={12} ariaLabel="" />
                 <span>{isHi ? "गुणवत्ता प्रमाणित" : "Quality Certified"}</span>
               </span>
-            ) : data.quality?.tested && (data.quality?.status === "FAIL" || data.quality?.status === "FAILED") ? (
+            ) : isLabFailed ? (
               <span className="inline-flex items-center gap-1 text-rose-700 font-bold bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
                 <AppIcon name="cross" size={12} ariaLabel="" />
                 <span>{isHi ? "परीक्षण विफल" : "Quality Rejected"}</span>
@@ -927,7 +941,7 @@ export default function ConsumerTracePage() {
         </div>
 
         {/* Lab Parameters pill row — only shown when lab test is completed */}
-        {data.quality?.tested && (data.quality?.status === "PASS" || data.quality?.status === "PASSED") && (
+        {isLabVerified && (
           <div className="grid grid-cols-3 gap-2 pt-1">
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">Moisture</span>
@@ -1277,19 +1291,70 @@ export default function ConsumerTracePage() {
         </div>
       </section>
 
-      {/* ── Branching Lineage DAG & Merkle Proof Tree ── */}
-      <BranchingLineageTree
-        batchId={batchId}
-        lineageNodes={data.bottleLineage || data.batchLineage || null}
-        bottleSerial={searchParams.get("j")}
-        activeBottleSerial={searchParams.get("j")}
-        activeJarSerial={searchParams.get("j")}
-        merkleInfo={data.merkleVerification}
-        packagingInfo={data.packagingInfo}
-        isHi={isHi}
-        contractAddress={data.blockchain?.contractAddress}
-        txHash={data.blockchain?.txHash}
-      />
+      {/* ── 1 Drum → N Bottles Branching Architecture Explainer (Collapsible Toggle) ── */}
+      <section className="bg-white rounded-3xl border border-amber-200/90 shadow-xs p-4 mt-4">
+        <button
+          type="button"
+          onClick={() => setShowBranchingExplainer((prev) => !prev)}
+          className="w-full flex items-center justify-between gap-2 text-xs font-bold text-amber-950 hover:text-amber-900 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-amber-100 text-amber-800 shrink-0">
+              <Boxes size={14} />
+            </span>
+            <span>
+              {isHi
+                ? "यह कैसे काम करता है? (1 ड्रम → N बोतलें)"
+                : "How does 1 Drum → N Bottles Branching work?"}
+            </span>
+          </div>
+          <span className="p-1 rounded-lg bg-amber-50 text-amber-800 shrink-0">
+            {showBranchingExplainer ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        </button>
+
+        {showBranchingExplainer && (
+          <div className="mt-3 pt-3 border-t border-amber-100/80 p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/60 text-[11px] text-amber-950 space-y-2.5">
+            <div className="font-bold text-xs text-amber-900 flex items-center gap-1.5">
+              <Boxes size={13} className="text-amber-700 shrink-0" />
+              <span>KVIC Problem Statement 26021: Branching Architecture</span>
+            </div>
+            <p className="leading-relaxed">
+              {isHi ? (
+                <>
+                  <strong>1. पेरेंट-चाइल्ड डीएनए:</strong> जब किसान अनेक बक्सों (Hives) से 26 किग्रा शहद निकालता है, तो उसका मास्टर हैश बनता है। पैकेजिंग के समय 26 किग्रा से जितनी बोतलें बनती हैं, हर बोतल के QR में उस मूल फसल, ड्रम सील, और NABL CBRTI लैब रिपोर्ट का हैश <em>गणितीय रूप से अंतर्निहित</em> रहता है।
+                </>
+              ) : (
+                <>
+                  <strong>1. Parent-Child DNA Inheritance:</strong> When a beekeeper harvests raw honey from multiple hives into a master drum, it forms a Master Batch. At packaging, whether it splits into 1kg or 250g jars, every single bottle inherits 100% of the parent harvest, drum transfer, and CBRTI lab test report DNA.
+                </>
+              )}
+            </p>
+            <p className="leading-relaxed">
+              {isHi ? (
+                <>
+                  <strong>2. शून्य अतिरिक्त गैस शुल्क (Single-Tx Anchor):</strong> ब्लॉकचेन पर 100 अलग-अलग लेन-देन करने के बजाय, हनी-चेन <em>मर्कल ट्री रूट</em> बनाता है। 1 एकल Sepolia लेनदेन में सभी 100 बोतलों को सुरक्षित रूप से एंकर कर दिया जाता है।
+                </>
+              ) : (
+                <>
+                  <strong>2. Zero Gas Waste (Merkle Tree Root):</strong> Instead of 100 separate Ethereum transactions, Honey-Chain computes a cryptographic Merkle Root. A single transaction on Sepolia anchors all child bottles simultaneously.
+                </>
+              )}
+            </p>
+            <p className="leading-relaxed">
+              {isHi ? (
+                <>
+                  <strong>3. फोटोकॉपी / डुप्लीकेट QR से पूर्ण सुरक्षा:</strong> ढक्कन पर 4-अंकीय सिंगल-यूज़ स्क्रैच कोड + जियोलोकेशन टकराव इंजन (Collision Engine) सुनिश्चित करता है कि कोई बोतल की नकल न कर सके।
+                </>
+              ) : (
+                <>
+                  <strong>3. Anti-Counterfeit Triad:</strong> Hard mathematical ceiling (cannot mint &gt; harvest batch volume) + single-use under-cap scratch seal + geolocation collision engine catches any duplicate scans immediately.
+                </>
+              )}
+            </p>
+          </div>
+        )}
+      </section>
 
       {/* ── Blockchain Certificate Receipt Card ── */}
       <section className="bg-white rounded-3xl border border-amber-200/90 shadow-xs p-5 mt-4 space-y-3">
