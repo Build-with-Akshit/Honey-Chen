@@ -119,7 +119,11 @@ export default function AdminQRAnalyticsPage() {
               <Clock size={15} className="text-emerald-600" />
               Live Retail Verification Stream
             </h2>
-            <span className="text-xs text-gray-500 font-mono">{recentScans.length} Recent Scans</span>
+            <span className="text-xs text-gray-500 font-mono">
+              {totalScans > recentScans.length
+                ? `Latest ${recentScans.length} of ${totalScans} Total Scans`
+                : `${recentScans.length} Scans`}
+            </span>
           </div>
 
           <div className="divide-y divide-[var(--border-default)] max-h-[500px] overflow-y-auto">

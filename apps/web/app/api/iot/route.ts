@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { hiveCode, temperature, humidity, weight, beeActivity } = body;
+    const { hiveCode, temperature, humidity, weight, beeActivity, battery } = body;
 
     if (!hiveCode || temperature === undefined) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
     }
 
-    // 3. Save Sensor Reading to Database
+    // 3. Save Sensor Reading to Database (Real hardware battery telemetry)
     const reading = await prisma.sensorReading.create({
       data: {
         hiveId: hive.id,
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
         humidity: humidity,
         weight: weight,
         beeActivity: beeActivity,
-        battery: 100.0, // Mock battery for now
+        battery: battery !== undefined && battery !== null ? Number(battery) : null,
       },
     });
 

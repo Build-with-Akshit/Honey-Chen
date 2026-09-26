@@ -108,14 +108,31 @@ export async function GET() {
         );
         const liveBeekeepersCount = beekeeperIds.size;
 
-        const coords = getClusterDefaultCoordinates(cluster.name, cluster.district, cluster.state);
+        // Derive cluster coordinates dynamically from real field hive GPS coordinates if available
+        const hivesWithCoords = cluster.hives.filter(
+          (h) => h.latitude !== null && h.longitude !== null && Number(h.latitude) !== 0 && Number(h.longitude) !== 0
+        );
+
+        let clusterLat: number;
+        let clusterLng: number;
+
+        if (hivesWithCoords.length > 0) {
+          const sumLat = hivesWithCoords.reduce((acc, h) => acc + Number(h.latitude), 0);
+          const sumLng = hivesWithCoords.reduce((acc, h) => acc + Number(h.longitude), 0);
+          clusterLat = Number((sumLat / hivesWithCoords.length).toFixed(6));
+          clusterLng = Number((sumLng / hivesWithCoords.length).toFixed(6));
+        } else {
+          const coords = getClusterDefaultCoordinates(cluster.name, cluster.district, cluster.state);
+          clusterLat = coords.latitude;
+          clusterLng = coords.longitude;
+        }
 
         return {
           ...cluster,
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          defaultLat: coords.latitude,
-          defaultLng: coords.longitude,
+          latitude: clusterLat,
+          longitude: clusterLng,
+          defaultLat: clusterLat,
+          defaultLng: clusterLng,
           totalBeekeepers: liveBeekeepersCount,
           totalHives: liveHivesCount,
           avgHealth,

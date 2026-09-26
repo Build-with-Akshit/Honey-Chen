@@ -32,7 +32,6 @@ import {
   Droplets,
   Cpu,
   Brain,
-  Stethoscope,
   LayoutDashboard,
   MapPin,
   Users,
@@ -92,7 +91,6 @@ const NAV_ITEMS: Record<
     { label: "Harvested Batches", labelKey: "nav.batches", path: "/dashboard/beekeeper/batches", icon: Package },
     { label: "Sensor Data", labelKey: "nav.iot", path: "/dashboard/beekeeper/iot", icon: Cpu },
     { label: "AI Advisor", labelKey: "nav.ai", path: "/dashboard/beekeeper/ai", icon: Brain },
-    { label: "Bee Doctor", labelKey: "nav.doctor", path: "/dashboard/beekeeper/disease-guide", icon: Stethoscope },
   ],
   PROCESSOR: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
@@ -571,7 +569,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Main content */}
-      <main className="flex min-w-0 w-full flex-1 flex-col print:block print:w-full print:m-0 print:p-0">
+      <main className="flex min-w-0 w-full flex-1 flex-col bg-honey-pattern print:bg-white print:block print:w-full print:m-0 print:p-0">
         {/* Top bar */}
         <header
           className="sticky top-0 z-20 flex flex-col shrink-0 border-b bg-white/95 backdrop-blur-md shadow-xs no-print print:hidden w-full min-w-0"

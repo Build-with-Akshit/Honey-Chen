@@ -57,23 +57,7 @@ function getRouteDefaultSpeech(
       : "Honey Harvest Registration. Enter harvested quantity and source hive boxes to record genuine batch origin on the blockchain.";
   }
 
-  if (pathname.includes("/processing-van")) {
-    return isHi
-      ? "केवीआईसी मोबाइल हनी प्रोसेसिंग वैन। गाँव-खेत पर ही शुद्धिकरण, 20 प्रतिशत से कम नमी नियंत्रण और नि:शुल्क टेस्टिंग के लिए तारीख व स्लॉट बुक करें।"
-      : "KVIC Mobile Processing Van. Book an on-site slot for 300 kg per day processing, moisture control below 20%, and instant purity lab certificates.";
-  }
 
-  if (pathname.includes("/flora-calendar")) {
-    return isHi
-      ? "भारतीय फूल एवं प्रवास कैलेंडर। सरसों, सफेदा, लीची और जामुन के खिलने का समय देखें और साल भर भरपूर शहद के लिए बक्से प्रवास की योजना बनाएं।"
-      : "Indian Floral and Migration Calendar. Track blooming seasons for mustard, eucalyptus, litchi, and jamun to plan profitable seasonal box migration.";
-  }
-
-  if (pathname.includes("/disease-guide")) {
-    return isHi
-      ? "मधुमक्खी डॉक्टर। वारोआ माइट, मोम का कीड़ा और सड़न रोग के लक्षण पहचानें और केवीआईसी अनुमोदित जैविक देसी उपचार अपनाएं।"
-      : "Bee Doctor health guide. Identify symptoms of Varroa mites, wax moths, and brood diseases, and apply KVIC-approved organic remedies.";
-  }
 
   if (pathname.includes("/ai")) {
     return isHi

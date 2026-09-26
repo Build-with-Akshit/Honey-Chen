@@ -274,10 +274,18 @@ export async function getAdminBatches(params?: {
 }
 
 export async function getAdminQRAnalytics() {
-  const [totalScans, scans, jarCloneStats, totalFlaggedJars] = await Promise.all([
+  const [
+    totalScans,
+    scans,
+    jarCloneStats,
+    totalFlaggedJars,
+    topBatchesGrouped,
+    locationGroups,
+    gpsVerifiedScans,
+  ] = await Promise.all([
     prisma.qRScan.count(),
     prisma.qRScan.findMany({
-      take: 50,
+      take: 100,
       orderBy: { scannedAt: "desc" },
       include: {
         batch: { select: { batchId: true, honeyType: true, location: true } },
@@ -303,21 +311,64 @@ export async function getAdminQRAnalytics() {
         ],
       },
     }),
+    // Full DB SQL GROUP BY across the ENTIRE qRScan table
+    prisma.qRScan.groupBy({
+      by: ["batchId"],
+      where: {
+        batchId: { not: null },
+      },
+      _count: {
+        id: true,
+      },
+      orderBy: {
+        _count: {
+          id: "desc",
+        },
+      },
+      take: 5,
+    }),
+    // Full DB distinct locations across the country
+    prisma.qRScan.groupBy({
+      by: ["location"],
+      where: {
+        location: { not: null },
+      },
+    }),
+    // Full DB count of GPS / verified telemetry scans
+    prisma.qRScan.count({
+      where: {
+        location: { not: null },
+        NOT: [
+          { location: { contains: "Unknown" } },
+          { location: { contains: "Undisclosed" } },
+        ],
+      },
+    }),
   ]);
 
-  // Group scans by batch and identify distinct verified geo-locations
-  const batchScansMap: Record<string, number> = {};
-  const validLocationsSet = new Set<string>();
-  let gpsVerifiedScans = 0;
+  // Resolve batch foreign keys to batchId strings
+  const batchIntIds = topBatchesGrouped
+    .map((g) => g.batchId)
+    .filter((id): id is number => id !== null);
 
-  for (const s of scans) {
-    const bId = s.batch?.batchId || "UNKNOWN";
-    batchScansMap[bId] = (batchScansMap[bId] || 0) + 1;
-    if (s.location && s.location.trim() && !s.location.includes("Unknown") && !s.location.includes("Undisclosed")) {
-      validLocationsSet.add(s.location.trim());
-      gpsVerifiedScans++;
-    }
-  }
+  const batches = batchIntIds.length > 0
+    ? await prisma.honeyBatch.findMany({
+        where: { id: { in: batchIntIds } },
+        select: { id: true, batchId: true },
+      })
+    : [];
+
+  const batchMap = new Map(batches.map((b) => [b.id, b.batchId]));
+
+  const topBatchesByScans = topBatchesGrouped.map((g) => ({
+    batchId: (g.batchId ? batchMap.get(g.batchId) : null) || `Batch #${g.batchId}`,
+    count: g._count.id,
+  }));
+
+  const uniqueLocationsCount = locationGroups.filter((g) => {
+    const loc = g.location?.trim();
+    return loc && !loc.includes("Unknown") && !loc.includes("Undisclosed");
+  }).length;
 
   // Dynamic authenticity rate calculated strictly from real scanned data and counterfeit anomalies
   const authenticityRate =
@@ -329,7 +380,7 @@ export async function getAdminQRAnalytics() {
     totalScans,
     authenticityRate,
     gpsVerifiedScans,
-    uniqueLocationsCount: validLocationsSet.size,
+    uniqueLocationsCount,
     recentScans: scans.map((s) => ({
       id: s.id,
       batchId: s.batch?.batchId || "UNKNOWN",
@@ -355,10 +406,7 @@ export async function getAdminQRAnalytics() {
       scannedCount: j.scannedCount,
       lastScannedAt: j.lastScannedAt,
     })),
-    topBatchesByScans: Object.entries(batchScansMap)
-      .map(([batchId, count]) => ({ batchId, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5),
+    topBatchesByScans,
   };
 }
 
