@@ -9,6 +9,7 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
 import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
+import BeeLoader from "@/components/ui/BeeLoader";
 import dynamic from "next/dynamic";
 
 const ScanLocationMap = dynamic(() => import("@/components/ScanLocationMap"), {
@@ -402,21 +403,7 @@ export default function ConsumerTracePage() {
   }, [speaking, isTampered, isHi, data, stopSpeech]);
 
   if (loading && !data) {
-    return (
-      <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 py-10" aria-busy="true">
-        <div className="skeleton h-8 w-28 rounded-lg" />
-        <div className="card mt-6 space-y-4 text-center p-6">
-          <div className="skeleton mx-auto h-16 w-16 rounded-full" />
-          <div className="skeleton h-7 w-3/4 mx-auto rounded-md" />
-          <div className="skeleton h-4 w-1/2 mx-auto rounded-md" />
-        </div>
-        <div className="card mt-4 space-y-3 p-5">
-          <div className="skeleton h-4 w-full rounded" />
-          <div className="skeleton h-4 w-2/3 rounded" />
-          <div className="skeleton h-4 w-4/5 rounded" />
-        </div>
-      </div>
-    );
+    return <BeeLoader />;
   }
 
   if (error || !data) {

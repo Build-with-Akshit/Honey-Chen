@@ -10,6 +10,7 @@ import { MetaMaskIcon } from "@/components/icons/MetaMaskIcon";
 import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check, CheckCircle2, AlertCircle, ArrowRight, Building2 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
+import BeeLoader from "@/components/ui/BeeLoader";
 
 export default function BeekeeperBatchesPage() {
   const { user } = useAuth();
@@ -456,10 +457,7 @@ export default function BeekeeperBatchesPage() {
       </div>
 
       {loading ? (
-        <div className="p-12 text-center text-gray-500">
-          <div className="animate-spin h-7 w-7 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-3" />
-          <p className="text-xs">Loading Batches from Ledger...</p>
-        </div>
+        <BeeLoader fullScreen={false} message="Loading Batches from Ledger..." />
       ) : batches.length === 0 ? (
         <div className="card p-12 text-center bg-white border border-dashed border-amber-300 flex flex-col items-center justify-center">
           <span className="text-4xl mb-3">🍯</span>
