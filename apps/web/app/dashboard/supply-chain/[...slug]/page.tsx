@@ -29,6 +29,11 @@ import {
   Store,
   CheckCircle2,
   ExternalLink,
+  FlaskConical,
+  Send,
+  ChevronDown,
+  ChevronUp,
+  Info,
 } from "lucide-react";
 
 // ── Batch Status Helpers ──
@@ -69,14 +74,282 @@ export function statusIcon(status: string) {
   return map[status] || "📦";
 }
 
-// ── Transfer Button Component ──
+// ── Dedicated Request Lab Test Modal (Strictly Accredited Testing Laboratories) ──
+function RequestLabTestModal({
+  batch,
+  user,
+  isOpen,
+  onClose,
+  onDone,
+}: {
+  batch: any;
+  user: any;
+  isOpen: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [labs, setLabs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedLab, setSelectedLab] = useState<any | null>(null);
+  const [testNotes, setTestNotes] = useState("");
+  const [sampleVolume] = useState("100 ml");
+  const [showTestingParams, setShowTestingParams] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const fetchLabs = async () => {
+      setLoading(true);
+      try {
+        const { honeyApi } = await import("@/lib/api");
+        // Strictly query accredited laboratory accounts only (Real DB)
+        const data = await honeyApi.getUsers({ role: "LAB" });
+        setLabs(data || []);
+        if (data && data.length > 0) {
+          setSelectedLab(data[0]);
+        }
+      } catch (err) {
+        console.error("Failed to fetch testing labs:", err);
+        setLabs([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchLabs();
+  }, [isOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !batch) return null;
+
+  const handleSendSample = async () => {
+    if (!selectedLab) {
+      alert("Please select an accredited testing laboratory.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { honeyApi } = await import("@/lib/api");
+      const targetId = batch.batchId || String(batch.id);
+
+      await honeyApi.transferBatch(targetId, {
+        recipientWallet: selectedLab.walletAddress.toLowerCase(),
+        action: "REQUEST_TEST",
+        location: `${selectedLab.name || "NABL Testing Lab"} — Testing Station`,
+        notes: testNotes.trim()
+          ? `${testNotes.trim()} (${sampleVolume} aliquot)`
+          : `KVIC Honey Mission Quality Analysis Sample (${sampleVolume} aliquot) sent to ${selectedLab.name}`,
+      });
+
+      onClose();
+      onDone();
+      setTimeout(() => {
+        alert(`Honey sample sent to ${selectedLab.name}. The lab will conduct quality analysis and record verified results on-chain.`);
+      }, 100);
+    } catch (err: any) {
+      console.error(err);
+      alert("Failed to send sample: " + (err.message || err.error || "Unknown error"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl border border-purple-100/60 max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-purple-100/80 bg-gradient-to-r from-purple-50/80 via-white to-amber-50/40">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-sm shadow-purple-500/20 shrink-0">
+                <FlaskConical className="w-4.5 h-4.5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-gray-900 tracking-tight">Request Quality Lab Test</h2>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Send honey sample of <span className="font-mono font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200/60">{batch.batchId || batch.id}</span>
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer text-xs"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Body */}
+        <div className="p-5 space-y-4 text-left">
+          {/* Batch Context Micro-Stats Strip */}
+          <div className="grid grid-cols-3 divide-x divide-purple-100/80 bg-gradient-to-r from-purple-50/40 via-amber-50/30 to-purple-50/40 border border-purple-100/80 rounded-xl p-2.5 text-center shadow-2xs">
+            <div className="px-1.5">
+              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">Flora</span>
+              <span className="text-xs font-bold text-gray-800 truncate block mt-0.5">{batch.honeyFlora || "Raw Honey"}</span>
+            </div>
+            <div className="px-1.5">
+              <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">Intake Qty</span>
+              <span className="text-xs font-bold text-gray-800 block mt-0.5">{batch.quantityKg || batch.quantity || "—"} KG</span>
+            </div>
+            <div className="px-1.5">
+              <span className="text-[10px] font-semibold text-purple-600 uppercase tracking-wider block">Sample Size</span>
+              <span className="text-xs font-bold text-purple-700 font-mono block mt-0.5">{sampleVolume}</span>
+            </div>
+          </div>
+
+          {/* Laboratory Selection */}
+          <div>
+            <label className="block text-xs font-bold text-gray-800 mb-1.5">Select Testing Lab</label>
+            {loading ? (
+              <div className="p-4 text-center">
+                <div className="animate-spin h-4 w-4 border-2 border-purple-500 border-t-transparent rounded-full mx-auto mb-1.5" />
+                <p className="text-xs text-gray-400">Loading registered testing labs...</p>
+              </div>
+            ) : labs.length === 0 ? (
+              <div className="p-4 text-center border border-dashed border-gray-200 rounded-xl bg-gray-50">
+                <p className="text-xs font-semibold text-gray-600">No testing laboratories found in system.</p>
+                <p className="text-[11px] text-gray-400 mt-0.5">Please ensure a LAB account is registered with a wallet address.</p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+                {labs.map((lab) => (
+                  <button
+                    key={lab.id}
+                    type="button"
+                    onClick={() => setSelectedLab(lab)}
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left cursor-pointer ${
+                      selectedLab?.id === lab.id
+                        ? "border-purple-600 bg-purple-50/70 shadow-xs ring-2 ring-purple-600/10"
+                        : "border-gray-200/80 hover:border-purple-200 hover:bg-purple-50/20"
+                    }`}
+                  >
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      selectedLab?.id === lab.id
+                        ? "bg-purple-600 text-white shadow-xs"
+                        : "bg-purple-100 text-purple-700"
+                    }`}>
+                      <FlaskConical className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-bold text-gray-900 truncate">{lab.name}</p>
+                        <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                          NABL LAB
+                        </span>
+                      </div>
+                      <p className="text-[10px] font-mono text-gray-400 truncate mt-0.5">
+                        {lab.walletAddress?.slice(0, 8)}...{lab.walletAddress?.slice(-6)}
+                      </p>
+                    </div>
+                    {selectedLab?.id === lab.id && (
+                      <div className="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Testing Instructions / Notes (Expanded textarea for best UI balance) */}
+          <div>
+            <label className="block text-xs font-bold text-gray-800 mb-1.5">
+              Testing Instructions / Notes <span className="font-normal text-gray-400">(Optional)</span>
+            </label>
+            <textarea
+              rows={3}
+              value={testNotes}
+              onChange={(e) => setTestNotes(e.target.value)}
+              placeholder="e.g., Pre-bottling composite sample test for raw mustard honey moisture and purity analysis..."
+              className="w-full px-3.5 py-2.5 bg-gray-50/80 hover:bg-gray-50 focus:bg-white border border-gray-200 focus:border-purple-500 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 transition-all resize-none shadow-2xs leading-relaxed"
+            />
+          </div>
+
+          {/* Quality Parameters Accordion Toggle (Clean Inline Toggle) */}
+          <div className="pt-0.5">
+            <button
+              type="button"
+              onClick={() => setShowTestingParams(!showTestingParams)}
+              className="inline-flex items-center gap-1.5 text-xs text-amber-800 hover:text-amber-950 font-medium transition-colors cursor-pointer"
+            >
+              <Info className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Standard KVIC Honey Quality Checks (4 Tests)</span>
+              {showTestingParams ? (
+                <ChevronUp className="w-3.5 h-3.5 text-amber-700" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 text-amber-700" />
+              )}
+            </button>
+            {showTestingParams && (
+              <div className="mt-2 p-2.5 bg-amber-50/70 border border-amber-200/70 rounded-xl text-[11px] text-gray-700 grid grid-cols-2 gap-2 animate-in fade-in duration-150">
+                <span className="flex items-center gap-1.5 font-medium text-gray-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" /> Moisture Content (&lt;17%)
+                </span>
+                <span className="flex items-center gap-1.5 font-medium text-gray-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" /> HMF (&lt;40 mg/kg)
+                </span>
+                <span className="flex items-center gap-1.5 font-medium text-gray-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" /> C4 Sugar &amp; Adulterants
+                </span>
+                <span className="flex items-center gap-1.5 font-medium text-gray-800">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" /> Pollen &amp; Floral Origin
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 px-4 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all active:scale-[0.98] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSendSample}
+              disabled={busy || !selectedLab}
+              className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-700 hover:to-indigo-700 rounded-xl shadow-md hover:shadow-lg transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {busy ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Sending Sample...</span>
+                </>
+              ) : (
+                <>
+                  <span>Send Sample to Lab</span>
+                  <Send className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Transfer Button Component (Custody Ownership Transfer) ──
 function TransferButton({ batch, user, onDone, label }: { batch: any; user: any; onDone: () => void; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
-  const [selectedStage, setSelectedStage] = useState("2");
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -94,10 +367,10 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
     setUsersLoading(true);
     try {
       const { honeyApi } = await import("@/lib/api");
-      // 🏛️ KVIC Supply Chain Protocol: restrict target actors based on current role
+      // 🏛️ KVIC Supply Chain Protocol: strictly restrict target actors based on current role
       let roleFilter: { role?: string; roles?: string } | undefined = undefined;
       if (user?.role === "PROCESSOR") {
-        roleFilter = { roles: "DISTRIBUTOR,LAB" };
+        roleFilter = { role: "DISTRIBUTOR" }; // Processors can ONLY transfer custody to DISTRIBUTOR
       } else if (user?.role === "DISTRIBUTOR") {
         roleFilter = { roles: "WHOLESALER,RETAILER" };
       } else if (user?.role === "WHOLESALER") {
@@ -105,6 +378,9 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
       }
       const data = await honeyApi.getUsers(roleFilter);
       setUsers(data || []);
+      if (data && data.length > 0) {
+        setSelectedUser(data[0]);
+      }
     } catch (err) {
       console.error("Failed to fetch users:", err);
       setUsers([]);
@@ -113,19 +389,27 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
     }
   };
 
+  const getTargetStageInfo = (recipientRole?: string) => {
+    if (recipientRole === "RETAILER") {
+      return { blockchainStageInt: 6, dbStage: "RETAIL", label: "🏪 Retail Distribution", stageNum: "6" };
+    }
+    if (recipientRole === "PROCESSOR") {
+      return { blockchainStageInt: 2, dbStage: "PROCESSING", label: "🏭 Factory Processing", stageNum: "2" };
+    }
+    // Default for DISTRIBUTOR or WHOLESALER
+    return { blockchainStageInt: 5, dbStage: "DISTRIBUTED", label: "🚚 Bulk Distribution", stageNum: "5" };
+  };
+
   const handleTransfer = async () => {
     if (!selectedUser) return;
 
-    const stages = ["PROCESSING", "QUALITY_TESTED", "DISTRIBUTED", "RETAIL"];
-    const stageInt = parseInt(selectedStage);
-    const blockchainStageInt = stageInt + 1;
-    const dbStage = stages[stageInt - 1];
+    const stageInfo = getTargetStageInfo(selectedUser.role);
 
     setBusy(true);
     try {
       const { getContractWithSigner } = await import("@/lib/blockchain");
       const contract = await getContractWithSigner();
-      
+
       const exists = await contract.doesBatchExist(batch.batchId);
       if (!exists) {
         alert("❌ This batch is not registered on the blockchain! (It was either created before Web3 integration, or the creator lacked the necessary role).\n\nPlease Create a New Batch.");
@@ -133,38 +417,20 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
         return;
       }
 
-      if (selectedUser.role === "LAB") {
-        // LAB TRANSFER: KVIC Workflow - Do NOT transfer ownership. Just request a test.
-        const { honeyApi } = await import("@/lib/api");
-        await honeyApi.transferBatch(batch.batchId, {
-          recipientWallet: selectedUser.walletAddress.toLowerCase(),
-          action: "REQUEST_TEST",
-          location: "Lab Request",
-          notes: `Quality Test requested by ${user.name}`,
-        });
-
-        setModalOpen(false);
-        onDone();
-        setTimeout(() => {
-          alert(`✅ Test requested from ${selectedUser.name}. They will upload the report.`);
-        }, 100);
-        return;
-      }
-
       alert("Please approve the INITIATE TRANSFER transaction in MetaMask.");
       // Pass lowercased address to bypass strict ethers.js checksum validation for dummy DB data
       const recipientAddress = selectedUser.walletAddress.toLowerCase();
-      const tx = await contract.initiateTransfer(batch.batchId, recipientAddress, blockchainStageInt);
+      const tx = await contract.initiateTransfer(batch.batchId, recipientAddress, stageInfo.blockchainStageInt);
       await tx.wait();
 
       const { honeyApi } = await import("@/lib/api");
       await honeyApi.transferBatch(batch.batchId, {
         recipientWallet: recipientAddress,
         txHash: tx.hash,
-        stage: dbStage,
+        stage: stageInfo.dbStage,
         action: "INITIATE",
-        location: "Transferred on-chain",
-        notes: `Transfer initiated to ${selectedUser.name} (${selectedUser.role})`,
+        location: `Transferred on-chain to ${selectedUser.name}`,
+        notes: `Transfer initiated to ${selectedUser.name} (${selectedUser.role}) under KVIC Stage ${stageInfo.stageNum}`,
       });
 
       setModalOpen(false);
@@ -198,6 +464,8 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
     return map[role] || "bg-gray-50 text-gray-700 border-gray-200";
   };
 
+  const stageInfo = getTargetStageInfo(selectedUser?.role);
+
   return (
     <>
       <button
@@ -215,14 +483,14 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
             <div className="p-6 border-b border-gray-100 bg-gradient-to-r from-amber-50 to-orange-50">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-lg font-bold text-gray-900">📤 Transfer Batch</h2>
+                  <h2 className="text-lg font-bold text-gray-900">📤 Custody Transfer Batch</h2>
                   <p className="text-xs text-gray-500 mt-0.5">
                     Select recipient for <span className="font-mono font-bold text-amber-700">{batch.batchId}</span>
                   </p>
                 </div>
                 <button
                   onClick={() => setModalOpen(false)}
-                  className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                  className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
                 >
                   ✕
                 </button>
@@ -240,25 +508,18 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
                   </div>
                 ) : users.length === 0 ? (
                   <div className="p-6 text-center border-2 border-dashed border-gray-200 rounded-xl">
-                    <p className="text-sm text-gray-500">No registered users with wallets found.</p>
+                    <p className="text-sm text-gray-500">No authorized recipients found for this custody stage.</p>
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
                     {users.map((u) => (
                       <button
                         key={u.id}
-                        onClick={() => {
-                          setSelectedUser(u);
-                          if (u.role === "PROCESSOR") setSelectedStage("1");
-                          else if (u.role === "LAB") setSelectedStage("2");
-                          else if (u.role === "DISTRIBUTOR" || u.role === "WHOLESALER") setSelectedStage("3");
-                          else if (u.role === "RETAILER") setSelectedStage("4");
-                        }}
-                        className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
-                          selectedUser?.id === u.id
+                        onClick={() => setSelectedUser(u)}
+                        className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left cursor-pointer ${selectedUser?.id === u.id
                             ? "border-amber-400 bg-amber-50 shadow-sm"
                             : "border-gray-100 hover:border-amber-200 hover:bg-amber-50/30"
-                        }`}
+                          }`}
                       >
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-lg shrink-0">
                           {roleIcon(u.role)}
@@ -282,31 +543,24 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-2">Transfer to Stage</label>
-                <div className="relative">
-                  <select
-                    value={selectedStage}
-                    onChange={(e) => setSelectedStage(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-700 appearance-none focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
-                  >
-                    <option value="1">🏭 Processing</option>
-                    <option value="2">🧪 Quality Tested</option>
-                    <option value="3">🚚 Distributed</option>
-                    <option value="4">🏪 Retail</option>
-                  </select>
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">📊</span>
-                  <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
-                    <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                    </svg>
+                <label className="block text-xs font-semibold text-gray-600 mb-2">Next Custody Stage (KVIC Protocol)</label>
+                <div className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-800 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span>{stageInfo.label}</span>
+                    <span className="text-xs font-normal text-gray-500">
+                      ({selectedUser ? `To ${selectedUser.name}` : "Select recipient above"})
+                    </span>
                   </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                    Stage {stageInfo.stageNum}
+                  </span>
                 </div>
               </div>
 
               {selectedUser && (
                 <div className="p-3 bg-green-50 border border-green-100 rounded-xl">
                   <p className="text-xs text-green-800 font-semibold">
-                    Transferring to: {selectedUser.name} ({selectedUser.role})
+                    Transferring custody to: {selectedUser.name} ({selectedUser.role})
                   </p>
                   <p className="text-[10px] text-green-600 font-mono mt-0.5 truncate">Wallet: {selectedUser.walletAddress}</p>
                 </div>
@@ -315,14 +569,14 @@ function TransferButton({ batch, user, onDone, label }: { batch: any; user: any;
               <div className="flex gap-3 pt-2">
                 <button
                   onClick={() => setModalOpen(false)}
-                  className="flex-1 py-3 px-4 text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
+                  className="flex-1 py-3 px-4 text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleTransfer}
                   disabled={busy || !selectedUser}
-                  className="flex-1 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 rounded-xl shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="flex-1 py-3 px-4 text-sm font-bold text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 rounded-xl shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {busy ? (
                     <>
@@ -358,12 +612,12 @@ function AcceptRejectButtons({ batch, user, onDone }: { batch: any; user: any; o
     try {
       const { getContractWithSigner } = await import("@/lib/blockchain");
       const { ethers } = await import("ethers");
-      
+
       // Verify wallet address
       const provider = new ethers.BrowserProvider((window as any).ethereum);
       const signer = await provider.getSigner();
       const connectedWallet = await signer.getAddress();
-      
+
       if (user?.walletAddress && connectedWallet.toLowerCase() !== user.walletAddress.toLowerCase()) {
         alert(`❌ Wallet Mismatch!\n\nYou are logged in as ${user.name}, but MetaMask is connected to a different wallet.\n\nPlease switch MetaMask to: ${user.walletAddress}`);
         setBusy(false);
@@ -487,9 +741,9 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
   const displayBottles = existingBottles.length > 0
     ? existingBottles.slice(0, calculatedCount)
     : Array.from({ length: calculatedCount }, (_, i) => ({
-        serial: String(i + 1).padStart(4, "0"),
-        secret: "HC" + ((i * 7919 + 104729) % 900000 + 100000).toString(36).toUpperCase(),
-      }));
+      serial: String(i + 1).padStart(4, "0"),
+      secret: "HC" + ((i * 7919 + 104729) % 900000 + 100000).toString(36).toUpperCase(),
+    }));
   const displayJars = displayBottles;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -615,11 +869,10 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
                   key={opt.val}
                   type="button"
                   onClick={() => setJarSize(opt.val)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    jarSize === opt.val
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${jarSize === opt.val
                       ? "bg-amber-600 text-white shadow-xs"
                       : "bg-white border border-gray-200 text-gray-700 hover:border-amber-300"
-                  }`}
+                    }`}
                 >
                   {opt.label}
                 </button>
@@ -711,6 +964,7 @@ export function BatchTable({
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bottlingBatch, setBottlingBatch] = useState<any | null>(null);
+  const [labTestBatch, setLabTestBatch] = useState<any | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const filtered = filterFn ? batches.filter(filterFn) : batches;
 
@@ -783,6 +1037,19 @@ export function BatchTable({
                 (t.result || "").toUpperCase() === "PASS" ||
                 (t.result || "").toUpperCase() === "PASSED"
             ));
+
+        // Check if sample lab test was requested and awaiting lab response
+        const isTestRequested =
+          !isLabPassed &&
+          (batch.status === "TESTING" ||
+            batch.status === "TEST_REQUESTED" ||
+            batch.events?.some(
+              (e: any) =>
+                e.stage === "TEST_REQUESTED" ||
+                e.stage === "TESTING" ||
+                e.stage === "LAB_SAMPLE"
+            ) ||
+            batch.lineageNodes?.some((n: any) => n.nodeType === "LAB_SAMPLE"));
 
         // 2. Factory Processing Complete check (Cold Micro-Filtration & Settling)
         const isProcessingCompleted =
@@ -881,14 +1148,33 @@ export function BatchTable({
                           </button>
                         )}
 
-                        {/* Request Lab Test (if not yet passed) */}
-                        {!isLabPassed && (
-                          <TransferButton
-                            batch={batch}
-                            user={user}
-                            onDone={onRefresh}
-                            label="Request Lab Test 🧪"
-                          />
+                        {/* Lab Test Status & Action */}
+                        {isLabPassed ? (
+                          <span
+                            className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
+                            title="Sample quality test passed and certified by accredited laboratory"
+                          >
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Lab Certified</span>
+                          </span>
+                        ) : isTestRequested ? (
+                          <span
+                            className="px-2.5 py-1 text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
+                            title="Sample sent to laboratory — awaiting test report & blockchain anchoring"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
+                            <span>Sample Under Testing</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setLabTestBatch(batch)}
+                            className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Send honey sample to accredited lab for KVIC quality testing"
+                          >
+                            <FlaskConical className="w-3.5 h-3.5 text-purple-700" />
+                            <span>Send Sample to Lab</span>
+                          </button>
                         )}
 
                         {/* Bottling Studio: ONLY when sample lab test passed AND factory processing complete! */}
@@ -1037,6 +1323,16 @@ export function BatchTable({
         );
       })}
 
+      {labTestBatch && (
+        <RequestLabTestModal
+          batch={labTestBatch}
+          user={user}
+          isOpen={!!labTestBatch}
+          onClose={() => setLabTestBatch(null)}
+          onDone={onRefresh}
+        />
+      )}
+
       {bottlingBatch && (
         <BottlingStudioModal
           batch={bottlingBatch}
@@ -1049,7 +1345,7 @@ export function BatchTable({
 
 // ── Processed Batches with QR Generator ──
 function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; user: any; onRefresh: () => void }) {
-  const processed = batches.filter((b) => 
+  const processed = batches.filter((b) =>
     ["TESTED", "QUALITY_TESTED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status) &&
     !isPendingForUser(b, user.id) &&
     isOwner(b, user.id)
@@ -1282,7 +1578,7 @@ function RetailInventoryPage({ batches, user, onRefresh }: { batches: any[]; use
                     setBusy(false);
                     return;
                   }
-                  
+
                   if (currentOwner.toLowerCase() !== signerAddress.toLowerCase()) {
                     alert(`❌ You are not the current owner of this batch on the blockchain.\nPlease accept the pending transfer first!`);
                     setBusy(false);
@@ -1290,9 +1586,9 @@ function RetailInventoryPage({ batches, user, onRefresh }: { batches: any[]; use
                   }
 
                   if (Number(status) !== 5) { // 5 is Retail
-                     alert(`❌ Batch is not in the correct 'Retail' stage on the blockchain.\nIt is currently in stage ${Number(status)}.\n(This happened due to the old dropdown bug). Please create a new batch to test this flow.`);
-                     setBusy(false);
-                     return;
+                    alert(`❌ Batch is not in the correct 'Retail' stage on the blockchain.\nIt is currently in stage ${Number(status)}.\n(This happened due to the old dropdown bug). Please create a new batch to test this flow.`);
+                    setBusy(false);
+                    return;
                   }
 
                   const billHash = ethers.id(billNumber);
@@ -1521,31 +1817,28 @@ function FilteredListPage({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => setActiveFilter("ALL")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-              activeFilter === "ALL"
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "ALL"
                 ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-2xs border border-amber-600/30"
                 : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
-            }`}
+              }`}
           >
             All ({baseBatches.length})
           </button>
           <button
             onClick={() => setActiveFilter("PENDING")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-              activeFilter === "PENDING"
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "PENDING"
                 ? "bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-2xs border border-amber-700/30"
                 : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
-            }`}
+              }`}
           >
             Pending Actions ({pendingActionsCount})
           </button>
           <button
             onClick={() => setActiveFilter("HIGH_VOLUME")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-              activeFilter === "HIGH_VOLUME"
+            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${activeFilter === "HIGH_VOLUME"
                 ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-2xs border border-amber-600/30"
                 : "text-gray-600 hover:bg-amber-50 hover:text-amber-900"
-            }`}
+              }`}
           >
             High Volume (&ge;5 KG)
           </button>
@@ -1581,9 +1874,9 @@ function isPendingForUser(b: any, userId: string | number) {
 export function isOwner(batch: any, userId: string | number) {
   const events = batch.events || [];
   if (events.length === 0) return batch.beekeeperId === userId;
-  
+
   const lastEvent = events[events.length - 1];
-  
+
   if (lastEvent.stage === "PENDING_TRANSFER") {
     if (events.length >= 2) {
       return events[events.length - 2].actorId === userId;
@@ -1593,20 +1886,20 @@ export function isOwner(batch: any, userId: string | number) {
 
   // If the last event was done by a LAB, ownership belongs to the actor BEFORE the lab
   if (lastEvent.stage === "QUALITY_TESTED" || lastEvent.stage === "TEST_REQUESTED" || lastEvent.stage === "LAB_TESTING") {
-     // Find the last event that wasn't a lab event
-     const nonLabEvent = [...events].reverse().find(e => 
-       e.stage !== "QUALITY_TESTED" && e.stage !== "TEST_REQUESTED" && e.stage !== "LAB_TESTING"
-     );
-     if (nonLabEvent) {
-       // If the non-lab event was PENDING_TRANSFER, the owner is the actor before that
-       if (nonLabEvent.stage === "PENDING_TRANSFER") {
-          const preTransferIndex = events.indexOf(nonLabEvent) - 1;
-          if (preTransferIndex >= 0) return events[preTransferIndex].actorId === userId;
-          return batch.beekeeperId === userId;
-       }
-       return nonLabEvent.actorId === userId;
-     }
-     return batch.beekeeperId === userId;
+    // Find the last event that wasn't a lab event
+    const nonLabEvent = [...events].reverse().find(e =>
+      e.stage !== "QUALITY_TESTED" && e.stage !== "TEST_REQUESTED" && e.stage !== "LAB_TESTING"
+    );
+    if (nonLabEvent) {
+      // If the non-lab event was PENDING_TRANSFER, the owner is the actor before that
+      if (nonLabEvent.stage === "PENDING_TRANSFER") {
+        const preTransferIndex = events.indexOf(nonLabEvent) - 1;
+        if (preTransferIndex >= 0) return events[preTransferIndex].actorId === userId;
+        return batch.beekeeperId === userId;
+      }
+      return nonLabEvent.actorId === userId;
+    }
+    return batch.beekeeperId === userId;
   }
 
   return lastEvent.actorId === userId;
@@ -1779,8 +2072,8 @@ export default function SupplyChainDashboard() {
           description="Batches successfully delivered and received by retailers."
           batches={batches}
           user={user}
-          filterFn={(b) => 
-            (b.status === "RETAIL" || b.status === "COMPLETED") && 
+          filterFn={(b) =>
+            (b.status === "RETAIL" || b.status === "COMPLETED") &&
             b.events?.some((e: any) => e.actorId === user.id)
           }
           emptyMessage="No completed dispatches yet."

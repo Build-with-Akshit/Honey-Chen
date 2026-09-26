@@ -301,13 +301,14 @@ export default function BeekeeperBatchesPage() {
     setTransferring(true);
     setTransferError(null);
 
+    let contract: any = null;
     try {
       setTransferStep("CHECKING_LEDGER");
       setTransferStepMessage("Preparing…");
 
       const { getContractWithSigner } = await import("@/lib/blockchain");
       const { ethers } = await import("ethers");
-      const contract = await getContractWithSigner();
+      contract = await getContractWithSigner();
 
       // Check on-chain existence and transfer readiness
       const exists = await contract.doesBatchExist(batchId);
