@@ -1983,7 +1983,7 @@ export default function SupplyChainDashboard() {
     if (slug === "pending") {
       return <LabTestingPage batches={batches} user={user} onRefresh={refresh} />;
     }
-    if (slug === "results" || slug === "certificates") {
+    if (slug === "results") {
       return <LabTestResultsPage batches={batches} user={user} onRefresh={refresh} />;
     }
   }

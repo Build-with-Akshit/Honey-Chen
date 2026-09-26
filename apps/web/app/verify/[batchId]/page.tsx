@@ -9,6 +9,7 @@ import { honeyApi } from "@/lib/api";
 import AppIcon from "@/components/icons/AppIcon";
 import { QRCodeSVG } from "qrcode.react";
 import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
+import BeeLoader from "@/components/ui/BeeLoader";
 
 export default function StakeholderVerifyPage() {
   const params = useParams();
@@ -210,20 +211,7 @@ export default function StakeholderVerifyPage() {
   }, [data?.journey]);
 
   if (loading || authLoading) {
-    return (
-      <div className="mx-auto min-h-[100dvh] w-full max-w-4xl px-4 py-12">
-        <div className="skeleton h-8 w-48 rounded-xl mb-6" />
-        <div className="card space-y-4 p-8">
-          <div className="skeleton h-6 w-1/3 rounded" />
-          <div className="skeleton h-24 w-full rounded-2xl" />
-          <div className="grid grid-cols-3 gap-4">
-            <div className="skeleton h-16 rounded-xl" />
-            <div className="skeleton h-16 rounded-xl" />
-            <div className="skeleton h-16 rounded-xl" />
-          </div>
-        </div>
-      </div>
-    );
+    return <BeeLoader label="Verifying Honey Batch on Blockchain..." />;
   }
 
   // ── Error / Batch Not Found View ──

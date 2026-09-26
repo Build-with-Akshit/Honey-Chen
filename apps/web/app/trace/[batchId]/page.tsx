@@ -9,17 +9,9 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
 import BranchingLineageTree from "@/components/supply-chain/BranchingLineageTree";
-import dynamic from "next/dynamic";
+import BeeLoader from "@/components/ui/BeeLoader";
 
-const ScanLocationMap = dynamic(() => import("@/components/ScanLocationMap"), {
-  ssr: false,
-  loading: () => (
-    <div className="h-64 w-full rounded-2xl bg-amber-50/50 border border-amber-200 animate-pulse flex flex-col items-center justify-center text-xs text-amber-800 gap-2">
-      <span className="w-5 h-5 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
-      <span>Loading High-Precision GPS Map…</span>
-    </div>
-  ),
-});
+
 
 function StatusGlyph({
   state,
@@ -402,21 +394,7 @@ export default function ConsumerTracePage() {
   }, [speaking, isTampered, isHi, data, stopSpeech]);
 
   if (loading && !data) {
-    return (
-      <div className="mx-auto min-h-[100dvh] w-full max-w-[480px] px-4 py-10" aria-busy="true">
-        <div className="skeleton h-8 w-28 rounded-lg" />
-        <div className="card mt-6 space-y-4 text-center p-6">
-          <div className="skeleton mx-auto h-16 w-16 rounded-full" />
-          <div className="skeleton h-7 w-3/4 mx-auto rounded-md" />
-          <div className="skeleton h-4 w-1/2 mx-auto rounded-md" />
-        </div>
-        <div className="card mt-4 space-y-3 p-5">
-          <div className="skeleton h-4 w-full rounded" />
-          <div className="skeleton h-4 w-2/3 rounded" />
-          <div className="skeleton h-4 w-4/5 rounded" />
-        </div>
-      </div>
-    );
+    return <BeeLoader label="Loading Honey Passport..." />;
   }
 
   if (error || !data) {
@@ -784,49 +762,6 @@ export default function ConsumerTracePage() {
         </div>
       </section>
 
-      {/* ── Real-World GPS Telemetry & High-Resolution Map ── */}
-      {(data.scanCoords?.latitude && data.scanCoords?.longitude) || (geoCoordinates?.latitude && geoCoordinates?.longitude) ? (
-        <section className="mt-4">
-          <ScanLocationMap
-            latitude={data.scanCoords?.latitude ?? geoCoordinates!.latitude}
-            longitude={data.scanCoords?.longitude ?? geoCoordinates!.longitude}
-            accuracy={data.scanCoords?.accuracy ?? geoCoordinates?.accuracy}
-            batchId={data.batchId}
-            bottleSerial={searchParams.get("j") || data.bottleCheck?.serial || data.jarCheck?.serial || undefined}
-            scanCount={data.bottleScanTelemetry?.scanCount || data.bottleCheck?.scannedCount || data.jarCheck?.scannedCount || 1}
-            timestamp={new Date().toISOString()}
-            locationName={data.scannedLocation}
-          />
-        </section>
-      ) : (
-        <section className="mt-4 bg-gradient-to-r from-amber-50 to-orange-50/70 rounded-2xl border border-amber-200/90 p-4 flex items-center justify-between gap-3 text-xs shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-900 flex items-center justify-center font-bold text-sm shrink-0">
-              📍
-            </div>
-            <div>
-              <p className="font-bold text-gray-900 leading-snug">
-                {isHi ? "सटीक जीपीएस स्थान जांच" : "High-Precision GPS Telemetry"}
-              </p>
-              <p className="text-[11px] text-gray-500">
-                {geoStatus === "PROMPTING"
-                  ? (isHi ? "डिवाइस से स्थान अनुमति ली जा रही है..." : "Requesting GPS permission from device…")
-                  : (isHi
-                      ? "सटीक स्थान (सड़क या भवन स्तर) देखने हेतु जीपीएस सक्षम करें"
-                      : "Pinpoint exact scan location (building or street level precision)")}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => requestHighPrecisionLocation()}
-            className="shrink-0 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-xl text-xs transition-all cursor-pointer shadow-xs"
-          >
-            {geoStatus === "PROMPTING" ? "Locating…" : "Enable GPS"}
-          </button>
-        </section>
-      )}
 
       {/* ── Every Bottle's Full Truth (Farmer & Flora Details) ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3.5">

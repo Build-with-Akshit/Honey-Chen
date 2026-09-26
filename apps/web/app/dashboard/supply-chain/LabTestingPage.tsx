@@ -2,6 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { FlaskConical } from "lucide-react";
 
 
+function getSampleSize(batch: any): string {
+  if (!batch) return "100 ml";
+  const testEvent = batch.events?.find((e: any) => e.stage === "TEST_REQUESTED");
+  const match = testEvent?.notes?.match(/(\d+\s*(?:ml|g|kg|l))/i);
+  return match ? match[0] : "100 ml";
+}
+
 export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; user: any; onRefresh: () => void }) {
   const [testModal, setTestModal] = useState<{ open: boolean; batch: any }>({ open: false, batch: null });
   const [file, setFile] = useState<File | null>(null);
@@ -156,8 +163,10 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
             pendingBatches.map((batch: any) => (
                <div key={batch.id} className="p-5 flex justify-between items-center">
                  <div>
-                   <span className="font-mono text-sm font-bold text-amber-800">{batch.batchId}</span>
-                   <p className="text-xs text-gray-500">Flora: {batch.honeyType} | Qty: {batch.quantity}</p>
+                   <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-mono font-bold text-gray-900">{batch.batchId}</span>
+                   <p className="text-xs text-gray-500 mt-0.5">
+                     Flora: {batch.honeyType || "Mixed Flora"} | Sample Size: <span className="font-semibold text-purple-700">{getSampleSize(batch)}</span> | Batch Qty: {batch.quantity} KG
+                   </p>
                  </div>
                  <button 
                    onClick={() => setTestModal({ open: true, batch })}
@@ -183,7 +192,13 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
         >
           <div ref={testModalRef} className="bg-white rounded-2xl p-6 w-full max-w-md my-auto max-h-[94vh] flex flex-col overflow-y-auto animate-in zoom-in-95 duration-150">
             <h2 className="text-lg font-bold mb-1">Submit CBRTI Lab Test for {testModal.batch?.batchId}</h2>
-            <p className="text-xs text-gray-500 mb-4">Central Bee Research & Training Institute (CBRTI Pune) • Evaluated to FSSAI Limits</p>
+            <p className="text-xs text-gray-500 mb-3">Central Bee Research & Training Institute (CBRTI Pune) • Evaluated to FSSAI Limits</p>
+
+            <div className="flex items-center justify-between bg-purple-50/70 border border-purple-200/60 rounded-xl px-3 py-2 mb-4 text-xs">
+              <span className="text-gray-600">Flora: <strong className="text-gray-800">{testModal.batch?.honeyType || "Mixed Flora"}</strong></span>
+              <span className="text-purple-800 font-semibold">Sample Size: {getSampleSize(testModal.batch)}</span>
+              <span className="text-gray-500">Batch Qty: <strong className="text-gray-700">{testModal.batch?.quantity} KG</strong></span>
+            </div>
             
             <div className="space-y-4">
               <div>

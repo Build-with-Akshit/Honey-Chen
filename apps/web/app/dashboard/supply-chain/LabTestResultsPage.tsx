@@ -225,8 +225,8 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
               onClick={() => setActiveFilter("FAIL")}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                 activeFilter === "FAIL"
-                  ? "bg-rose-700 text-white shadow-2xs"
-                  : "text-gray-600 hover:bg-rose-50 hover:text-rose-900"
+                  ? "bg-red-600 text-white shadow-2xs"
+                : "text-gray-600 hover:bg-red-50 hover:text-red-900"
               }`}
             >
               Flagged ({failedCount})
@@ -268,8 +268,8 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Batch ID */}
-                    <div className="flex items-center gap-1.5 bg-amber-50/70 border border-amber-200/80 px-2.5 py-1 rounded-lg">
-                      <span className="font-mono text-xs font-bold text-amber-900">{batchId}</span>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-mono font-bold text-gray-900">
+                      <span>{batchId}</span>
                       <button
                         onClick={() => handleCopy(batchId, `batch-${batchId}`)}
                         className="text-gray-400 hover:text-gray-700 transition-colors ml-0.5 cursor-pointer"
@@ -290,8 +290,8 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                         <span>CBRTI Test Passed</span>
                       </span>
                     ) : (
-                      <span className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs">
-                        <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                      <span className="px-2.5 py-1 text-xs font-semibold text-red-800 bg-red-50 border border-red-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs">
+                        <AlertCircle className="w-3.5 h-3.5 text-red-600" />
                         <span>CBRTI Test Failed</span>
                       </span>
                     )}
@@ -350,9 +350,9 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                     </p>
                   </div>
                   <div>
-                    <span className="text-gray-400 block text-[11px]">Intake Volume:</span>
+                    <span className="text-gray-400 block text-[11px]">Tested Sample:</span>
                     <p className="font-semibold text-gray-800 mt-0.5">
-                      {batch.quantity} KG
+                      100 ml <span className="text-gray-400 font-normal">({batch.quantity} KG batch)</span>
                     </p>
                   </div>
                   <div>
@@ -378,7 +378,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                   <div className="flex items-center justify-between mb-2.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5">
                       <FlaskConical size={13} className="text-purple-600" />
-                      Analytical Parameters & Purity Analysis
+                      Scientific Parameters Analysis
                     </span>
                     <span className="text-[10px] font-medium text-slate-400">
                       Evaluated to FSSAI Limits
