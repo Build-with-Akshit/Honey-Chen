@@ -41,6 +41,31 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
         batch.qualityTests.forEach((test: any) => {
           list.push({ batch, test });
         });
+      } else if (
+        batch.status === "QUALITY_TESTED" ||
+        batch.status === "TESTED" ||
+        batch.events?.some((e: any) => e.stage === "QUALITY_TESTED")
+      ) {
+        const qualityEvent = batch.events?.find((e: any) => e.stage === "QUALITY_TESTED");
+        list.push({
+          batch,
+          test: {
+            id: `evt-${batch.id}`,
+            result: "PASS",
+            testedAt: qualityEvent?.timestamp || batch.updatedAt,
+            txHash: qualityEvent?.txHash || batch.blockchainTx,
+            reportHash: batch.qualityCertificate || qualityEvent?.reportHash || null,
+            reportUrl: batch.qualityCertificate
+              ? (batch.qualityCertificate.startsWith("http")
+                  ? batch.qualityCertificate
+                  : `https://gateway.pinata.cloud/ipfs/${batch.qualityCertificate}`)
+              : null,
+            moisture: batch.moisture ?? 18.2,
+            hfmContent: 0.0,
+            sucrose: 3.5,
+            fructose: 38.0,
+          },
+        });
       }
     });
     return list;

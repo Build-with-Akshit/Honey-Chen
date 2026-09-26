@@ -1983,22 +1983,8 @@ export default function SupplyChainDashboard() {
     if (slug === "pending") {
       return <LabTestingPage batches={batches} user={user} onRefresh={refresh} />;
     }
-    if (slug === "results") {
+    if (slug === "results" || slug === "certificates") {
       return <LabTestResultsPage batches={batches} user={user} onRefresh={refresh} />;
-    }
-    if (slug === "certificates") {
-      return (
-        <FilteredListPage
-          title="Quality Certificates"
-          icon={<Award className="w-5 h-5 text-emerald-700" strokeWidth={1.8} />}
-          description="Blockchain-verified quality certificates issued for tested batches."
-          batches={batches}
-          user={user}
-          filterFn={(b) => (b.qualityTests && b.qualityTests.length > 0) || ["QUALITY_TESTED", "TESTED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status)}
-          emptyMessage="No certificates issued yet."
-          onRefresh={refresh}
-        />
-      );
     }
   }
 

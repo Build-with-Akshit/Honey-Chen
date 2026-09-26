@@ -103,7 +103,6 @@ const NAV_ITEMS: Record<
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Pending Tests", labelKey: "nav.pendingTests", path: "/dashboard/supply-chain/pending", icon: FlaskConical },
     { label: "Test Results", labelKey: "nav.testResults", path: "/dashboard/supply-chain/results", icon: FileText },
-    { label: "Certificates", labelKey: "nav.certificates", path: "/dashboard/supply-chain/certificates", icon: BadgeCheck },
   ],
   DISTRIBUTOR: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
