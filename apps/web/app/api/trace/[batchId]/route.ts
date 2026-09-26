@@ -3,6 +3,7 @@ import {
   getOnChainBatch,
   getOnChainHistory,
   verifyBatchHash,
+  computeMetadataHash,
   getOnChainPackagingInfo,
   verifyBottleUnitOnChain,
   getBottleScanInfoOnChain,
@@ -33,13 +34,14 @@ export async function GET(
         beekeeper: true,
         hive: {
           include: {
+            cluster: true,
             sensorReadings: {
               orderBy: { timestamp: "desc" },
               take: 1,
             },
           },
         },
-        hives: { include: { hive: true } },
+        hives: { include: { hive: { include: { cluster: true } } } },
         events: {
           include: { actor: true },
           orderBy: { timestamp: "asc" },
@@ -110,6 +112,7 @@ export async function GET(
       location = "Localhost (Dev Scan)";
     }
     let anomalyWarning = false;
+    let anomalyReason: string | null = null;
 
     if (dbBatch) {
       try {
@@ -129,12 +132,16 @@ export async function GET(
           },
           select: { ipAddress: true, location: true, scannedAt: true },
           orderBy: { scannedAt: "desc" },
-          take: 10,
+          take: 20,
         });
 
         const uniqueIps = new Set(recentScans.map((s) => s.ipAddress));
         if (uniqueIps.size > 5) {
           anomalyWarning = true;
+          anomalyReason = `High scan velocity detected: scanned from ${uniqueIps.size} distinct IP locations within 24 hours.`;
+        } else if (recentScans.length > 25) {
+          anomalyWarning = true;
+          anomalyReason = `Abnormally high scan frequency (${recentScans.length} scans in 24 hours). Possible label duplicate.`;
         }
       } catch (scanErr) {
         console.warn("Scan recording error:", scanErr);
@@ -159,25 +166,36 @@ export async function GET(
             status: "INVALID",
             message: "Unit serial number not found in this batch.",
           };
+          anomalyWarning = true;
+          anomalyReason = "Bottle unit serial number is not registered for this batch.";
         } else if (jarSecret && bottle.secret.toUpperCase() !== jarSecret.trim().toUpperCase()) {
           jarCheck = {
             serial: cleanSerial,
             status: "INVALID",
             message: "Security code under bottle cap does not match.",
           };
+          anomalyWarning = true;
+          anomalyReason = "Security code under bottle cap does not match official registry.";
         } else {
           const newCount = bottle.scannedCount + 1;
           await prisma.bottleUnit.update({
             where: { id: bottle.id },
             data: { scannedCount: newCount, lastScannedAt: new Date() },
           });
+          const isHighScan = newCount > 3;
+          if (isHighScan) {
+            anomalyWarning = true;
+            anomalyReason = `This individual bottle code has been scanned ${newCount} times. Suspected duplicate QR sticker.`;
+          }
           jarCheck = {
             serial: cleanSerial,
-            status: newCount === 1 ? "OK" : "RESCAN",
+            status: newCount === 1 ? "OK" : isHighScan ? "CLONE_SUSPECTED" : "RESCAN",
             scannedCount: newCount,
             message:
               newCount === 1
                 ? "First time opened! Factory tamper-seal genuine."
+                : isHighScan
+                ? `Previously scanned ${newCount - 1} times across different devices. Potential duplicate.`
                 : `Previously verified ${newCount - 1} times.`,
           };
         }
@@ -254,7 +272,6 @@ export async function GET(
         }
 
         // Fetch on-chain bottle scan telemetry (scanCount, firstScanTimestamp, lastLocation)
-        let bottleScanTelemetry = null;
         try {
           bottleScanTelemetry = await getBottleScanInfoOnChain(decodedBatchId, cleanSerial);
         } catch (e) {}
@@ -272,43 +289,145 @@ export async function GET(
     }
 
     // 5. Verification Verdict & Trust Score Calculation
-    const isTampered = Boolean(dbBatch?.notes && dbBatch.notes.includes("[TAMPER_BACKUP:"));
-    const isRecalled = Boolean(
-      dbBatch?.status === "RECALLED" ||
-      (dbBatch?.notes && dbBatch.notes.includes("[RECALL_NOTICE:"))
-    );
+    const hiveCodes =
+      dbBatch?.hives && dbBatch.hives.length > 0
+        ? dbBatch.hives.map((bh) => bh.hive.hiveCode)
+        : dbBatch?.hive?.hiveCode
+          ? [dbBatch.hive.hiveCode]
+          : [];
 
-    let trustScore = 95;
-    if (isTampered || isRecalled) {
-      trustScore = 0;
-    } else if (anomalyWarning) {
-      trustScore = Math.max(40, trustScore - 30);
-    } else if (jarCheck && jarCheck.status === "INVALID") {
-      trustScore = Math.max(30, trustScore - 40);
-    } else if (onChainVerified) {
-      trustScore = 98;
+    let currentDataHash = "";
+    if (dbBatch) {
+      currentDataHash = computeMetadataHash({
+        batchId: dbBatch.batchId,
+        hiveCode:
+          dbBatch.hashVersion >= 2
+            ? hiveCodes
+            : dbBatch.hive?.hiveCode || hiveCodes[0] || "UNKNOWN",
+        quantity: (dbBatch.quantity || 0).toString(),
+        honeyType: dbBatch.honeyType || "Natural Flora Honey",
+        hashVersion: dbBatch.hashVersion,
+      });
     }
 
-    // Build Consumer-Friendly Response
+    let hashMatch = false;
+    if (onChainBatch) {
+      if (currentDataHash) {
+        try {
+          const verifyResult = await verifyBatchHash(decodedBatchId, currentDataHash);
+          hashMatch = verifyResult.verified;
+        } catch (e) {
+          hashMatch = onChainBatch.metadataHash?.toLowerCase() === currentDataHash.toLowerCase();
+        }
+      }
+    } else if (dbBatch?.metadataHash) {
+      hashMatch = dbBatch.metadataHash.toLowerCase() === currentDataHash.toLowerCase();
+    } else {
+      hashMatch = !dbBatch?.notes?.includes("[TAMPER_BACKUP:");
+    }
+
+    const notesStr = dbBatch?.notes || "";
+    const tamperMatch = notesStr.match(/\[TAMPER_BACKUP:(\{.*?\})\]/);
+    const recallMatch = notesStr.match(/\[RECALL_NOTICE:(\{.*?\})\]/);
+
+    let recallDetails: any = null;
+    if (recallMatch) {
+      try {
+        recallDetails = JSON.parse(recallMatch[1]);
+      } catch (e) {}
+    }
+
+    const isRecalled = dbBatch?.status === "RECALLED" || !!recallMatch;
+    const isTampered = !hashMatch || !!tamperMatch;
+    const recallReason = recallDetails?.reason || (isRecalled ? "Official batch safety recall active." : null);
+
     const firstTest = dbBatch?.qualityTests?.[0];
+    const isQualityPassed = firstTest && (firstTest.result === "PASS" || firstTest.result === "PASSED");
+
+    // Dynamic trust score factors
+    let trustScore = 0;
+    if (isTampered || isRecalled) {
+      trustScore = 0;
+    } else {
+      let score = 0;
+      // 1. Blockchain settlement & hash integrity (30 pts max)
+      if (onChainVerified && hashMatch) score += 30;
+      else if (dbBatch?.metadataHash && hashMatch) score += 20;
+      else if (dbBatch?.blockchainTx) score += 15;
+      else score += 10;
+
+      // 2. Lab certification (35 pts max — critical gate for honey purity)
+      if (isQualityPassed) {
+        score += 35;
+      } else if (firstTest && (firstTest.result === "FAIL" || firstTest.result === "FAILED")) {
+        score -= 25; // Severe penalty for failed lab test
+      }
+
+      // 3. Supply chain milestone coverage (20 pts max)
+      const eventCount = dbBatch?.events?.length || 0;
+      score += Math.min(20, eventCount * 4);
+
+      // 4. Origin & Beekeeper verified (15 pts max)
+      if (dbBatch?.beekeeper?.isVerified) score += 10;
+      else if (dbBatch?.beekeeper) score += 5;
+      if (dbBatch?.location || dbBatch?.hive?.location) score += 5;
+
+      // Deduct for anomalies
+      if (anomalyWarning) {
+        score = Math.min(45, score - 35);
+      }
+      if (jarCheck && (jarCheck.status === "INVALID" || jarCheck.status === "CLONE_SUSPECTED")) {
+        score = Math.min(30, score - 40);
+      }
+
+      // STRICT AUTHENTICITY GATE:
+      // If lab test has NOT happened or is pending, chemical purity cannot be verified.
+      // Therefore, trust score can NEVER exceed 45% (amber warning zone, never green)!
+      if (!isQualityPassed) {
+        score = Math.min(45, score);
+      } else if (eventCount < 3) {
+        // If lab passed but bottle hasn't finished retail custody journey, cap at 65%
+        score = Math.min(65, score);
+      }
+
+      trustScore = Math.max(10, Math.min(100, score));
+    }
+
+    const eventCount = dbBatch?.events?.length || 0;
+    const isFullyVerified = Boolean(
+      !isTampered &&
+      !isRecalled &&
+      !anomalyWarning &&
+      isQualityPassed &&
+      eventCount >= 3 &&
+      trustScore >= 70 &&
+      (onChainVerified ? hashMatch : true)
+    );
+
+    // Build Consumer-Friendly Response
     const responsePayload = {
-      verified: !isTampered && !isRecalled,
+      verified: isFullyVerified,
+      blockchainVerified: onChainVerified ? hashMatch : (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
+      isLabTested: Boolean(isQualityPassed),
+      isJourneyComplete: eventCount >= 3,
       batchId: decodedBatchId,
-      honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || "Pure Raw Honey",
-      quantityKg: dbBatch?.quantity ? Number(dbBatch.quantity) : ((onChainBatch as any)?.quantity || 18.5),
+      honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || dbBatch?.hive?.flowerSource || "Flora Honey",
+      quantityKg: dbBatch?.quantity ? Number(dbBatch.quantity) : ((onChainBatch as any)?.quantity ? Number((onChainBatch as any).quantity) : null),
       harvestDate: dbBatch?.harvestDate
         ? new Date(dbBatch.harvestDate).toISOString().split("T")[0]
-        : "2026-09-17",
-      originLocation: dbBatch?.location || (onChainBatch as any)?.originLocation || "Certified KVIC Apiary",
+        : dbBatch?.createdAt
+        ? new Date(dbBatch.createdAt).toISOString().split("T")[0]
+        : null,
+      originLocation: dbBatch?.location || dbBatch?.hive?.location || (onChainBatch as any)?.originLocation || "Apiary Location",
       beekeeper: {
-        name: dbBatch?.beekeeper?.name || "Verified Beekeeper",
-        cluster: (dbBatch as any)?.hive?.cluster?.name || "KVIC Apiary Cluster",
+        name: dbBatch?.beekeeper?.name || "Registered Beekeeper",
+        cluster: dbBatch?.hive?.cluster?.name || (dbBatch?.hives?.[0]?.hive?.cluster?.name) || null,
         phone: dbBatch?.beekeeper?.phone || null,
-        rating: 4.9,
+        isVerified: dbBatch?.beekeeper?.isVerified || false,
       },
       quality: {
         tested: Boolean(dbBatch?.qualityTests && dbBatch.qualityTests.length > 0),
-        status: firstTest?.result || "PENDING_LAB_VERIFICATION",
+        status: firstTest?.result || "PENDING",
         labName: firstTest?.lab?.name || null,
         moisture: firstTest?.moisture ? Number(firstTest.moisture) : null,
         fructose: firstTest?.fructose ? Number(firstTest.fructose) : null,
@@ -320,23 +439,24 @@ export async function GET(
       trustScore,
       tampered: isTampered,
       recalled: isRecalled,
-      recallReason: isRecalled ? "Product anomaly detected via post-market NMR / C4 testing." : null,
+      recallReason,
       anomalyWarning,
+      anomalyReason,
       bottleCheck: jarCheck,
       jarCheck,
       blockchain: {
-        verified: onChainVerified || (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
+        verified: (onChainVerified && hashMatch) || (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
         contractAddress: CONTRACT_ADDRESS,
         network: "Sepolia Ethereum Testnet",
-        txHash: dbBatch?.blockchainTx || "0x022487c1df8519be62d6c1df36d497cb8ee6a4a29e5696791ae0eece25f84951",
-        metadataHash: dbBatch?.metadataHash || "0x6d890Bd4fABB2B26485276AE4714593f6d75fE2F",
+        txHash: dbBatch?.blockchainTx || null,
+        metadataHash: dbBatch?.metadataHash || currentDataHash || null,
       },
       journey: (dbBatch?.events || []).map((e) => ({
         stage: e.stage,
         timestamp: e.timestamp,
-        location: e.location || "Haryana, India",
+        location: e.location || dbBatch?.location || "Supply Chain Node",
         notes: e.notes ? e.notes.replace(/\[(TAMPER_BACKUP|RECALL_NOTICE):\{.*?\}\]/g, "").trim() : "",
-        actorName: e.actor?.name || "KVIC Supply Chain",
+        actorName: e.actor?.name || "Supply Chain Node",
         actorRole: e.actor?.role || "STAKEHOLDER",
         txHash: e.txHash || null,
       })),

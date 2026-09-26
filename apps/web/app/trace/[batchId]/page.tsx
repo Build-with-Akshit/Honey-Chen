@@ -32,8 +32,8 @@ function StatusGlyph({
   if (state === "ok")
     return (
       <span
-        className="flex items-center justify-center shadow-sm"
-        style={{ ...s, borderRadius: "9999px", background: "var(--ink)", color: "var(--paper)" }}
+        className="flex items-center justify-center shadow-md"
+        style={{ ...s, borderRadius: "9999px", background: "linear-gradient(135deg, #10b981, #059669)", color: "#ffffff" }}
         aria-hidden
       >
         <AppIcon name="check" size={size * 0.55} ariaLabel="" />
@@ -42,8 +42,8 @@ function StatusGlyph({
   if (state === "fail")
     return (
       <span
-        className="flex items-center justify-center shadow-sm"
-        style={{ ...s, borderRadius: "22%", background: "#dc2626", color: "#ffffff" }}
+        className="flex items-center justify-center shadow-md"
+        style={{ ...s, borderRadius: "9999px", background: "linear-gradient(135deg, #ef4444, #dc2626)", color: "#ffffff" }}
         aria-hidden
       >
         <AppIcon name="cross" size={size * 0.55} ariaLabel="" />
@@ -52,8 +52,8 @@ function StatusGlyph({
   if (state === "warn")
     return (
       <span
-        className="flex items-center justify-center shadow-sm"
-        style={{ ...s, borderRadius: "9999px", background: "#f59e0b", color: "#ffffff" }}
+        className="flex items-center justify-center shadow-md"
+        style={{ ...s, borderRadius: "9999px", background: "linear-gradient(135deg, #f59e0b, #d97706)", color: "#ffffff" }}
         aria-hidden
       >
         <AppIcon name="warn" size={size * 0.55} ariaLabel="" />
@@ -61,8 +61,8 @@ function StatusGlyph({
     );
   return (
     <span
-      className="flex items-center justify-center"
-      style={{ ...s, borderRadius: "9999px", background: "var(--bg-muted)", color: "var(--ink-soft)" }}
+      className="flex items-center justify-center shadow-sm border-2 border-amber-300"
+      style={{ ...s, borderRadius: "9999px", background: "#fef3c7", color: "#b45309" }}
       aria-hidden
     >
       <AppIcon name="pending" size={size * 0.55} ariaLabel="" />
@@ -248,29 +248,20 @@ export default function ConsumerTracePage() {
 
         if (isTransferCompletion) {
           result.push({
-            type: "TRANSFER_GROUP",
+            type: "TRANSFER",
             initiated: current,
             completed: next,
             status:
               next.stage === "TRANSFER_REJECTED" || next.location?.toLowerCase().includes("rejected")
                 ? "REJECTED"
                 : "ACCEPTED",
-            stage:
-              next.stage === "PROCESSING"
-                ? "PROCESSING"
-                : (next.stage === "DISTRIBUTION" || next.stage === "DISTRIBUTED")
-                ? "DISTRIBUTION"
-                : next.stage === "RETAIL"
-                ? "RETAIL"
-                : next.stage === "COMPLETED"
-                ? "COMPLETED"
-                : next.stage,
+            stage: next.stage,
           });
           i += 2;
           continue;
         } else {
           result.push({
-            type: "TRANSFER_GROUP",
+            type: "TRANSFER",
             initiated: current,
             completed: null,
             status: "PENDING",
@@ -294,7 +285,7 @@ export default function ConsumerTracePage() {
 
         if (isLabTestCompletion) {
           result.push({
-            type: "LAB_TEST_GROUP",
+            type: "LAB_TEST",
             initiated: current,
             completed: next,
             status:
@@ -306,7 +297,7 @@ export default function ConsumerTracePage() {
           continue;
         } else {
           result.push({
-            type: "LAB_TEST_GROUP",
+            type: "LAB_TEST",
             initiated: current,
             completed: null,
             status: "PENDING",
@@ -329,7 +320,56 @@ export default function ConsumerTracePage() {
   const isTampered = !!data?.tampered;
   const isRecalled = !!data?.recalled;
   const inDanger = isTampered || isRecalled;
-  const verdictState = inDanger ? "fail" : data?.verified ? "ok" : "warn";
+  const hasAnomaly =
+    !!data?.anomalyWarning ||
+    data?.bottleCheck?.status === "INVALID" ||
+    data?.jarCheck?.status === "INVALID" ||
+    data?.bottleCheck?.status === "CLONE_SUSPECTED" ||
+    data?.jarCheck?.status === "CLONE_SUSPECTED" ||
+    ((data?.bottleCheck?.scannedCount || data?.jarCheck?.scannedCount || 0) > 3);
+
+  const isLabTested = Boolean(
+    data?.isLabTested ??
+    (data?.quality?.tested && (data?.quality?.status === "PASS" || data?.quality?.status === "PASSED"))
+  );
+  const eventsCount = data?.journey?.length || 0;
+  const isJourneyComplete = Boolean(data?.isJourneyComplete ?? (eventsCount >= 3));
+
+  const rawTrustScore = Number(data?.trustScore || 0);
+  // Without certified lab testing, honey authenticity cannot be verified: strictly capped at 45% (amber warning zone)
+  const trustScore = !isLabTested
+    ? Math.min(45, rawTrustScore || 45)
+    : !isJourneyComplete
+    ? Math.min(65, rawTrustScore)
+    : rawTrustScore;
+
+  // A batch is ONLY truly verified if:
+  // 1. Not in danger (no tampering, no recall)
+  // 2. No anomaly flagged
+  // 3. Blockchain verified
+  // 4. Lab quality certified
+  // 5. Supply chain journey complete (at least 3 milestones)
+  // 6. Trust score >= 70%
+  const isFullyVerified = Boolean(
+    !inDanger &&
+    !hasAnomaly &&
+    data?.verified &&
+    isLabTested &&
+    isJourneyComplete &&
+    trustScore >= 70
+  );
+
+  const isPendingLab = !inDanger && !hasAnomaly && !isLabTested;
+  const isPendingJourney = !inDanger && !hasAnomaly && isLabTested && !isJourneyComplete;
+  const isLowTrust = !inDanger && !hasAnomaly && isLabTested && isJourneyComplete && trustScore < 70;
+
+  const verdictState: "ok" | "fail" | "warn" | "pending" = inDanger
+    ? "fail"
+    : hasAnomaly
+    ? "warn"
+    : isFullyVerified
+    ? "ok"
+    : "pending";
 
   const handleSpeakAlert = useCallback(async () => {
     if (speaking) {
@@ -425,8 +465,35 @@ export default function ConsumerTracePage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[11px] font-bold text-gray-500 bg-amber-50/80 px-2.5 py-1 rounded-lg border border-amber-200/80">
+          <span
+            className={`font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg border ${
+              verdictState === "fail"
+                ? "bg-red-50 text-red-700 border-red-200"
+                : verdictState === "ok"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-amber-50 text-amber-800 border-amber-200"
+            }`}
+          >
             {data.batchId || batchId}
+          </span>
+          <span
+            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+              verdictState === "fail"
+                ? "bg-red-100 text-red-700 border-red-300"
+                : verdictState === "ok"
+                ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                : "bg-amber-100 text-amber-900 border-amber-300"
+            }`}
+          >
+            {verdictState === "fail"
+              ? (isTampered ? (isHi ? "छेड़छाड़" : "Tampered") : (isHi ? "वापस" : "Recalled"))
+              : verdictState === "ok"
+              ? (isHi ? "सत्यापित" : "Verified")
+              : isPendingLab
+              ? (isHi ? "लैब लंबित" : "Lab Pending")
+              : isPendingJourney
+              ? (isHi ? "अधूरा सफर" : "Incomplete")
+              : (isHi ? "विसंगति" : "Anomaly")}
           </span>
         </div>
       </header>
@@ -499,41 +566,193 @@ export default function ConsumerTracePage() {
       )}
 
       {/* ── Verdict Hero Banner ── */}
-      <section className="bg-white rounded-3xl border border-amber-200/90 shadow-sm p-6 text-center relative overflow-hidden">
-        {/* Subtle background glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 bg-amber-400/10 rounded-full blur-2xl pointer-events-none" />
+      <section
+        className={`rounded-3xl border-2 shadow-sm p-6 text-center relative overflow-hidden transition-colors ${
+          verdictState === "fail"
+            ? "border-red-300 bg-gradient-to-b from-red-50/60 via-white to-white"
+            : verdictState === "ok"
+            ? "border-emerald-300 bg-gradient-to-b from-emerald-50/60 via-white to-white"
+            : verdictState === "warn"
+            ? "border-amber-300 bg-gradient-to-b from-amber-50/60 via-white to-white"
+            : "border-amber-200 bg-gradient-to-b from-amber-50/40 via-white to-white"
+        }`}
+      >
+        {/* Dynamic background glow matching status */}
+        <div
+          className={`absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 rounded-full blur-2xl pointer-events-none ${
+            verdictState === "fail"
+              ? "bg-red-500/15"
+              : verdictState === "ok"
+              ? "bg-emerald-500/15"
+              : "bg-amber-500/15"
+          }`}
+        />
 
         <div className="relative flex flex-col items-center">
+          {/* Status Badge Pill above Icon */}
+          <div className="mb-2">
+            {isTampered ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-red-100 text-red-700 border border-red-200 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                <span>{isHi ? "क्रिप्टोग्राफिक विफलता" : "Cryptographic Tamper"}</span>
+              </span>
+            ) : isRecalled ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-red-100 text-red-700 border border-red-200 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                <span>{isHi ? "आधिकारिक रिकॉल आदेश" : "Official Recall Order"}</span>
+              </span>
+            ) : hasAnomaly ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+                <span>{isHi ? "स्कैन विसंगति चेतावनी" : "Scan Anomaly Notice"}</span>
+              </span>
+            ) : isPendingLab ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100/80 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                <span>{isHi ? "सत्यापन अधूरा • लैब प्रतीक्षित" : "Incomplete • Lab Test Pending"}</span>
+              </span>
+            ) : isPendingJourney ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100/80 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                <span>{isHi ? "सत्यापन अधूरा • सफर प्रक्रियाधीन" : "Incomplete • Journey In Transit"}</span>
+              </span>
+            ) : isLowTrust || trustScore < 70 ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100/80 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+                <span>{isHi ? `अधूरा सत्यापन • स्कोर ${trustScore}%` : `Incomplete • Score ${trustScore}%`}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                <span>{isHi ? "पूर्ण ब्लॉकचेन सत्यापित" : "100% Blockchain Verified"}</span>
+              </span>
+            )}
+          </div>
+
           <div className="mb-3">
             <StatusGlyph state={verdictState} size={64} />
           </div>
 
-          <h1 className="text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)] tracking-tight inline-flex items-center justify-center gap-2 flex-wrap">
+          <h1 className="font-[family-name:var(--font-outfit)] tracking-tight text-center">
             {isTampered ? (
-              <>Tampering Detected <AppIcon name="warn" size={22} ariaLabel="" className="text-red-600" /></>
+              <span className="text-2xl font-black text-red-600 block">
+                {isHi ? "डेटा में छेड़छाड़ पाई गई" : "Tampering Detected"}
+              </span>
             ) : isRecalled ? (
-              <>Batch Recalled <AppIcon name="cross" size={22} ariaLabel="" className="text-red-600" /></>
+              <span className="text-2xl font-black text-red-600 block">
+                {isHi ? "बैच वापस लिया गया" : "Batch Recalled"}
+              </span>
+            ) : hasAnomaly ? (
+              <span className="text-2xl font-black text-amber-600 block">
+                {isHi ? "स्कैन विसंगति चिन्हित" : "Scan Anomaly Flagged"}
+              </span>
+            ) : isPendingLab ? (
+              <div className="flex flex-col items-center justify-center text-amber-600 text-center">
+                <span className="text-2xl font-black tracking-tight leading-tight">
+                  {isHi ? "सत्यापन अधूरा" : "Verification Incomplete"}
+                </span>
+                <span className="text-[22px] font-extrabold text-amber-600/95 tracking-tight mt-1 leading-tight">
+                  {isHi ? "लैब टेस्ट लंबित" : "Lab Pending"}
+                </span>
+              </div>
+            ) : isPendingJourney ? (
+              <div className="flex flex-col items-center justify-center text-amber-600 text-center">
+                <span className="text-2xl font-black tracking-tight leading-tight">
+                  {isHi ? "सत्यापन अधूरा" : "Verification Incomplete"}
+                </span>
+                <span className="text-[22px] font-extrabold text-amber-600/95 tracking-tight mt-1 leading-tight">
+                  {isHi ? "सफर प्रक्रियाधीन" : "Journey Incomplete"}
+                </span>
+              </div>
+            ) : isLowTrust || trustScore < 70 ? (
+              <div className="flex flex-col items-center justify-center text-amber-600 text-center">
+                <span className="text-2xl font-black tracking-tight leading-tight">
+                  {isHi ? "सत्यापन अधूरा" : "Verification Incomplete"}
+                </span>
+                <span className="text-[22px] font-extrabold text-amber-600/95 tracking-tight mt-1 leading-tight">
+                  {isHi ? `स्कोर केवल ${trustScore}%` : `Trust Score ${trustScore}%`}
+                </span>
+              </div>
+            ) : !data.verified ? (
+              <span className="text-2xl font-black text-amber-600 block">
+                {isHi ? "सत्यापन प्रतीक्षित" : "Provenance Pending"}
+              </span>
             ) : (
-              <>Genuine Pure Honey <AppIcon name="check" size={22} ariaLabel="" className="text-emerald-600" /></>
+              <span className="text-2xl font-black text-emerald-600 block">
+                {isHi ? "सत्यापित ट्रेसेबिलिटी" : "Traceability Verified"}
+              </span>
             )}
           </h1>
 
-          <p className="text-xs font-semibold text-gray-500 mt-1">
+          <p
+            className={`text-xs font-semibold mt-1.5 max-w-sm leading-relaxed ${
+              verdictState === "fail"
+                ? "text-red-700"
+                : verdictState === "ok"
+                ? "text-emerald-800"
+                : "text-amber-800"
+            }`}
+          >
             {isTampered
-              ? "Cryptographic verification failed — Do not consume"
+              ? (isHi ? "क्रिप्टोग्राफिक हैश मिसमैच — इसका सेवन न करें" : "Cryptographic verification failed — Do not consume")
               : isRecalled
-              ? "Recalled by safety authorities"
-              : "Verified on HoneyChain Blockchain"}
+              ? (data.recallReason || (isHi ? "खाद्य सुरक्षा अधिकारियों द्वारा वापस लिया गया" : "Recalled by safety authorities"))
+              : hasAnomaly
+              ? (data.anomalyReason || (isHi ? "असामान्य स्कैन गतिविधि या डुप्लिकेट कोड का संदेह" : "Unusual scan activity or potential duplicate QR detected"))
+              : isPendingLab
+              ? (isHi ? "लैब गुणवत्ता परीक्षण अभी लंबित है। जब तक लैब टेस्ट पास नहीं होता, पूर्ण सत्यापन नहीं माना जाता।" : "Laboratory quality testing is still pending. Full verification requires certified lab analysis.")
+              : isPendingJourney
+              ? (isHi ? "आपूर्ति श्रृंखला के सभी चरण अभी पूरे नहीं हुए हैं (वर्तमान में ट्रांजिट/प्रक्रियाधीन)।" : "Supply chain milestones are still ongoing (only partial stages recorded so far).")
+              : isLowTrust || trustScore < 70
+              ? (isHi ? `विश्वास स्कोर (${trustScore}%) पूर्ण सत्यापन स्तर (70%+) से कम है।` : `Trust score (${trustScore}%) is below full verification threshold (70%+).`)
+              : !data.verified
+              ? (isHi ? "बैच डेटा हनीचेन लेजर पर पुष्टिकरण हेतु प्रतीक्षित है" : "Batch record is pending settlement on the HoneyChain ledger")
+              : (isHi ? "हनीचेन ब्लॉकचेन पर पूर्ण उत्पत्ति, लैब टेस्ट एवं आपूर्ति श्रृंखला पारदर्शिता सत्यापित" : "Full custody, lab certification & origin transparency verified on HoneyChain ledger")}
           </p>
+
+          {/* Anomaly Callout Box */}
+          {hasAnomaly && !inDanger && (
+            <div className="w-full mt-4 p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200/90 text-left text-xs text-amber-950 flex items-start gap-2.5">
+              <AppIcon name="warn" size={16} ariaLabel="" className="text-amber-600 shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-1">
+                <span className="font-black text-[11px] text-amber-900 uppercase tracking-wider block">
+                  {isHi ? "सुरक्षा चेतावनी: विसंगति पाई गई" : "Security Notice: Telemetry Anomaly"}
+                </span>
+                <p className="text-[11px] text-amber-800 leading-snug">
+                  {data.anomalyReason ||
+                    (data.bottleCheck?.message || data.jarCheck?.message) ||
+                    (isHi
+                      ? "इस क्यूआर कोड पर कई अलग-अलग स्थानों से स्कैन गतिविधि दर्ज की गई है। कृपया पैकेजिंग सील की जांच करें।"
+                      : "Rapid scans from multiple geographic locations or duplicate scan velocity detected. Please inspect the bottle's physical tamper seal.")}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Trust Score Bar */}
           <div className="w-full mt-5 pt-4 border-t border-gray-100 flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-600">
-              Trust & Authenticity
+            <span
+              className={`text-xs font-bold ${
+                isFullyVerified && trustScore >= 70
+                  ? "text-emerald-700"
+                  : !inDanger && trustScore >= 35
+                  ? "text-amber-700"
+                  : "text-red-700"
+              }`}
+            >
+              {isHi ? "विश्वास एवं प्रामाणिकता स्कोर" : "Trust & Authenticity Score"}
             </span>
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-black text-amber-950 font-mono">
-                {data.trustScore}
+              <span
+                className={`text-sm font-black font-mono ${
+                  isFullyVerified && trustScore >= 70
+                    ? "text-emerald-700"
+                    : !inDanger && trustScore >= 35
+                    ? "text-amber-700"
+                    : "text-red-700"
+                }`}
+              >
+                {trustScore}
               </span>
               <span className="text-[11px] font-semibold text-gray-400">/ 100</span>
             </div>
@@ -541,10 +760,26 @@ export default function ConsumerTracePage() {
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden mt-1.5">
             <div
               className={`h-full rounded-full transition-all duration-500 ${
-                data.trustScore > 85 ? "bg-emerald-500" : data.trustScore > 60 ? "bg-amber-500" : "bg-red-500"
+                isFullyVerified && trustScore >= 70
+                  ? "bg-emerald-500"
+                  : !inDanger && trustScore >= 35
+                  ? "bg-amber-500"
+                  : "bg-red-500"
               }`}
-              style={{ width: `${data.trustScore}%` }}
+              style={{ width: `${trustScore}%` }}
             />
+          </div>
+
+          {/* Verification Status Criteria Checklist */}
+          <div className="w-full mt-3 grid grid-cols-2 gap-2 text-left text-[11px]">
+            <div className={`p-2 rounded-xl border flex items-center gap-1.5 ${isLabTested ? "bg-emerald-50/80 border-emerald-200 text-emerald-800" : "bg-amber-50/80 border-amber-200 text-amber-800"}`}>
+              <AppIcon name={isLabTested ? "check" : "pending"} size={13} ariaLabel="" className={isLabTested ? "text-emerald-600" : "text-amber-600"} />
+              <span className="font-semibold">{isLabTested ? (isHi ? "लैब टेस्ट: पास" : "Lab: Certified") : (isHi ? "लैब टेस्ट: लंबित" : "Lab: Pending")}</span>
+            </div>
+            <div className={`p-2 rounded-xl border flex items-center gap-1.5 ${isJourneyComplete ? "bg-emerald-50/80 border-emerald-200 text-emerald-800" : "bg-amber-50/80 border-amber-200 text-amber-800"}`}>
+              <AppIcon name={isJourneyComplete ? "check" : "pending"} size={13} ariaLabel="" className={isJourneyComplete ? "text-emerald-600" : "text-amber-600"} />
+              <span className="font-semibold">{isJourneyComplete ? (isHi ? "सफर: पूर्ण" : "Custody: Complete") : (isHi ? "सफर: प्रक्रियाधीन" : "Custody: In Transit")}</span>
+            </div>
           </div>
         </div>
       </section>
@@ -577,8 +812,8 @@ export default function ConsumerTracePage() {
                 {geoStatus === "PROMPTING"
                   ? (isHi ? "डिवाइस से स्थान अनुमति ली जा रही है..." : "Requesting GPS permission from device…")
                   : (isHi
-                      ? "सटीक स्थान (जैसे कॉलेज या भवन) देखने हेतु जीपीएस सक्षम करें"
-                      : "Pinpoint exact scan spot (e.g. MSIT / Bharati College building level)")}
+                      ? "सटीक स्थान (सड़क या भवन स्तर) देखने हेतु जीपीएस सक्षम करें"
+                      : "Pinpoint exact scan location (building or street level precision)")}
               </p>
             </div>
           </div>
@@ -596,7 +831,7 @@ export default function ConsumerTracePage() {
       {/* ── Every Bottle's Full Truth (Farmer & Flora Details) ── */}
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3.5">
         <h2 className="text-sm font-black text-gray-900 font-[family-name:var(--font-outfit)] flex items-center justify-between">
-          <span>Batch & Packaging Custody Truth</span>
+          <span>{isHi ? "बैच एवं कस्टडी प्रमाण" : "Batch & Packaging Custody Truth"}</span>
           <span className="text-[10px] font-mono text-gray-400 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded-md">
             {data.batchId}
           </span>
@@ -606,55 +841,63 @@ export default function ConsumerTracePage() {
           <div className="py-2 flex items-center justify-between">
             <span className="text-gray-500 flex items-center gap-1.5">
               <AppIcon name="profile" size={14} ariaLabel="" />
-              <span>Beekeeper</span>
+              <span>{isHi ? "मधुमक्खी पालक" : "Beekeeper"}</span>
             </span>
             <span className="font-bold text-gray-900 text-right">
-              {data.beekeeper?.name}
+              {data.beekeeper?.name || (isHi ? "पंजीकृत पालक" : "Registered Beekeeper")}
             </span>
           </div>
+
+          {data.beekeeper?.cluster && (
+            <div className="py-2 flex items-center justify-between">
+              <span className="text-gray-500 flex items-center gap-1.5">
+                <AppIcon name="hives" size={14} ariaLabel="" />
+                <span>{isHi ? "क्लस्टर" : "Apiary Cluster"}</span>
+              </span>
+              <span className="font-semibold text-gray-800 text-right">
+                {data.beekeeper.cluster}
+              </span>
+            </div>
+          )}
 
           <div className="py-2 flex items-center justify-between">
             <span className="text-gray-500 flex items-center gap-1.5">
               <AppIcon name="store" size={14} ariaLabel="" />
-              <span>Village / Apiary Area</span>
+              <span>{isHi ? "स्थान / क्षेत्र" : "Apiary Area"}</span>
             </span>
             <span className="font-semibold text-gray-800 text-right">
-              {data.originLocation}
+              {data.originLocation || (isHi ? "स्थान अनिर्दिष्ट" : "Location Unspecified")}
             </span>
           </div>
 
           <div className="py-2 flex items-center justify-between">
             <span className="text-gray-500 flex items-center gap-1.5">
               <AppIcon name="flower" size={14} ariaLabel="" />
-              <span>Flower Source</span>
+              <span>{isHi ? "फूल / स्रोत" : "Flower Source"}</span>
             </span>
             <span className="font-bold text-amber-900 text-right">
-              {data.honeyType}
+              {data.honeyType || "Flora Honey"}
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase block">Harvest Location</span>
-            <p className="font-semibold text-gray-800 mt-0.5 leading-snug">{data.originLocation}</p>
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">{isHi ? "हार्वेस्ट स्थान" : "Harvest Location"}</span>
+            <p className="font-semibold text-gray-800 mt-0.5 leading-snug">{data.originLocation || "Apiary Location"}</p>
           </div>
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase block">Harvest Date</span>
-            <p className="font-semibold text-gray-800 mt-0.5">{data.harvestDate}</p>
+            <span className="text-[10px] text-gray-400 font-bold uppercase block">{isHi ? "हार्वेस्ट तिथि" : "Harvest Date"}</span>
+            <p className="font-semibold text-gray-800 mt-0.5">{data.harvestDate ? formatEventDate(data.harvestDate) : "—"}</p>
           </div>
         </div>
 
-        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
-          <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase block">Registered Beekeeper</span>
-            <p className="font-semibold text-gray-800 mt-0.5">{data.beekeeper?.name}</p>
+        {data.quantityKg && (
+          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
+            <span className="text-gray-500">{isHi ? "बैच कुल मात्रा" : "Total Batch Volume"}</span>
+            <span className="font-mono font-bold text-gray-800">{data.quantityKg} KG</span>
           </div>
-          <div className="text-right">
-            <span className="text-[10px] text-gray-400 font-bold uppercase block">Cluster ID</span>
-            <p className="font-mono text-[11px] font-bold text-amber-900 mt-0.5">{data.batchId}</p>
-          </div>
-        </div>
+        )}
       </section>
 
       {/* ── NABL Quality Laboratory Testing Summary ── */}
@@ -666,35 +909,44 @@ export default function ConsumerTracePage() {
             </div>
             <div>
               <h3 className="text-xs font-black text-gray-900 uppercase tracking-wider">
-                NABL Laboratory Purity Testing
+                {isHi ? "प्रयोगशाला गुणवत्ता परीक्षण" : "Laboratory Quality Inspection"}
               </h3>
               <p className="text-[11px] text-gray-500">
-                {data.quality?.labName ? `Tested by ${data.quality.labName}` : "CBRTI Pune / NABL Accredited Center"}
+                {data.quality?.tested
+                  ? (data.quality.labName ? `Tested by ${data.quality.labName}` : "NABL Accredited Testing Facility")
+                  : (isHi ? "प्रयोगशाला परीक्षण लंबित" : "Awaiting Quality Lab Verification")}
               </p>
             </div>
           </div>
 
           <div className="text-right text-xs">
-            {data.quality?.tested && data.quality?.status === "PASS" ? (
+            {data.quality?.tested && (data.quality?.status === "PASS" || data.quality?.status === "PASSED") ? (
               <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                 <AppIcon name="check" size={12} ariaLabel="" />
-                <span>Certified Pure</span>
+                <span>{isHi ? "गुणवत्ता प्रमाणित" : "Quality Certified"}</span>
+              </span>
+            ) : data.quality?.tested && (data.quality?.status === "FAIL" || data.quality?.status === "FAILED") ? (
+              <span className="inline-flex items-center gap-1 text-rose-700 font-bold bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                <AppIcon name="cross" size={12} ariaLabel="" />
+                <span>{isHi ? "परीक्षण विफल" : "Quality Rejected"}</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
                 <AppIcon name="pending" size={12} ariaLabel="" />
-                <span>Pending Verification</span>
+                <span>{isHi ? "सत्यापन प्रतीक्षित" : "Pending Verification"}</span>
               </span>
             )}
           </div>
         </div>
 
         {/* Lab Parameters pill row — only shown when lab test is completed */}
-        {data.quality?.tested && data.quality?.status === "PASS" && (
+        {data.quality?.tested && (data.quality?.status === "PASS" || data.quality?.status === "PASSED") && (
           <div className="grid grid-cols-3 gap-2 pt-1">
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">Moisture</span>
-              <span className="text-xs font-bold text-gray-800">{data.quality?.moisture}%</span>
+              <span className="text-xs font-bold text-gray-800">
+                {data.quality?.moisture !== null && data.quality?.moisture !== undefined ? `${data.quality.moisture}%` : "—"}
+              </span>
               <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
             </div>
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
@@ -708,7 +960,9 @@ export default function ConsumerTracePage() {
             </div>
             <div className="p-2 rounded-xl bg-[#fafafa] border border-gray-100 text-center">
               <span className="text-[10px] text-gray-400 block">HMF Level</span>
-              <span className="text-xs font-bold text-gray-800">{data.quality?.hmf} mg/kg</span>
+              <span className="text-xs font-bold text-gray-800">
+                {data.quality?.hmf !== null && data.quality?.hmf !== undefined ? `${data.quality.hmf} mg/kg` : "—"}
+              </span>
               <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg</span>
             </div>
           </div>
@@ -724,202 +978,282 @@ export default function ConsumerTracePage() {
         <div className="space-y-3 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-amber-200">
           {(groupedJourney && groupedJourney.length > 0) ? (
             groupedJourney.map((item: any, idx: number) => {
-              if (item.type === "TRANSFER_GROUP") {
+              if (item.type === "TRANSFER") {
                 const init = item.initiated;
                 const comp = item.completed;
                 const recipientName =
                   init.actorName ||
+                  comp?.actorName ||
                   init.notes?.match(/initiated to (.*?)(?:\s*\((.*?)\)|$)/i)?.[1]?.trim() ||
-                  "Consignee";
+                  "Processing Unit";
                 const recipientRole =
                   init.actorRole ||
+                  comp?.actorRole ||
                   init.notes?.match(/\((.*?)\)/)?.[1]?.trim() ||
-                  "DISTRIBUTOR";
-                const initDate = formatEventDate(init.timestamp);
-                const compDate = comp ? formatEventDate(comp.timestamp) : null;
-                const actorName = comp?.actorName || comp?.actor || recipientName;
-                const displayStage = item.stage ? item.stage.toUpperCase() : "DISTRIBUTION";
+                  "PROCESSOR";
+                const transferDate = formatEventDate(comp?.timestamp || init.timestamp);
+                const transferLocation = init.location || comp?.location || "KVIC Common Facility Centre (CFC)";
 
                 return (
                   <div key={`transfer-${idx}`} className="relative flex items-start gap-3">
                     {/* Timeline node icon */}
-                    <div className="w-7 h-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-2">
+                    <div className="w-7 h-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-1">
                       <AppIcon name="truck" size={14} ariaLabel="" />
                     </div>
 
-                    {/* Handover Outline Box (Matching Image 1) */}
-                    <div className="min-w-0 flex-1 rounded-2xl border-2 border-blue-200/90 bg-[#fafcff] p-3.5 sm:p-4 shadow-2xs space-y-2.5">
-                      {/* Top: Transfer Initiated */}
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h4 className="text-xs sm:text-sm font-bold text-blue-900 leading-snug">
-                            {isHi ? `${recipientName} को हस्तांतरण प्रारंभ` : `Transfer Initiated to ${recipientName}`}
-                          </h4>
-                          {initDate && (
-                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
-                              {initDate}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-gray-500 mt-0.5">
-                          Transfer initiated to {recipientName} ({recipientRole})
+                    {/* Single Clean Handover Card */}
+                    <div className="min-w-0 flex-1 rounded-2xl border border-blue-200/90 bg-blue-50/40 p-3.5 sm:p-4 shadow-2xs space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="text-xs sm:text-sm font-bold text-blue-950 leading-snug">
+                          {isHi ? `${recipientName} को हस्तांतरित` : `Transferred to ${recipientName}`}
+                        </h4>
+                        {transferDate && (
+                          <span className="font-mono text-[11px] font-bold text-blue-900 bg-blue-100 border border-blue-300 px-2 py-0.5 rounded-md shrink-0">
+                            {transferDate}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-extrabold uppercase border border-blue-200">
+                          {recipientRole}
+                        </span>
+                        <span className="text-[11px] text-blue-900 font-semibold">
+                          {item.status === "ACCEPTED"
+                            ? (isHi ? "हस्तांतरण स्वीकृत एवं लेजर पर दर्ज" : "Handover Accepted & Recorded On-Chain")
+                            : item.status === "REJECTED"
+                            ? (isHi ? "हस्तांतरण अस्वीकृत" : "Transfer Rejected")
+                            : (isHi ? "हस्तांतरण प्रक्रिया में" : "In Transit / Awaiting Acceptance")}
+                        </span>
+                      </div>
+
+                      {transferLocation && (
+                        <p className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5">
+                          <span>📍 {transferLocation}</span>
                         </p>
-                      </div>
-
-                      {/* Vertical connector line */}
-                      <div className="border-l-2 border-blue-200 h-3.5 ml-2" />
-
-                      {/* Bottom: Transfer Accepted / Rejected / In Progress */}
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          {item.status === "ACCEPTED" ? (
-                            <h4 className="text-xs sm:text-sm font-bold text-emerald-700 leading-snug">
-                              {isHi ? `हस्तांतरण स्वीकृत • चरण: ${displayStage}` : `Transfer Accepted • Stage: ${displayStage}`}
-                            </h4>
-                          ) : item.status === "REJECTED" ? (
-                            <h4 className="text-xs sm:text-sm font-bold text-rose-700 leading-snug">
-                              {isHi ? `हस्तांतरण अस्वीकृत • चरण: ${displayStage}` : `Transfer Rejected • Stage: ${displayStage}`}
-                            </h4>
-                          ) : (
-                            <h4 className="text-xs sm:text-sm font-bold text-amber-700 flex items-center gap-1.5 leading-snug">
-                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                              {isHi ? "हस्तांतरण प्रक्रिया में • स्वीकृति प्रतीक्षित" : "Transfer in Progress • Awaiting Acceptance"}
-                            </h4>
-                          )}
-                          {compDate && (
-                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
-                              {compDate}
-                            </span>
-                          )}
-                        </div>
-
-                        {item.status === "ACCEPTED" && (
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Transfer accepted by {actorName}
-                          </p>
-                        )}
-                        {item.status === "REJECTED" && (
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Transfer rejected by {actorName}
-                          </p>
-                        )}
-                        {item.status === "PENDING" && (
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Consignment is currently in transit to {recipientName} ({recipientRole})
-                          </p>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
                 );
               }
 
-              if (item.type === "LAB_TEST_GROUP") {
+              if (item.type === "LAB_TEST") {
                 const init = item.initiated;
                 const comp = item.completed;
-                const initDate = formatEventDate(init.timestamp);
-                const compDate = comp ? formatEventDate(comp.timestamp) : null;
+                const labDate = formatEventDate(comp?.timestamp || init.timestamp);
                 const labName = comp?.actorName || comp?.actor || init?.actorName || init?.actor || "National Quality Testing Lab";
+                const isPassed = item.status === "PASSED";
+                const isFailed = item.status === "FAILED";
 
                 return (
                   <div key={`lab-group-${idx}`} className="relative flex items-start gap-3">
                     {/* Timeline node icon */}
-                    <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-2">
+                    <div className={`w-7 h-7 rounded-full ${isPassed ? "bg-emerald-600" : isFailed ? "bg-red-600" : "bg-amber-600"} text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-1`}>
                       <AppIcon name="lab" size={14} ariaLabel="" />
                     </div>
 
-                    {/* Quality Testing Outline Box */}
-                    <div className="min-w-0 flex-1 rounded-2xl border-2 border-emerald-200/90 bg-[#f7fdfa] p-3.5 sm:p-4 shadow-2xs space-y-2.5">
-                      {/* Top: Test Requested */}
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h4 className="text-xs sm:text-sm font-bold text-emerald-950 leading-snug">
-                            {isHi ? "प्रयोगशाला गुणवत्ता निरीक्षण अनुरोधित" : "Lab Quality Inspection Requested"}
-                          </h4>
-                          {initDate && (
-                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
-                              {initDate}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-gray-500 mt-0.5">
-                          Sample submitted to {labName} ({init.location || "Lab Request"})
-                        </p>
-                      </div>
-
-                      {/* Vertical connector line */}
-                      <div className="border-l-2 border-emerald-200 h-3.5 ml-2" />
-
-                      {/* Bottom: Quality Tested / In Progress */}
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          {item.status === "PASSED" ? (
-                            <h4 className="text-xs sm:text-sm font-bold text-emerald-700 leading-snug">
-                              {isHi ? "गुणवत्ता परीक्षित एवं प्रमाणित • NABL सत्यापित" : "Quality Tested & Certified • NABL Verified"}
-                            </h4>
-                          ) : item.status === "FAILED" ? (
-                            <h4 className="text-xs sm:text-sm font-bold text-rose-700 leading-snug">
-                              {isHi ? "गुणवत्ता परीक्षण विफल • अस्वीकृत" : "Quality Test Failed • Rejected"}
-                            </h4>
-                          ) : (
-                            <h4 className="text-xs sm:text-sm font-bold text-amber-700 flex items-center gap-1.5 leading-snug">
-                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                              {isHi ? "प्रयोगशाला परीक्षण प्रक्रिया में • परिणाम प्रतीक्षित" : "Lab Testing in Progress • Result Awaiting"}
-                            </h4>
-                          )}
-                          {compDate && (
-                            <span className="text-[11px] text-gray-400 font-medium shrink-0">
-                              {compDate}
-                            </span>
-                          )}
-                        </div>
-
-                        {comp ? (
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Purity verified and certified by {labName} ({comp.location || "Haryana, India"})
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            Sample currently undergoing chemical NMR and moisture analysis
-                          </p>
+                    {/* Single Clean Lab Card */}
+                    <div className={`min-w-0 flex-1 rounded-2xl border ${isPassed ? "border-emerald-200/90 bg-emerald-50/40" : isFailed ? "border-rose-200 bg-rose-50/40" : "border-amber-200/90 bg-amber-50/40"} p-3.5 sm:p-4 shadow-2xs space-y-1.5`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className={`text-xs sm:text-sm font-bold ${isPassed ? "text-emerald-950" : isFailed ? "text-rose-950" : "text-amber-950"} leading-snug`}>
+                          {isPassed
+                            ? (isHi ? "गुणवत्ता परीक्षित एवं प्रमाणित • NABL सत्यापित" : "Quality Tested & Certified • NABL Verified")
+                            : isFailed
+                            ? (isHi ? "गुणवत्ता परीक्षण विफल • अस्वीकृत" : "Quality Test Failed • Rejected")
+                            : (isHi ? "प्रयोगशाला गुणवत्ता परीक्षण अनुरोधित" : "Lab Quality Inspection Requested")}
+                        </h4>
+                        {labDate && (
+                          <span className={`font-mono text-[11px] font-bold ${isPassed ? "text-emerald-900 bg-emerald-100 border-emerald-300" : isFailed ? "text-rose-900 bg-rose-100 border-rose-300" : "text-amber-900 bg-amber-100 border-amber-300"} border px-2 py-0.5 rounded-md shrink-0`}>
+                            {labDate}
+                          </span>
                         )}
                       </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        <span className={`px-2 py-0.5 rounded ${isPassed ? "bg-emerald-100 text-emerald-800 border-emerald-200" : isFailed ? "bg-rose-100 text-rose-800 border-rose-200" : "bg-amber-100 text-amber-800 border-amber-200"} text-[10px] font-extrabold uppercase border`}>
+                          {isPassed ? "NABL ACCREDITED" : "LAB TESTING"}
+                        </span>
+                        <span className={`text-[11px] font-semibold ${isPassed ? "text-emerald-900" : isFailed ? "text-rose-900" : "text-amber-900"}`}>
+                          {isPassed
+                            ? `Passed by ${labName}`
+                            : isFailed
+                            ? `Failed standards at ${labName}`
+                            : `Sample undergoing analysis at ${labName}`}
+                        </span>
+                      </div>
+
+                      {(comp?.location || init.location) && (
+                        <p className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5">
+                          <span>📍 {comp?.location || init.location}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
               }
 
-              // Single standard stage event
+              // Single standard stage event (Harvest, Processing/Filtered, Packaging, Retail)
               const step = item.event;
-              const stageConfig: Record<string, { icon: IconKey; bg: string; label: string }> = {
-                HARVEST: { icon: "hives", bg: "bg-amber-500", label: "Harvested from Apiary" },
-                PROCESSING: { icon: "factory", bg: "bg-amber-600", label: "Centrifugal Filtration & Cold Settling" },
-                LAB_TESTING: { icon: "lab", bg: "bg-emerald-600", label: "NABL Quality Laboratory Testing" },
-                QUALITY_TESTED: { icon: "lab", bg: "bg-emerald-600", label: "Quality Tested & Certified" },
-                TEST_REQUESTED: { icon: "lab", bg: "bg-blue-600", label: "Lab Quality Inspection Requested" },
-                PACKAGING: { icon: "batches", bg: "bg-amber-800", label: "Packaged & Tamper-Proof Sealed" },
-                DISTRIBUTION: { icon: "truck", bg: "bg-blue-600", label: "Distribution & Transit" },
-                DISTRIBUTED: { icon: "truck", bg: "bg-blue-600", label: "Distribution & Transit" },
-                RETAIL: { icon: "store", bg: "bg-violet-600", label: "Retail Delivery" },
-                COMPLETED: { icon: "check", bg: "bg-emerald-600", label: "Consumer Retail Ready" },
-                RECALLED: { icon: "warn", bg: "bg-red-600", label: "Batch Recalled" },
-                TRANSFER_REJECTED: { icon: "warn", bg: "bg-rose-600", label: "Transfer Rejected" },
+              const isHarvest = step.stage === "HARVEST";
+              const isFiltered = step.stage === "FILTERED";
+              const isProcessing = step.stage === "PROCESSING";
+
+              const stageConfig: Record<string, { icon: IconKey; bg: string; border: string; cardBg: string; text: string; dateBg: string; dateText: string; dateBorder: string; label: string; hiLabel: string }> = {
+                HARVEST: {
+                  icon: "hives",
+                  bg: "bg-amber-500",
+                  border: "border-amber-200/90",
+                  cardBg: "bg-amber-50/40",
+                  text: "text-amber-950",
+                  dateBg: "bg-amber-100",
+                  dateText: "text-amber-900",
+                  dateBorder: "border-amber-300",
+                  label: "Harvested from Apiary",
+                  hiLabel: "मधुमक्खी पालन केंद्र से संकलित",
+                },
+                FILTERED: {
+                  icon: "factory",
+                  bg: "bg-amber-600",
+                  border: "border-gray-200",
+                  cardBg: "bg-[#fafafa]",
+                  text: "text-gray-900",
+                  dateBg: "bg-gray-100",
+                  dateText: "text-gray-700",
+                  dateBorder: "border-gray-200",
+                  label: "Cold Micro-Filtration & Settling",
+                  hiLabel: "कोल्ड माइक्रो-फिल्ट्रेशन एवं सैटलिंग",
+                },
+                PROCESSING: {
+                  icon: "factory",
+                  bg: "bg-amber-600",
+                  border: "border-gray-200",
+                  cardBg: "bg-[#fafafa]",
+                  text: "text-gray-900",
+                  dateBg: "bg-gray-100",
+                  dateText: "text-gray-700",
+                  dateBorder: "border-gray-200",
+                  label: "Honey Processing & Filtration",
+                  hiLabel: "शहद प्रसंस्करण एवं फिल्ट्रेशन",
+                },
+                PACKAGING: {
+                  icon: "batches",
+                  bg: "bg-amber-800",
+                  border: "border-amber-300",
+                  cardBg: "bg-amber-50/30",
+                  text: "text-amber-950",
+                  dateBg: "bg-amber-100",
+                  dateText: "text-amber-900",
+                  dateBorder: "border-amber-300",
+                  label: "Packaged & Tamper-Proof Sealed",
+                  hiLabel: "पैकेजिंग एवं सीलबंद",
+                },
+                DISTRIBUTION: {
+                  icon: "truck",
+                  bg: "bg-blue-600",
+                  border: "border-blue-200",
+                  cardBg: "bg-blue-50/30",
+                  text: "text-blue-950",
+                  dateBg: "bg-blue-100",
+                  dateText: "text-blue-900",
+                  dateBorder: "border-blue-200",
+                  label: "Distribution & Dispatch",
+                  hiLabel: "वितरण एवं प्रेषण",
+                },
+                DISTRIBUTED: {
+                  icon: "truck",
+                  bg: "bg-blue-600",
+                  border: "border-blue-200",
+                  cardBg: "bg-blue-50/30",
+                  text: "text-blue-950",
+                  dateBg: "bg-blue-100",
+                  dateText: "text-blue-900",
+                  dateBorder: "border-blue-200",
+                  label: "Distribution Handover",
+                  hiLabel: "वितरण हस्तांतरण",
+                },
+                RETAIL: {
+                  icon: "store",
+                  bg: "bg-violet-600",
+                  border: "border-violet-200",
+                  cardBg: "bg-violet-50/30",
+                  text: "text-violet-950",
+                  dateBg: "bg-violet-100",
+                  dateText: "text-violet-900",
+                  dateBorder: "border-violet-200",
+                  label: "Retail Delivery",
+                  hiLabel: "खुदरा दुकान वितरण",
+                },
+                COMPLETED: {
+                  icon: "check",
+                  bg: "bg-emerald-600",
+                  border: "border-emerald-200",
+                  cardBg: "bg-emerald-50/30",
+                  text: "text-emerald-950",
+                  dateBg: "bg-emerald-100",
+                  dateText: "text-emerald-900",
+                  dateBorder: "border-emerald-200",
+                  label: "Consumer Retail Ready",
+                  hiLabel: "उपभोक्ता बिक्री हेतु तैयार",
+                },
               };
-              const config = stageConfig[step.stage] || { icon: "batches" as IconKey, bg: "bg-gray-500", label: step.stage };
+
+              const config = stageConfig[step.stage] || {
+                icon: "batches" as IconKey,
+                bg: "bg-gray-500",
+                border: "border-gray-200",
+                cardBg: "bg-gray-50/50",
+                text: "text-gray-900",
+                dateBg: "bg-gray-100",
+                dateText: "text-gray-700",
+                dateBorder: "border-gray-200",
+                label: step.stage,
+                hiLabel: step.stage,
+              };
+
               const eventDate = formatEventDate(step.timestamp);
+              const eventTitle = isHi ? config.hiLabel : config.label;
 
               return (
                 <div key={`single-${idx}`} className="relative flex items-start gap-3">
-                  <div className={`w-7 h-7 rounded-full ${config.bg} text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10`}>
+                  <div className={`w-7 h-7 rounded-full ${config.bg} text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-1`}>
                     <AppIcon name={config.icon} size={14} ariaLabel="" />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-gray-900">{config.label}</p>
-                    <p className="text-[11px] text-gray-500">
-                      {step.location || data.originLocation}{eventDate ? ` · ${eventDate}` : ""}
-                    </p>
-                    {step.actorName && (
-                      <p className="text-[10px] text-gray-400 mt-0.5">by {step.actorName}</p>
+
+                  <div className={`min-w-0 flex-1 rounded-2xl border ${config.border} ${config.cardBg} p-3.5 sm:p-4 shadow-2xs space-y-1.5`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className={`text-xs sm:text-sm font-bold ${config.text} leading-snug`}>
+                        {eventTitle}
+                      </h4>
+                      {eventDate && (
+                        <span className={`font-mono text-[11px] font-bold ${config.dateText} ${config.dateBg} border ${config.dateBorder} px-2 py-0.5 rounded-md shrink-0`}>
+                          {eventDate}
+                        </span>
+                      )}
+                    </div>
+
+                    {(step.location || data.originLocation) && (
+                      <p className="text-[11px] text-gray-600 flex items-center gap-1">
+                        <span>📍 {step.location || data.originLocation}</span>
+                      </p>
+                    )}
+
+                    {(step.actorName || (isHarvest && data.beekeeper?.name)) && (
+                      <p className="text-[11px] text-gray-500 flex items-center gap-1">
+                        <span>
+                          👤 by {step.actorName || data.beekeeper?.name}{" "}
+                          {isHarvest
+                            ? (isHi ? "(पंजीकृत पालक)" : "(Registered Beekeeper)")
+                            : step.actorRole
+                            ? `(${step.actorRole})`
+                            : ""}
+                        </span>
+                      </p>
+                    )}
+
+                    {step.notes && !isHarvest && (
+                      <p className="text-[10px] text-gray-400 pt-0.5 leading-snug">
+                        {step.notes}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -928,14 +1262,28 @@ export default function ConsumerTracePage() {
           ) : (
             /* Fallback: if no journey events exist yet, show just the harvest */
             <div className="relative flex items-start gap-3">
-              <div className="w-7 h-7 rounded-full bg-amber-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10">
+              <div className="w-7 h-7 rounded-full bg-amber-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs z-10 mt-1">
                 <AppIcon name="hives" size={14} ariaLabel="" />
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-gray-900">Harvested from Apiary</p>
-                <p className="text-[11px] text-gray-500">
-                  {data.originLocation} · {data.harvestDate}
+              <div className="min-w-0 flex-1 rounded-2xl border border-amber-200/90 bg-amber-50/40 p-3.5 sm:p-4 shadow-2xs space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-xs sm:text-sm font-bold text-amber-950 leading-snug">
+                    {isHi ? "मधुमक्खी पालन केंद्र से संकलित" : "Harvested from Apiary"}
+                  </h4>
+                  {data.harvestDate && (
+                    <span className="font-mono text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md shrink-0">
+                      {formatEventDate(data.harvestDate)}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-gray-600">
+                  📍 {data.originLocation}
                 </p>
+                {data.beekeeper?.name && (
+                  <p className="text-[11px] text-gray-500">
+                    👤 by {data.beekeeper.name} {isHi ? "(पंजीकृत पालक)" : "(Registered Beekeeper)"}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -961,17 +1309,27 @@ export default function ConsumerTracePage() {
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
             <AppIcon name="verify" size={14} ariaLabel="" />
-            <span>Blockchain Cryptographic Receipt</span>
+            <span>{isHi ? "ब्लॉकचेन क्रिप्टोग्राफिक रसीद" : "Blockchain Cryptographic Receipt"}</span>
           </span>
           {inDanger ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
               <AppIcon name={isTampered ? "warn" : "cross"} size={10} ariaLabel="" />
-              <span>{isTampered ? "Tampered" : "Recalled"}</span>
+              <span>{isTampered ? (isHi ? "छेड़छाड़" : "Tampered") : (isHi ? "रिकॉल" : "Recalled")}</span>
             </span>
-          ) : (
+          ) : hasAnomaly ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+              <AppIcon name="warn" size={10} ariaLabel="" />
+              <span>{isHi ? "विसंगति चिन्हित" : "Anomaly Flagged"}</span>
+            </span>
+          ) : data.blockchain?.verified ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
               <AppIcon name="check" size={10} ariaLabel="" />
-              <span>Verified On-Chain</span>
+              <span>{isHi ? "ऑन-चेन सत्यापित" : "Verified On-Chain"}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-600 bg-gray-50 border border-gray-200 px-2.5 py-0.5 rounded-full">
+              <AppIcon name="pending" size={10} ariaLabel="" />
+              <span>{isHi ? "सत्यापन प्रतीक्षित" : "Off-Chain / Pending"}</span>
             </span>
           )}
         </div>
@@ -981,27 +1339,47 @@ export default function ConsumerTracePage() {
           <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs font-semibold text-rose-950">
             <span className="flex items-center gap-2">
               <AppIcon name={isTampered ? "warn" : "cross"} size={16} ariaLabel="" className="text-rose-600" />
-              <span>{isTampered ? "Integrity Discrepancy Flagged" : "Regulatory Recall Notice Active"}</span>
+              <span>{isTampered ? (isHi ? "डेटा अखंडता विसंगति" : "Integrity Discrepancy Flagged") : (isHi ? "नियामक रिकॉल सक्रिय" : "Regulatory Recall Notice Active")}</span>
             </span>
             <span className="text-[10px] text-rose-700 font-extrabold uppercase tracking-wider">
               {isTampered ? "Hash Mismatch" : "Recall Flagged"}
             </span>
           </div>
-        ) : (
+        ) : hasAnomaly ? (
+          <div className="p-3 rounded-2xl bg-amber-50/90 border border-amber-200 flex items-center justify-between text-xs font-semibold text-amber-950">
+            <span className="flex items-center gap-2">
+              <AppIcon name="warn" size={16} ariaLabel="" className="text-amber-600" />
+              <span>{isHi ? "टेलीमेट्री विसंगति — डुप्लिकेट कोड का संदेह" : "Telemetry Anomaly Flagged — Duplicate QR Suspected"}</span>
+            </span>
+            <span className="text-[10px] text-amber-700 font-extrabold uppercase tracking-wider">
+              Audit Alert
+            </span>
+          </div>
+        ) : data.blockchain?.verified ? (
           <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs font-semibold text-emerald-900">
             <span className="flex items-center gap-2">
               <AppIcon name="check" size={16} ariaLabel="" className="text-emerald-700" />
-              <span>Authenticity Proof Confirmed On-Chain</span>
+              <span>{isHi ? "ब्लॉकचेन पर प्रमाण पुष्ट" : "Provenance & Custody Confirmed On-Chain"}</span>
             </span>
             <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
               Ledger Verified
             </span>
           </div>
+        ) : (
+          <div className="p-3 rounded-2xl bg-gray-50 border border-gray-200 flex items-center justify-between text-xs font-semibold text-gray-700">
+            <span className="flex items-center gap-2">
+              <AppIcon name="pending" size={16} ariaLabel="" className="text-gray-500" />
+              <span>{isHi ? "ब्लॉकचेन सेटलमेंट प्रतीक्षित" : "Awaiting Blockchain Settlement"}</span>
+            </span>
+            <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
+              Off-Chain Record
+            </span>
+          </div>
         )}
 
         <div className="flex items-center justify-between text-[11px] text-gray-500 pt-0.5">
-          <span>Network: Sepolia Testnet</span>
-          {data.blockchain?.txHash ? (
+          <span>Network: {data.blockchain?.network || "Ethereum Sepolia"}</span>
+          {data.blockchain?.txHash && data.blockchain.txHash.startsWith("0x") ? (
             <a
               href={`https://sepolia.etherscan.io/tx/${data.blockchain.txHash}`}
               target="_blank"
@@ -1011,7 +1389,7 @@ export default function ConsumerTracePage() {
               View on Etherscan ↗
             </a>
           ) : (
-            <span className="text-gray-400">Tx Pending</span>
+            <span className="text-gray-400">Tx Pending / Off-Chain</span>
           )}
         </div>
       </section>
