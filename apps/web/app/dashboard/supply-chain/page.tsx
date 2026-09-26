@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { honeyApi } from "@/lib/api";
 import Link from "next/link";
 import { BatchTable } from "./[...slug]/page";
+import BeeLoader from "@/components/ui/BeeLoader";
 import {
   Boxes,
   Clock,
@@ -239,10 +240,7 @@ export default function SupplyChainDashboard() {
 
         <div className="bg-white rounded-2xl shadow-xs border border-gray-200/90 overflow-hidden">
           {loading ? (
-            <div className="p-12 text-center text-gray-500">
-              <div className="animate-spin h-7 w-7 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-3" />
-              <p className="text-xs font-medium">Syncing with Blockchain Ledger...</p>
-            </div>
+            <BeeLoader fullScreen={false} message="Syncing with Blockchain Ledger..." />
           ) : (
             <BatchTable
               batches={batches}

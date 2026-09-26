@@ -211,7 +211,7 @@ export default function StakeholderVerifyPage() {
   }, [data?.journey]);
 
   if (loading || authLoading) {
-    return <BeeLoader label="Verifying Honey Batch on Blockchain..." />;
+    return <BeeLoader message="Verifying Honey Batch on Blockchain..." />;
   }
 
   // ── Error / Batch Not Found View ──

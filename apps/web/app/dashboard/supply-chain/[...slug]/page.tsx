@@ -8,6 +8,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { LabTestingPage } from "../LabTestingPage";
 import { LabTestResultsPage } from "../LabTestResultsPage";
+import BeeLoader from "@/components/ui/BeeLoader";
 import {
   Copy,
   Check,
@@ -1935,12 +1936,7 @@ export default function SupplyChainDashboard() {
   if (!user) return null;
 
   if (loading) {
-    return (
-      <div className="p-12 text-center text-gray-500">
-        <div className="animate-spin h-7 w-7 border-2 border-amber-500 border-t-transparent rounded-full mx-auto mb-3" />
-        <p className="text-xs">Syncing with Blockchain Ledger...</p>
-      </div>
-    );
+    return <BeeLoader fullScreen={false} message="Syncing with Blockchain Ledger..." />;
   }
 
   // ── PROCESSOR TABS ──

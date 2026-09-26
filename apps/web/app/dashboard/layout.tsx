@@ -210,7 +210,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   useEffect(() => {
     if (!isLoading && !user) {
-      router.push("/login");
+      router.replace("/login");
     }
   }, [user, isLoading, router]);
 
@@ -285,9 +285,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [user, router, pathname]);
 
-  /* ── Loading: Pure Animated Bee Loader (No Text) ── */
+  /* ── Loading: Pure Animated Bee Loader ── */
   if (isLoading || !user) {
-    return <BeeLoader label="Loading Dashboard..." />;
+    return <BeeLoader message="Loading Dashboard..." />;
   }
 
 

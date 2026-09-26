@@ -4,24 +4,27 @@ import React from "react";
 
 interface BeeLoaderProps {
   fullScreen?: boolean;
-  className?: string;
+  message?: string;
   label?: string;
+  className?: string;
 }
 
 export default function BeeLoader({
   fullScreen = true,
+  message,
+  label,
   className = "",
-  label = "Loading",
 }: BeeLoaderProps) {
+  const displayMessage = message || label;
   const containerClasses = fullScreen
-    ? `fixed inset-0 z-50 flex items-center justify-center bg-[var(--page,#FAF5EB)] ${className}`
-    : `min-h-[320px] w-full flex items-center justify-center bg-transparent ${className}`;
+    ? "fixed inset-0 z-50 flex items-center justify-center bg-[#FAF5EB]"
+    : "min-h-[50vh] w-full flex items-center justify-center bg-transparent";
 
   return (
     <div
-      className={containerClasses}
+      className={`${containerClasses} ${className}`}
       aria-busy="true"
-      aria-label={label}
+      aria-label={displayMessage || "Loading"}
     >
       <div className="relative flex flex-col items-center justify-center">
         {/* Ambient Glow */}
@@ -227,6 +230,12 @@ export default function BeeLoader({
           <span className="h-1.5 w-1.5 rounded-full bg-amber-500/80 animate-bounce [animation-delay:-0.15s]" />
           <span className="h-1.5 w-1.5 rounded-full bg-amber-500/80 animate-bounce" />
         </div>
+
+        {displayMessage && (
+          <p className="mt-3 text-xs font-semibold text-amber-900/70 tracking-wide animate-pulse">
+            {displayMessage}
+          </p>
+        )}
       </div>
     </div>
   );
