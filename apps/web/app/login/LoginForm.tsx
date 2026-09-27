@@ -140,6 +140,17 @@ export default function LoginForm({ initialStats, initialAccounts }: LoginFormPr
       }>;
   }, [accounts]);
 
+  // Loading indicator state for real-time stats
+  const [statsLoading, setStatsLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("honeychain_public_stats");
+        if (cached) return false;
+      } catch (e) {}
+    }
+    return !initialStats;
+  });
+
   // Initialize with real server-rendered data (zero fake data on reload)
   const [stats, setStats] = useState<PublicStats>(() => {
     if (typeof window !== "undefined") {
@@ -182,11 +193,16 @@ export default function LoginForm({ initialStats, initialAccounts }: LoginFormPr
         }
       } catch (err) {
         // silent jitter
+      } finally {
+        setStatsLoading(false);
       }
     };
 
-    // Real-time polling every 3 seconds
-    const interval = setInterval(refreshStats, 3000);
+    // Fetch immediately on mount
+    refreshStats();
+
+    // Real-time polling every 5 seconds
+    const interval = setInterval(refreshStats, 5000);
 
     // Refresh immediately when window/tab gains focus
     window.addEventListener("focus", refreshStats);
@@ -292,7 +308,11 @@ export default function LoginForm({ initialStats, initialAccounts }: LoginFormPr
               { value: stats?.totalHoneyKg ?? "0 kg", label: "Honey Tracked" },
             ].map((stat) => (
               <div key={stat.label} className="p-4 rounded-[var(--radius-lg)] bg-white/10 backdrop-blur-sm border border-white/15 shadow-xs transition-all">
-                <p className="text-xl font-bold font-[family-name:var(--font-outfit)]">{stat.value}</p>
+                {statsLoading ? (
+                  <div className="h-6 w-14 bg-white/20 rounded animate-pulse my-0.5" />
+                ) : (
+                  <p className="text-xl font-bold font-[family-name:var(--font-outfit)]">{stat.value}</p>
+                )}
                 <p className="text-xs text-white/70 mt-0.5">{stat.label}</p>
               </div>
             ))}
