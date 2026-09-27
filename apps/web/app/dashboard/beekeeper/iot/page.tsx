@@ -650,23 +650,23 @@ export default function BeekeeperIoTPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 xs:gap-2 sm:gap-3.5 md:gap-4">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
           {/* Card 1: Temperature */}
-          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-amber-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+          <div className="bg-white p-2.5 xs:p-3 sm:p-3.5 md:p-4 lg:p-5 xl:p-6 rounded-2xl lg:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-amber-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
             <div className="flex items-start justify-between min-w-0">
               <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
-                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 min-w-0">
                   <Thermometer size={13} className="text-amber-600 sm:w-[15px] sm:h-[15px] shrink-0" />
-                  <span className="truncate sm:hidden">{isHi ? "तापमान" : "Temp"}</span>
-                  <span className="truncate hidden sm:inline">{isHi ? "तापमान" : "Temperature"}</span>
+                  <span className="truncate xl:hidden">{isHi ? "तापमान" : "Temp"}</span>
+                  <span className="truncate hidden xl:inline">{isHi ? "तापमान" : "Temperature"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
-                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
+                      <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.temperature.toFixed(1)}
                       </span>
-                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">°C</span>
+                      <span className="text-xs sm:text-sm lg:text-base font-bold text-gray-600 shrink-0">°C</span>
                     </div>
                   ) : (
                     <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
@@ -676,15 +676,15 @@ export default function BeekeeperIoTPage() {
                 </div>
               </div>
 
-              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-amber-50 text-amber-700 items-center justify-center border border-amber-200/80 shadow-2xs shrink-0 ml-2">
-                <Thermometer size={20} />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 xl:w-11 xl:h-11 hidden min-[480px]:flex rounded-xl xl:rounded-2xl bg-amber-50 text-amber-700 items-center justify-center border border-amber-200/80 shadow-2xs shrink-0 ml-1.5 sm:ml-2">
+                <Thermometer size={16} className="xl:w-5 xl:h-5" />
               </div>
             </div>
 
-            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
-              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
-                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
-                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+            <div className="mt-2 sm:mt-3 pt-1.5 sm:pt-2.5 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-[11px]">
+                <span className="xl:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
                 SHT31-D
@@ -693,20 +693,20 @@ export default function BeekeeperIoTPage() {
           </div>
 
           {/* Card 2: Humidity */}
-          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-blue-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+          <div className="bg-white p-2.5 xs:p-3 sm:p-3.5 md:p-4 lg:p-5 xl:p-6 rounded-2xl lg:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-blue-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
             <div className="flex items-start justify-between min-w-0">
               <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
-                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 min-w-0">
                   <Droplets size={13} className="text-blue-600 sm:w-[15px] sm:h-[15px] shrink-0" />
                   <span className="truncate">{isHi ? "नमी" : "Humidity"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
-                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
+                      <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.humidity.toFixed(1)}
                       </span>
-                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">%</span>
+                      <span className="text-xs sm:text-sm lg:text-base font-bold text-gray-600 shrink-0">%</span>
                     </div>
                   ) : (
                     <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
@@ -716,15 +716,15 @@ export default function BeekeeperIoTPage() {
                 </div>
               </div>
 
-              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-blue-50 text-blue-700 items-center justify-center border border-blue-200/80 shadow-2xs shrink-0 ml-2">
-                <Droplets size={20} />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 xl:w-11 xl:h-11 hidden min-[480px]:flex rounded-xl xl:rounded-2xl bg-blue-50 text-blue-700 items-center justify-center border border-blue-200/80 shadow-2xs shrink-0 ml-1.5 sm:ml-2">
+                <Droplets size={16} className="xl:w-5 xl:h-5" />
               </div>
             </div>
 
-            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
-              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
-                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
-                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+            <div className="mt-2 sm:mt-3 pt-1.5 sm:pt-2.5 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-[11px]">
+                <span className="xl:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
                 SHT31-D
@@ -733,21 +733,21 @@ export default function BeekeeperIoTPage() {
           </div>
 
           {/* Card 3: Hive Weight */}
-          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-emerald-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+          <div className="bg-white p-2.5 xs:p-3 sm:p-3.5 md:p-4 lg:p-5 xl:p-6 rounded-2xl lg:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-emerald-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
             <div className="flex items-start justify-between min-w-0">
               <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
-                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 min-w-0">
                   <Scale size={13} className="text-emerald-600 sm:w-[15px] sm:h-[15px] shrink-0" />
-                  <span className="truncate sm:hidden">{isHi ? "वजन" : "Weight"}</span>
-                  <span className="truncate hidden sm:inline">{isHi ? "छत्ते का वजन" : "Hive Weight"}</span>
+                  <span className="truncate xl:hidden">{isHi ? "वजन" : "Weight"}</span>
+                  <span className="truncate hidden xl:inline">{isHi ? "छत्ते का वजन" : "Hive Weight"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
-                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
+                      <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.weight.toFixed(2)}
                       </span>
-                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">kg</span>
+                      <span className="text-xs sm:text-sm lg:text-base font-bold text-gray-600 shrink-0">kg</span>
                     </div>
                   ) : (
                     <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
@@ -757,19 +757,19 @@ export default function BeekeeperIoTPage() {
                 </div>
               </div>
 
-              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-emerald-50 text-emerald-700 items-center justify-center border border-emerald-200/80 shadow-2xs shrink-0 ml-2">
-                <Scale size={20} />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 xl:w-11 xl:h-11 hidden min-[480px]:flex rounded-xl xl:rounded-2xl bg-emerald-50 text-emerald-700 items-center justify-center border border-emerald-200/80 shadow-2xs shrink-0 ml-1.5 sm:ml-2">
+                <Scale size={16} className="xl:w-5 xl:h-5" />
               </div>
             </div>
 
-            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
-              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
-                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
-                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+            <div className="mt-2 sm:mt-3 pt-1.5 sm:pt-2.5 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-[11px]">
+                <span className="xl:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
-                <span className="sm:hidden">HX711</span>
-                <span className="hidden sm:inline">HX711 4-Cell</span>
+                <span className="xl:hidden">HX711</span>
+                <span className="hidden xl:inline">HX711 4-Cell</span>
               </span>
             </div>
           </div>

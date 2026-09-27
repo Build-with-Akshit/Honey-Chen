@@ -18,7 +18,7 @@ export default function BeekeeperVoiceButton({ className = "" }: BeekeeperVoiceB
     <button
       type="button"
       onClick={() => toggleSpeech()}
-      className={`inline-flex h-9 items-center gap-1.5 sm:gap-2 rounded-full border px-3 sm:px-3.5 text-xs font-bold transition-all shadow-2xs select-none cursor-pointer shrink-0 active:scale-95 ${
+      className={`inline-flex h-8 sm:h-9 w-8 sm:w-auto items-center justify-center gap-1.5 sm:gap-2 rounded-full border p-0 sm:px-3.5 text-xs font-bold transition-all shadow-2xs select-none cursor-pointer shrink-0 active:scale-95 ${
         isSpeaking
           ? "border-amber-500 bg-gradient-to-r from-amber-500 to-amber-600 text-white animate-pulse shadow-md ring-2 ring-amber-300"
           : "border-amber-300/90 bg-amber-50/90 hover:bg-amber-100 text-amber-900 hover:border-amber-400 shadow-xs"
