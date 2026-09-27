@@ -37,6 +37,9 @@ model Cluster {
   state           String    @db.VarChar(255)
   totalBeekeepers Int?      @default(0) @map("total_beekeepers")
   totalHives      Int?      @default(0) @map("total_hives")
+  latitude        Decimal?  @db.Decimal(10, 8)
+  longitude       Decimal?  @db.Decimal(11, 8)
+  locationSource  String?   @default("GEOCODED") @map("location_source") @db.VarChar(50)
   createdAt       DateTime? @default(now()) @map("created_at")
 
   hives Hive[]

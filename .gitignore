@@ -36,6 +36,11 @@ apps/web/vitest.shims.d.ts
 
 apps/web/.claude/
 apps/web/.cursor/
-apps/web/AGENTS.md
-apps/web/CLAUDE.md
 apps/web/.agents
+
+# python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pkl.bak
+

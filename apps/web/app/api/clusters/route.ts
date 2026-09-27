@@ -4,42 +4,46 @@ import { requireAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
-function getClusterDefaultCoordinates(name?: string | null, district?: string | null, state?: string | null): { latitude: number; longitude: number } {
-  const d = (district || "").toLowerCase();
-  const s = (state || "").toLowerCase();
-  const n = (name || "").toLowerCase();
 
-  if (d.includes("sonipat") || d.includes("ganaur") || d.includes("murthal") || n.includes("sonipat")) {
-    return { latitude: 28.9931, longitude: 77.0151 };
+/**
+ * Cloud-based forward geocoding using OpenStreetMap Nominatim.
+ * Resolves real GPS coordinates for any district and state dynamically without hardcoded tables.
+ */
+async function geocodeDistrict(district: string, state: string): Promise<{ latitude: number; longitude: number } | null> {
+  const cleanDistrict = district.trim();
+  const cleanState = state.trim();
+  const queries = [
+    `${cleanDistrict}, ${cleanState}, India`,
+    `${cleanDistrict}, India`,
+    `${cleanState}, India`,
+  ];
+
+  for (const query of queries) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "HoneyChain-App/1.0 (contact@honeychain.org)",
+        },
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        const lat = parseFloat(data[0].lat);
+        const lon = parseFloat(data[0].lon);
+        if (!isNaN(lat) && !isNaN(lon)) {
+          return {
+            latitude: Number(lat.toFixed(6)),
+            longitude: Number(lon.toFixed(6)),
+          };
+        }
+      }
+    } catch (err) {
+      console.error(`Cloud geocoding failed for query "${query}":`, err);
+    }
   }
-  if (d.includes("pulwama") || d.includes("kashmir") || s.includes("jammu") || n.includes("kashmir")) {
-    return { latitude: 33.8718, longitude: 74.8955 };
-  }
-  if (d.includes("shimla") || d.includes("kangra") || s.includes("himachal") || n.includes("kangra") || n.includes("shimla")) {
-    return { latitude: 31.1048, longitude: 77.1734 };
-  }
-  if (d.includes("muzaffarpur") || s.includes("bihar") || n.includes("muzaffarpur") || n.includes("litchi")) {
-    return { latitude: 26.1209, longitude: 85.3647 };
-  }
-  if (d.includes("nainital") || d.includes("ramnagar") || s.includes("uttarakhand") || n.includes("ramnagar")) {
-    return { latitude: 29.3949, longitude: 79.1278 };
-  }
-  if (d.includes("south 24 parganas") || d.includes("sundarbans") || s.includes("west bengal") || n.includes("sundarban")) {
-    return { latitude: 21.9497, longitude: 89.1833 };
-  }
-  if (d.includes("moradabad")) {
-    return { latitude: 28.8386, longitude: 78.7733 };
-  }
-  if (d.includes("alwar") || s.includes("rajasthan")) {
-    return { latitude: 27.5530, longitude: 76.6346 };
-  }
-  if (d.includes("pune") || s.includes("maharashtra")) {
-    return { latitude: 18.5204, longitude: 73.8567 };
-  }
-  if (d.includes("ranchi") || s.includes("jharkhand")) {
-    return { latitude: 23.3441, longitude: 85.3096 };
-  }
-  return { latitude: 28.6139, longitude: 77.2090 };
+
+  return null;
 }
 
 export async function GET() {
@@ -108,23 +112,64 @@ export async function GET() {
         );
         const liveBeekeepersCount = beekeeperIds.size;
 
-        // Derive cluster coordinates dynamically from real field hive GPS coordinates if available
+        // 1. Derive cluster coordinates dynamically from real field hive GPS coordinates if available
         const hivesWithCoords = cluster.hives.filter(
           (h) => h.latitude !== null && h.longitude !== null && Number(h.latitude) !== 0 && Number(h.longitude) !== 0
         );
 
-        let clusterLat: number;
-        let clusterLng: number;
+        let clusterLat: number | null = null;
+        let clusterLng: number | null = null;
+        let resolvedLocationSource = (cluster as any).locationSource || "DATABASE";
+
+        let dbLat = (cluster as any).latitude != null ? Number((cluster as any).latitude) : null;
+        let dbLng = (cluster as any).longitude != null ? Number((cluster as any).longitude) : null;
+
+        // If in-memory Prisma client didn't select new columns, fetch from DB
+        if ((dbLat === null || isNaN(dbLat) || dbLng === null || isNaN(dbLng)) && hivesWithCoords.length === 0) {
+          try {
+            const rawCoords = await prisma.$queryRawUnsafe<Array<{ latitude: any; longitude: any; location_source: string }>>(
+              `SELECT latitude, longitude, location_source FROM clusters WHERE id = ${cluster.id} LIMIT 1`
+            );
+            if (rawCoords && rawCoords.length > 0 && rawCoords[0].latitude != null && rawCoords[0].longitude != null) {
+              dbLat = Number(rawCoords[0].latitude);
+              dbLng = Number(rawCoords[0].longitude);
+              if (rawCoords[0].location_source) {
+                resolvedLocationSource = rawCoords[0].location_source;
+              }
+            }
+          } catch (e) {
+            console.error("Failed to query raw cluster coordinates:", e);
+          }
+        }
 
         if (hivesWithCoords.length > 0) {
           const sumLat = hivesWithCoords.reduce((acc, h) => acc + Number(h.latitude), 0);
           const sumLng = hivesWithCoords.reduce((acc, h) => acc + Number(h.longitude), 0);
           clusterLat = Number((sumLat / hivesWithCoords.length).toFixed(6));
           clusterLng = Number((sumLng / hivesWithCoords.length).toFixed(6));
+          resolvedLocationSource = "HIVE_GPS";
+        } else if (dbLat !== null && dbLng !== null && !isNaN(dbLat) && !isNaN(dbLng)) {
+          // 2. Read from persistent PostgreSQL cluster record
+          clusterLat = dbLat;
+          clusterLng = dbLng;
         } else {
-          const coords = getClusterDefaultCoordinates(cluster.name, cluster.district, cluster.state);
-          clusterLat = coords.latitude;
-          clusterLng = coords.longitude;
+          // 3. Fallback: Cloud geocoding on demand if missing in DB, then backfill DB
+          const geo = await geocodeDistrict(cluster.district, cluster.state);
+          if (geo) {
+            clusterLat = geo.latitude;
+            clusterLng = geo.longitude;
+            resolvedLocationSource = "GEOCODED";
+            prisma.cluster
+              .update({
+                where: { id: cluster.id },
+                data: {
+                  latitude: geo.latitude,
+                  longitude: geo.longitude,
+                  locationSource: "GEOCODED",
+                },
+              })
+              .catch((e) => console.error("Cluster coords backfill error:", e));
+          }
         }
 
         return {
@@ -133,6 +178,7 @@ export async function GET() {
           longitude: clusterLng,
           defaultLat: clusterLat,
           defaultLng: clusterLng,
+          locationSource: resolvedLocationSource,
           totalBeekeepers: liveBeekeepersCount,
           totalHives: liveHivesCount,
           avgHealth,
@@ -161,7 +207,7 @@ export async function POST(req: Request) {
     if (errorResponse) return errorResponse;
 
     const body = await req.json();
-    const { name, district, state, totalBeekeepers, totalHives } = body || {};
+    const { name, district, state, totalBeekeepers, totalHives, latitude, longitude } = body || {};
 
     if (!name || typeof name !== "string" || name.trim().length < 2) {
       return NextResponse.json(
@@ -199,6 +245,30 @@ export async function POST(req: Request) {
       );
     }
 
+    // Resolve coordinates: prefer explicit admin coordinates if provided; otherwise fetch live from cloud geocoding
+    let resolvedLat: number | null = null;
+    let resolvedLng: number | null = null;
+    let locationSource: string = "GEOCODED";
+
+    if (latitude !== undefined && longitude !== undefined && latitude !== null && longitude !== null) {
+      const parsedLat = parseFloat(latitude);
+      const parsedLng = parseFloat(longitude);
+      if (!isNaN(parsedLat) && !isNaN(parsedLng)) {
+        resolvedLat = Number(parsedLat.toFixed(6));
+        resolvedLng = Number(parsedLng.toFixed(6));
+        locationSource = "ADMIN_SPECIFIED";
+      }
+    }
+
+    if (resolvedLat === null || resolvedLng === null) {
+      const geo = await geocodeDistrict(district.trim(), state.trim());
+      if (geo) {
+        resolvedLat = geo.latitude;
+        resolvedLng = geo.longitude;
+        locationSource = "GEOCODED";
+      }
+    }
+
     const cluster = await prisma.cluster.create({
       data: {
         name: name.trim(),
@@ -206,6 +276,9 @@ export async function POST(req: Request) {
         state: state.trim(),
         totalBeekeepers: Math.max(0, parseInt(totalBeekeepers, 10) || 0),
         totalHives: Math.max(0, parseInt(totalHives, 10) || 0),
+        latitude: resolvedLat !== null ? resolvedLat : undefined,
+        longitude: resolvedLng !== null ? resolvedLng : undefined,
+        locationSource: resolvedLat !== null ? locationSource : null,
       },
     });
 
@@ -217,4 +290,4 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   }
-}
+}
