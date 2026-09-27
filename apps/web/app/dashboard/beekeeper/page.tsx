@@ -192,12 +192,20 @@ export default function BeekeeperDashboard() {
             <span>·</span>
             <span className="font-bold text-emerald-700 inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" /> 
-              {totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}
+              {loading && hives.length === 0 ? (
+                <span className="inline-block w-16 h-3.5 rounded skeleton align-middle" />
+              ) : (
+                <>{totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}</>
+              )}
             </span>
             <span>·</span>
             <span className="font-bold text-amber-900 inline-flex items-center gap-1">
               <Droplets size={13} className="text-amber-700" />
-              {honeyProduced.toFixed(1)} kg {isHi ? "कुल शहद" : "Honey Tracked"}
+              {loading && batches.length === 0 ? (
+                <span className="inline-block w-20 h-3.5 rounded skeleton align-middle" />
+              ) : (
+                <>{honeyProduced.toFixed(1)} kg {isHi ? "कुल शहद" : "Honey Tracked"}</>
+              )}
             </span>
           </p>
         </div>
@@ -216,7 +224,9 @@ export default function BeekeeperDashboard() {
       </section>
 
       {/* ── Visual Condition Banner (Glance & Act) ── */}
-      {totalHives === 0 ? (
+      {loading && hives.length === 0 ? (
+        <section className="p-4 sm:p-5 rounded-3xl skeleton h-24" />
+      ) : totalHives === 0 ? (
         <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/20 via-amber-100/60 to-orange-500/15 border border-amber-300 text-amber-950 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/20 flex items-center justify-center shrink-0">
@@ -360,16 +370,16 @@ export default function BeekeeperDashboard() {
         {loading && hives.length === 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="p-4 rounded-2xl border border-gray-100 bg-gray-50/50 animate-pulse h-48 flex flex-col justify-between">
+              <div key={i} className="p-4 rounded-2xl border border-gray-100 bg-white h-48 flex flex-col justify-between shadow-2xs">
                 <div className="flex items-center justify-between">
-                  <div className="w-20 h-4 bg-gray-200 rounded"></div>
-                  <div className="w-12 h-4 bg-gray-200 rounded"></div>
+                  <div className="w-20 h-4 rounded skeleton" />
+                  <div className="w-12 h-4 rounded skeleton" />
                 </div>
                 <div className="space-y-2">
-                  <div className="w-full h-6 bg-gray-200 rounded"></div>
-                  <div className="w-full h-6 bg-gray-200 rounded"></div>
+                  <div className="w-full h-6 rounded skeleton" />
+                  <div className="w-3/4 h-5 rounded skeleton" />
                 </div>
-                <div className="w-full h-8 bg-gray-200 rounded"></div>
+                <div className="w-full h-8 rounded skeleton" />
               </div>
             ))}
           </div>

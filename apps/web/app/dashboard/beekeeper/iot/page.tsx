@@ -339,7 +339,7 @@ export default function BeekeeperIoTPage() {
   const [scrubberStartPct, setScrubberStartPct] = useState<number>(0);
   const [scrubberEndPct, setScrubberEndPct] = useState<number>(100);
   const [loading, setLoading] = useState(true);
-  const [telemetryLoading, setTelemetryLoading] = useState(false);
+  const [telemetryLoading, setTelemetryLoading] = useState(true);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
   const [nowTime, setNowTime] = useState(Date.now());
@@ -488,9 +488,20 @@ export default function BeekeeperIoTPage() {
 
   // Latest measurement (strictly from real history, NULL if no readings exist)
   const latest: TelemetryPoint | null = history.length > 0 ? history[history.length - 1] : null;
+  const isFetching = loading || (telemetryLoading && !latest);
 
   // Real connection status derived strictly from database timestamp
   const connectionStatus = useMemo(() => {
+    if (loading || (telemetryLoading && !latest)) {
+      return {
+        state: "LOADING",
+        badgeText: isHi ? "डेटा लोड हो रहा है..." : "Syncing Telemetry...",
+        colorClass: "bg-amber-50 text-amber-800 border-amber-200",
+        dotColor: "bg-amber-500 animate-pulse",
+        updatedText: isHi ? "लाइव सेंसर से कनेक्ट किया जा रहा है..." : "Connecting to hive sensors...",
+      };
+    }
+
     if (!latest || !latest.timestamp) {
       return {
         state: "NO_DATA",
@@ -546,7 +557,7 @@ export default function BeekeeperIoTPage() {
       dotColor: "bg-rose-500",
       updatedText: isHi ? `अंतिम रीडिंग: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `Last reading: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
     };
-  }, [latest, nowTime, isHi]);
+  }, [latest, nowTime, isHi, loading, telemetryLoading]);
 
   // Visible slice of real stored history controlled by the Timeline Scrubber
   const visibleHistory = useMemo(() => {
@@ -643,11 +654,13 @@ export default function BeekeeperIoTPage() {
           <h2 className="text-[11px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider truncate">
             {isHi ? "वर्तमान छत्ता डेटा" : "Current Hive Data"}
           </h2>
-          {latest && (
+          {isFetching ? (
+            <span className="h-3.5 w-24 sm:w-32 rounded skeleton shrink-0 ml-2" />
+          ) : latest ? (
             <span className="text-[10px] sm:text-[11px] text-gray-400 font-mono shrink-0 ml-2">
               <span className="hidden sm:inline">Timestamp: </span>{new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </span>
-          )}
+          ) : null}
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
@@ -661,7 +674,9 @@ export default function BeekeeperIoTPage() {
                   <span className="truncate hidden xl:inline">{isHi ? "तापमान" : "Temperature"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
-                  {latest ? (
+                  {isFetching ? (
+                    <div className="h-6 xs:h-7 sm:h-8 lg:h-9 w-16 xs:w-20 sm:w-28 rounded-lg skeleton my-0.5" />
+                  ) : latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
                       <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.temperature.toFixed(1)}
@@ -701,7 +716,9 @@ export default function BeekeeperIoTPage() {
                   <span className="truncate">{isHi ? "नमी" : "Humidity"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
-                  {latest ? (
+                  {isFetching ? (
+                    <div className="h-6 xs:h-7 sm:h-8 lg:h-9 w-16 xs:w-20 sm:w-28 rounded-lg skeleton my-0.5" />
+                  ) : latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
                       <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.humidity.toFixed(1)}
@@ -742,7 +759,9 @@ export default function BeekeeperIoTPage() {
                   <span className="truncate hidden xl:inline">{isHi ? "छत्ते का वजन" : "Hive Weight"}</span>
                 </span>
                 <div className="pt-1 sm:pt-2 min-w-0">
-                  {latest ? (
+                  {isFetching ? (
+                    <div className="h-6 xs:h-7 sm:h-8 lg:h-9 w-16 xs:w-20 sm:w-28 rounded-lg skeleton my-0.5" />
+                  ) : latest ? (
                     <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
                       <span className="text-lg xs:text-xl sm:text-2xl lg:text-3xl xl:text-4xl font-black text-gray-950 font-mono tracking-tight whitespace-nowrap leading-tight">
                         {latest.weight.toFixed(2)}
@@ -997,9 +1016,13 @@ export default function BeekeeperIoTPage() {
               <Activity size={15} className="text-amber-600" />
               <span className="text-xs font-bold">{isHi ? "गतिविधि" : "Activity"}</span>
             </div>
-            <p className="text-xl font-black text-gray-900 font-mono">
-              {latest && latest.beeActivity !== null ? latest.beeActivity.toFixed(2) : "—"}
-            </p>
+            {isFetching ? (
+              <div className="h-7 w-20 rounded skeleton my-0.5" />
+            ) : (
+              <p className="text-xl font-black text-gray-900 font-mono">
+                {latest && latest.beeActivity !== null ? latest.beeActivity.toFixed(2) : "—"}
+              </p>
+            )}
             <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "सेंसर मान (0-1)" : "Sensor reading (0-1)"}</span>
           </div>
 
@@ -1009,9 +1032,13 @@ export default function BeekeeperIoTPage() {
               <Battery size={15} className="text-emerald-600" />
               <span className="text-xs font-bold">{isHi ? "बैटरी" : "Battery"}</span>
             </div>
-            <p className="text-xl font-black text-gray-900 font-mono">
-              {latest && latest.battery ? `${latest.battery}%` : "—"}
-            </p>
+            {isFetching ? (
+              <div className="h-7 w-20 rounded skeleton my-0.5" />
+            ) : (
+              <p className="text-xl font-black text-gray-900 font-mono">
+                {latest && latest.battery ? `${latest.battery}%` : "—"}
+              </p>
+            )}
             <span className="text-[10px] text-gray-400 mt-0.5 block">
               {latest && latest.battery ? `${(3.2 + (latest.battery / 100) * 1.0).toFixed(2)} V` : "Voltage reading"}
             </span>
@@ -1023,9 +1050,13 @@ export default function BeekeeperIoTPage() {
               <Radio size={15} className="text-blue-600" />
               <span className="text-xs font-bold">{isHi ? "सिग्नल" : "Signal"}</span>
             </div>
-            <p className="text-xl font-black text-gray-900 font-mono">
-              {latest ? `${latest.rssi} dBm` : "—"}
-            </p>
+            {isFetching ? (
+              <div className="h-7 w-20 rounded skeleton my-0.5" />
+            ) : (
+              <p className="text-xl font-black text-gray-900 font-mono">
+                {latest ? `${latest.rssi} dBm` : "—"}
+              </p>
+            )}
             <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "WiFi RSSI" : "WiFi RSSI strength"}</span>
           </div>
 
@@ -1035,9 +1066,13 @@ export default function BeekeeperIoTPage() {
               <Volume2 size={15} className="text-purple-600" />
               <span className="text-xs font-bold">{isHi ? "ध्वनि सेंसर" : "Acoustic"}</span>
             </div>
-            <p className="text-sm font-black text-gray-900 truncate">
-              {latest ? "INMP441 Active" : "—"}
-            </p>
+            {isFetching ? (
+              <div className="h-7 w-24 rounded skeleton my-0.5" />
+            ) : (
+              <p className="text-sm font-black text-gray-900 truncate">
+                {latest ? "INMP441 Active" : "—"}
+              </p>
+            )}
             <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "माइक्रोफोन नोड" : "Hardware Audio"}</span>
           </div>
         </div>

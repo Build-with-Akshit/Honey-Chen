@@ -70,9 +70,13 @@ export default function AdminQRAnalyticsPage() {
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200">
             <QrCode size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : totalScans}
-          </p>
+          {loading ? (
+            <span className="inline-block w-14 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {totalScans}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Total Verified Scans</p>
         </Card>
 
@@ -80,9 +84,13 @@ export default function AdminQRAnalyticsPage() {
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center mx-auto border border-blue-200">
             <ShieldCheck size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : (analytics?.authenticityRate ?? (totalScans === 0 ? "100%" : "0%"))}
-          </p>
+          {loading ? (
+            <span className="inline-block w-16 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {analytics?.authenticityRate ?? (totalScans === 0 ? "100%" : "0%")}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
             {totalScans === 0 ? "Authenticity (0 Alerts)" : "Authenticity Rate"}
           </p>
@@ -92,11 +100,19 @@ export default function AdminQRAnalyticsPage() {
           <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
             <MapPin size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : `${analytics?.uniqueLocationsCount ?? 0} Regions`}
-          </p>
+          {loading ? (
+            <span className="inline-block w-20 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {`${analytics?.uniqueLocationsCount ?? 0} Regions`}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            {loading ? "..." : `${analytics?.gpsVerifiedScans ?? 0} Cloud IP / GPS Logs`}
+            {loading ? (
+              <span className="inline-block w-28 h-3 rounded skeleton" />
+            ) : (
+              `${analytics?.gpsVerifiedScans ?? 0} Cloud IP / GPS Logs`
+            )}
           </p>
         </Card>
 
@@ -104,9 +120,13 @@ export default function AdminQRAnalyticsPage() {
           <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
             <AlertTriangle size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-rose-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : flaggedJars.length}
-          </p>
+          {loading ? (
+            <span className="inline-block w-12 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-rose-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {flaggedJars.length}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Repeated / Clone Alerts</p>
         </Card>
       </div>

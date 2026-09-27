@@ -68,9 +68,13 @@ export default function AdminIoTMonitoringPage() {
           <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mx-auto border border-teal-200">
             <Hexagon size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-teal-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : summary?.totalHives ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-14 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-teal-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {summary?.totalHives ?? 0}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Total Connected Hives</p>
         </Card>
 
@@ -78,9 +82,13 @@ export default function AdminIoTMonitoringPage() {
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200">
             <Cpu size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : summary?.activeHives ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-14 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {summary?.activeHives ?? 0}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">Online Sensor Nodes</p>
         </Card>
 
@@ -88,9 +96,13 @@ export default function AdminIoTMonitoringPage() {
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center mx-auto border border-blue-200">
             <Heart size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : summary?.avgHealthScore !== null && summary?.avgHealthScore !== undefined ? `${summary.avgHealthScore}%` : "0%"}
-          </p>
+          {loading ? (
+            <span className="inline-block w-16 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {summary?.avgHealthScore !== null && summary?.avgHealthScore !== undefined ? `${summary.avgHealthScore}%` : "0%"}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
             {summary?.totalHives === 0 ? "0 Hives in Registry" : "Average Colony Health"}
           </p>
@@ -100,9 +112,13 @@ export default function AdminIoTMonitoringPage() {
           <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center mx-auto border border-purple-200">
             <Brain size={16} />
           </div>
-          <p className="text-2xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : (summary?.totalAiPredictions > 0 ? `${summary.totalAiPredictions} Runs` : summary?.aiModelStatus ?? "Standby")}
-          </p>
+          {loading ? (
+            <span className="inline-block w-20 h-8 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-2xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {summary?.totalAiPredictions > 0 ? `${summary.totalAiPredictions} Runs` : summary?.aiModelStatus ?? "Standby"}
+            </p>
+          )}
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
             {summary?.totalAiPredictions > 0 ? "AI Disease Predictions Synced" : "AI Disease Model (0 Runs)"}
           </p>
@@ -112,9 +128,18 @@ export default function AdminIoTMonitoringPage() {
       {/* Connected Hives Telemetry Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {loading ? (
-          <div className="col-span-full p-12 text-center text-xs text-gray-500">
-            Loading hive telemetry and ML predictions...
-          </div>
+          <>
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="p-5 rounded-2xl border border-gray-200 bg-white space-y-4">
+                <div className="flex justify-between items-center">
+                  <div className="w-24 h-5 rounded skeleton" />
+                  <div className="w-16 h-4 rounded skeleton" />
+                </div>
+                <div className="h-20 rounded skeleton" />
+                <div className="h-4 w-3/4 rounded skeleton" />
+              </div>
+            ))}
+          </>
         ) : hives.length === 0 ? (
           <div className="col-span-full p-12 text-center text-xs text-gray-500">
             No IoT connected hives found in registry.

@@ -117,42 +117,42 @@ export default function SupplyChainDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {user.role === "PROCESSOR" && (
           <>
-            <Widget title="Total Batches" value={stats.totalBatches.toString()} icon={Boxes} subtitle="Inward & processing inventory" color="amber" />
-            <Widget title="Pending Actions" value={stats.pendingAction.toString()} icon={Clock} subtitle="Awaiting custody acceptance" color="orange" />
-            <Widget title="Processed" value={stats.completed.toString()} icon={CheckCircle2} subtitle="Batches ready for dispatch" color="emerald" />
-            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total verified honey mass" color="blue" />
+            <Widget title="Total Batches" value={stats.totalBatches.toString()} icon={Boxes} subtitle="Inward & processing inventory" color="amber" loading={loading} />
+            <Widget title="Pending Actions" value={stats.pendingAction.toString()} icon={Clock} subtitle="Awaiting custody acceptance" color="orange" loading={loading} />
+            <Widget title="Processed" value={stats.completed.toString()} icon={CheckCircle2} subtitle="Batches ready for dispatch" color="emerald" loading={loading} />
+            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total verified honey mass" color="blue" loading={loading} />
           </>
         )}
         {user.role === "LAB" && (
           <>
-            <Widget title="Total Tests" value={stats.totalBatches.toString()} icon={FlaskConical} subtitle="All sample submissions" color="purple" />
-            <Widget title="Pending Lab Review" value={stats.pendingAction.toString()} icon={Microscope} subtitle="Awaiting spectrum test" color="amber" />
-            <Widget title="Tests Completed" value={stats.completed.toString()} icon={FileCheck2} subtitle="Certified reports issued" color="emerald" />
-            <Widget title="Volume Tested" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Certified volume" color="blue" />
+            <Widget title="Total Tests" value={stats.totalBatches.toString()} icon={FlaskConical} subtitle="All sample submissions" color="purple" loading={loading} />
+            <Widget title="Pending Lab Review" value={stats.pendingAction.toString()} icon={Microscope} subtitle="Awaiting spectrum test" color="amber" loading={loading} />
+            <Widget title="Tests Completed" value={stats.completed.toString()} icon={FileCheck2} subtitle="Certified reports issued" color="emerald" loading={loading} />
+            <Widget title="Volume Tested" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Certified volume" color="blue" loading={loading} />
           </>
         )}
         {user.role === "DISTRIBUTOR" && (
           <>
-            <Widget title="Total Shipments" value={stats.totalBatches.toString()} icon={Truck} subtitle="Total transport dispatches" color="blue" />
-            <Widget title="In Transit" value={stats.pendingAction.toString()} icon={Navigation} subtitle="Active on the road" color="amber" />
-            <Widget title="Delivered" value={stats.completed.toString()} icon={Building2} subtitle="Warehouse arrivals" color="emerald" />
-            <Widget title="Volume Handled" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total tonnage moved" color="purple" />
+            <Widget title="Total Shipments" value={stats.totalBatches.toString()} icon={Truck} subtitle="Total transport dispatches" color="blue" loading={loading} />
+            <Widget title="In Transit" value={stats.pendingAction.toString()} icon={Navigation} subtitle="Active on the road" color="amber" loading={loading} />
+            <Widget title="Delivered" value={stats.completed.toString()} icon={Building2} subtitle="Warehouse arrivals" color="emerald" loading={loading} />
+            <Widget title="Volume Handled" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total tonnage moved" color="purple" loading={loading} />
           </>
         )}
         {user.role === "WHOLESALER" && (
           <>
-            <Widget title="My Purchases" value={stats.totalBatches.toString()} icon={ShoppingCart} subtitle="All trade lots bought" color="amber" />
-            <Widget title="Pending Receipt" value={stats.pendingAction.toString()} icon={Hourglass} subtitle="In transit to warehouse" color="orange" />
-            <Widget title="Inventory Ready" value={stats.completed.toString()} icon={Building2} subtitle="In commercial storage" color="emerald" />
-            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total lot weight" color="blue" />
+            <Widget title="My Purchases" value={stats.totalBatches.toString()} icon={ShoppingCart} subtitle="All trade lots bought" color="amber" loading={loading} />
+            <Widget title="Pending Receipt" value={stats.pendingAction.toString()} icon={Hourglass} subtitle="In transit to warehouse" color="orange" loading={loading} />
+            <Widget title="Inventory Ready" value={stats.completed.toString()} icon={Building2} subtitle="In commercial storage" color="emerald" loading={loading} />
+            <Widget title="Total Volume" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Total lot weight" color="blue" loading={loading} />
           </>
         )}
         {user.role === "RETAILER" && (
           <>
-            <Widget title="Total Stock" value={stats.totalBatches.toString()} icon={Store} subtitle="Store shelves & backroom" color="emerald" />
-            <Widget title="Pending Delivery" value={stats.pendingAction.toString()} icon={Boxes} subtitle="Inward consignments" color="amber" />
-            <Widget title="Finalized Sales" value={stats.completed.toString()} icon={DollarSign} subtitle="Consumer sales signed" color="purple" />
-            <Widget title="Volume Received" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Retail packaged weight" color="blue" />
+            <Widget title="Total Stock" value={stats.totalBatches.toString()} icon={Store} subtitle="Store shelves & backroom" color="emerald" loading={loading} />
+            <Widget title="Pending Delivery" value={stats.pendingAction.toString()} icon={Boxes} subtitle="Inward consignments" color="amber" loading={loading} />
+            <Widget title="Finalized Sales" value={stats.completed.toString()} icon={DollarSign} subtitle="Consumer sales signed" color="purple" loading={loading} />
+            <Widget title="Volume Received" value={`${stats.totalKg} kg`} icon={Scale} subtitle="Retail packaged weight" color="blue" loading={loading} />
           </>
         )}
       </div>
@@ -261,12 +261,14 @@ function Widget({
   icon: Icon,
   subtitle,
   color = "amber",
+  loading = false,
 }: {
   title: string;
   value: string;
   icon: React.ComponentType<{ className?: string }>;
   subtitle?: string;
   color?: "amber" | "orange" | "emerald" | "blue" | "purple";
+  loading?: boolean;
 }) {
   const colorMap = {
     amber: { bg: "bg-amber-500/10", text: "text-amber-700", border: "border-amber-200/60" },
@@ -286,7 +288,11 @@ function Widget({
           <Icon className="w-4 h-4" />
         </div>
       </div>
-      <p className="text-2xl font-extrabold text-gray-900 tracking-tight">{value}</p>
+      {loading ? (
+        <div className="h-8 w-24 rounded-lg skeleton my-0.5" />
+      ) : (
+        <p className="text-2xl font-extrabold text-gray-900 tracking-tight">{value}</p>
+      )}
       {subtitle && <p className="text-[11px] text-gray-500 mt-1 truncate">{subtitle}</p>}
     </div>
   );

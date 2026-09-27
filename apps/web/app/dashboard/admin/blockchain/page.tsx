@@ -106,9 +106,13 @@ export default function AdminBlockchainAuditPage() {
               Audited
             </span>
           </div>
-          <p className="text-xl font-bold text-gray-900 font-[family-name:var(--font-outfit)]">
-            {loading ? "..." : `${transactions.length} Verified Txs`}
-          </p>
+          {loading ? (
+            <span className="inline-block w-28 h-7 rounded skeleton my-0.5" />
+          ) : (
+            <p className="text-xl font-bold text-gray-900 font-[family-name:var(--font-outfit)]">
+              {`${transactions.length} Verified Txs`}
+            </p>
+          )}
           <p className="text-xs text-gray-500">
             Batches, Merkle roots, and lab reports sealed on-chain
           </p>
@@ -127,7 +131,17 @@ export default function AdminBlockchainAuditPage() {
 
         <div className="divide-y divide-[var(--border-default)] max-h-[560px] overflow-y-auto">
           {loading ? (
-            <div className="p-10 text-center text-xs text-gray-500">Loading mined transactions...</div>
+            <div className="divide-y divide-[var(--border-default)]">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="p-4 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <div className="w-32 h-4 rounded skeleton" />
+                    <div className="w-20 h-4 rounded skeleton" />
+                  </div>
+                  <div className="w-64 h-3 rounded skeleton" />
+                </div>
+              ))}
+            </div>
           ) : transactions.length === 0 ? (
             <div className="p-10 text-center text-xs text-gray-500">No blockchain transactions recorded yet.</div>
           ) : (

@@ -197,9 +197,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
             <Building2 size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : overview?.totalOrganizations ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {overview?.totalOrganizations ?? 0}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "पंजीकृत संगठन" : "Registered Orgs"}
           </p>
@@ -209,9 +213,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center mx-auto border border-blue-200">
             <Package size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : overview?.totalBatches ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {overview?.totalBatches ?? 0}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "कुल शहद बैच" : "Tracked Batches"}
           </p>
@@ -221,9 +229,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center mx-auto border border-purple-200">
             <Scale size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : `${overview?.totalHoneyTons ?? "0.0"} T`}
-          </p>
+          {loading ? (
+            <span className="inline-block w-16 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {`${overview?.totalHoneyTons ?? "0.0"} T`}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "कुल शहद मात्रा" : "Total Honey Weight"}
           </p>
@@ -233,9 +245,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200">
             <QrCode size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : overview?.totalQrScans ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {overview?.totalQrScans ?? 0}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "उपभोक्ता स्कैन" : "Consumer QR Scans"}
           </p>
@@ -245,9 +261,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mx-auto border border-teal-200">
             <Hexagon size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-teal-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : `${overview?.activeHives ?? 0} / ${overview?.totalClusters ?? 0}`}
-          </p>
+          {loading ? (
+            <span className="inline-block w-16 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-teal-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {`${overview?.activeHives ?? 0} / ${overview?.totalClusters ?? 0}`}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "सक्रिय छत्ते / क्लस्टर" : "Hives / Clusters"}
           </p>
@@ -257,9 +277,13 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
             <BadgeCheck size={16} />
           </div>
-          <p className="text-xl font-bold mt-2 text-rose-900 font-[family-name:var(--font-outfit)] tabular-data">
-            {loading ? "..." : overview?.unverifiedUsersCount ?? 0}
-          </p>
+          {loading ? (
+            <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
+          ) : (
+            <p className="text-xl font-bold mt-2 text-rose-900 font-[family-name:var(--font-outfit)] tabular-data">
+              {overview?.unverifiedUsersCount ?? 0}
+            </p>
+          )}
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isHindi ? "लंबित सत्यापन" : "Pending KYC Queue"}
           </p>
