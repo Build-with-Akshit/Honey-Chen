@@ -73,8 +73,8 @@ export default function Home() {
 
   const header = (
     <>
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-sm border border-amber-500/30 bg-amber-500/10">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-2xs border border-amber-500/30 bg-amber-500/10">
           <Image
             src="/apple-icon.png"
             alt="HoneyChain Logo"
@@ -83,25 +83,34 @@ export default function Home() {
             className="h-full w-full object-cover"
           />
         </div>
-        <span className="text-[17px] font-bold lg:text-[20px]">{t("app.name")}</span>
+        <span className="text-[15px] sm:text-[17px] font-bold lg:text-[20px] tracking-tight text-[#221406] shrink-0">
+          {t("app.name")}
+        </span>
       </div>
 
-      {/* Mobile: single toggle. Desktop (hidden lg:flex): full nav. */}
-      <div className="flex items-center gap-3 lg:hidden">
-        <Link href="/marketplace" prefetch={true} className="nav-link !border-0 active:scale-95 transition-all">
-          <Store size={17} className=" text-[#5C3A16]" />
-          {t("land.nav.marketplace")}
+      {/* Mobile: marketplace icon/button + language toggle. Desktop (hidden lg:flex): full nav. */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 lg:hidden">
+        <Link
+          href="/marketplace"
+          prefetch={true}
+          className="inline-flex h-8 sm:h-9 items-center gap-1 sm:gap-1.5 rounded-lg border bg-white px-2 sm:px-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-xs active:scale-95 shrink-0"
+          style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+          title={t("land.nav.marketplace")}
+          aria-label={t("land.nav.marketplace")}
+        >
+          <Store size={15} className="text-[#5C3A16] shrink-0" />
+          <span className="hidden min-[420px]:inline">{t("land.nav.marketplace")}</span>
         </Link>
 
         <button
           type="button"
           onClick={() => cycleLanguage()}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-[14px] font-semibold active:scale-95 transition-all cursor-pointer"
+          className="inline-flex h-8 sm:h-9 items-center gap-1 sm:gap-1.5 rounded-lg border bg-white px-2 sm:px-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-xs shrink-0 cursor-pointer active:scale-95"
           style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
           aria-label={t("language")}
         >
-          <AppIcon name="language" size={18} ariaLabel="" />
-          {t("lang.toggle")}
+          <AppIcon name="language" size={15} ariaLabel="" />
+          <span>{t("lang.toggle")}</span>
         </button>
       </div>
 
@@ -331,10 +340,10 @@ export default function Home() {
     <main className="min-h-[100dvh] w-full flex flex-col justify-between">
       <div className="flex-1">
         {/* home page */}
-        <div className="max-w-[480px] flex flex-col m-auto md:max-w-[none] px-4 md:px-8 pb-12 md:pb-16 ">
+        <div className="max-w-[480px] flex flex-col m-auto md:max-w-[none] px-3 sm:px-4 md:px-8 pb-12 md:pb-16 ">
 
           <header
-            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b py-2 md:py-4"
+            className="mx-auto flex w-full max-w-[1200px] items-center justify-between border-b py-2.5 sm:py-3 md:py-4 gap-2"
             style={{ borderColor: "var(--line)" }}
           >
             {header}
