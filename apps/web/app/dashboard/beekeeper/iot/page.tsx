@@ -639,120 +639,138 @@ export default function BeekeeperIoTPage() {
 
       {/* ─── 2. PRIMARY SENSOR CARDS (FACTS ONLY - NO INTERPRETATIONS) ─────── */}
       <div>
-        <div className="flex items-center justify-between mb-3 px-1">
-          <h2 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-            {isHi ? "वर्तमान छत्ता डेटा (सेंसर रीडिंग)" : "Current Hive Data"}
+        <div className="flex items-center justify-between mb-2.5 sm:mb-3 px-0.5">
+          <h2 className="text-[11px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider truncate">
+            {isHi ? "वर्तमान छत्ता डेटा" : "Current Hive Data"}
           </h2>
           {latest && (
-            <span className="text-[11px] text-gray-400 font-mono">
-              Timestamp: {new Date(latest.timestamp).toLocaleTimeString()}
+            <span className="text-[10px] sm:text-[11px] text-gray-400 font-mono shrink-0 ml-2">
+              <span className="hidden sm:inline">Timestamp: </span>{new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="grid grid-cols-3 gap-1.5 xs:gap-2 sm:gap-3.5 md:gap-4">
           {/* Card 1: Temperature */}
-          <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs hover:border-amber-300 transition-all flex flex-col justify-between">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Thermometer size={15} className="text-amber-600" />
-                  <span>{isHi ? "तापमान" : "Temperature"}</span>
+          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-amber-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+            <div className="flex items-start justify-between min-w-0">
+              <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                  <Thermometer size={13} className="text-amber-600 sm:w-[15px] sm:h-[15px] shrink-0" />
+                  <span className="truncate sm:hidden">{isHi ? "तापमान" : "Temp"}</span>
+                  <span className="truncate hidden sm:inline">{isHi ? "तापमान" : "Temperature"}</span>
                 </span>
-                <div className="pt-2">
+                <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl sm:text-4xl font-black text-gray-950 font-mono tracking-tight">
+                    <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
+                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
                         {latest.temperature.toFixed(1)}
                       </span>
-                      <span className="text-lg font-bold text-gray-600">°C</span>
+                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">°C</span>
                     </div>
                   ) : (
-                    <div className="text-base font-bold text-gray-400 py-1">
-                      {isHi ? "रीडिंग उपलब्ध नहीं" : "No reading yet"}
+                    <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
+                      {isHi ? "उपलब्ध नहीं" : "No reading"}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200/80 shadow-2xs shrink-0">
-                <Thermometer size={22} />
+              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-amber-50 text-amber-700 items-center justify-center border border-amber-200/80 shadow-2xs shrink-0 ml-2">
+                <Thermometer size={20} />
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-              <span>{isHi ? "सेंसर माप" : "Sensor reading"}</span>
-              <span className="font-mono text-[11px] text-gray-500">SHT31-D</span>
+            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
+                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+              </span>
+              <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
+                SHT31-D
+              </span>
             </div>
           </div>
 
           {/* Card 2: Humidity */}
-          <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Droplets size={15} className="text-blue-600" />
-                  <span>{isHi ? "नमी" : "Humidity"}</span>
+          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-blue-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+            <div className="flex items-start justify-between min-w-0">
+              <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                  <Droplets size={13} className="text-blue-600 sm:w-[15px] sm:h-[15px] shrink-0" />
+                  <span className="truncate">{isHi ? "नमी" : "Humidity"}</span>
                 </span>
-                <div className="pt-2">
+                <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl sm:text-4xl font-black text-gray-950 font-mono tracking-tight">
+                    <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
+                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
                         {latest.humidity.toFixed(1)}
                       </span>
-                      <span className="text-lg font-bold text-gray-600">%</span>
+                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">%</span>
                     </div>
                   ) : (
-                    <div className="text-base font-bold text-gray-400 py-1">
-                      {isHi ? "रीडिंग उपलब्ध नहीं" : "No reading yet"}
+                    <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
+                      {isHi ? "उपलब्ध नहीं" : "No reading"}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center border border-blue-200/80 shadow-2xs shrink-0">
-                <Droplets size={22} />
+              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-blue-50 text-blue-700 items-center justify-center border border-blue-200/80 shadow-2xs shrink-0 ml-2">
+                <Droplets size={20} />
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-              <span>{isHi ? "सेंसर माप" : "Sensor reading"}</span>
-              <span className="font-mono text-[11px] text-gray-500">SHT31-D</span>
+            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
+                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+              </span>
+              <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
+                SHT31-D
+              </span>
             </div>
           </div>
 
           {/* Card 3: Hive Weight */}
-          <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs hover:border-emerald-300 transition-all flex flex-col justify-between">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <Scale size={15} className="text-emerald-600" />
-                  <span>{isHi ? "छत्ते का कुल वजन" : "Hive Weight"}</span>
+          <div className="bg-white p-2.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-2xs hover:border-emerald-300 transition-all flex flex-col justify-between overflow-hidden min-w-0">
+            <div className="flex items-start justify-between min-w-0">
+              <div className="space-y-0.5 sm:space-y-1 min-w-0 w-full">
+                <span className="text-[10px] sm:text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1 sm:gap-1.5 truncate">
+                  <Scale size={13} className="text-emerald-600 sm:w-[15px] sm:h-[15px] shrink-0" />
+                  <span className="truncate sm:hidden">{isHi ? "वजन" : "Weight"}</span>
+                  <span className="truncate hidden sm:inline">{isHi ? "छत्ते का वजन" : "Hive Weight"}</span>
                 </span>
-                <div className="pt-2">
+                <div className="pt-1 sm:pt-2 min-w-0">
                   {latest ? (
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-3xl sm:text-4xl font-black text-gray-950 font-mono tracking-tight">
+                    <div className="flex items-baseline gap-0.5 sm:gap-1 min-w-0">
+                      <span className="text-base xs:text-lg sm:text-3xl md:text-4xl font-black text-gray-950 font-mono tracking-tight truncate leading-tight">
                         {latest.weight.toFixed(2)}
                       </span>
-                      <span className="text-lg font-bold text-gray-600">kg</span>
+                      <span className="text-[11px] sm:text-base md:text-lg font-bold text-gray-600 shrink-0">kg</span>
                     </div>
                   ) : (
-                    <div className="text-base font-bold text-gray-400 py-1">
-                      {isHi ? "रीडिंग उपलब्ध नहीं" : "No reading yet"}
+                    <div className="text-[11px] sm:text-base font-bold text-gray-400 py-0.5 sm:py-1 truncate">
+                      {isHi ? "उपलब्ध नहीं" : "No reading"}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200/80 shadow-2xs shrink-0">
-                <Scale size={22} />
+              <div className="w-10 h-10 sm:w-11 sm:h-11 hidden md:flex rounded-2xl bg-emerald-50 text-emerald-700 items-center justify-center border border-emerald-200/80 shadow-2xs shrink-0 ml-2">
+                <Scale size={20} />
               </div>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-              <span>{isHi ? "सेंसर माप" : "Sensor reading"}</span>
-              <span className="font-mono text-[11px] text-gray-500">HX711 4-Cell</span>
+            <div className="mt-2.5 sm:mt-4 pt-1.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-xs text-gray-400 min-w-0">
+              <span className="truncate text-gray-400 text-[9px] sm:text-xs">
+                <span className="sm:hidden">{isHi ? "सेंसर" : "Sensor"}</span>
+                <span className="hidden sm:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
+              </span>
+              <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
+                <span className="sm:hidden">HX711</span>
+                <span className="hidden sm:inline">HX711 4-Cell</span>
+              </span>
             </div>
           </div>
         </div>

@@ -762,7 +762,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </main>
     </div>
 
-    {/* Full-Width Screen Bottom Footer */}
+    Full-Width Screen Bottom Footer
     <div className="no-print print:hidden">
       <Footer isBeekeeper={isBeekeeper} />
     </div>
