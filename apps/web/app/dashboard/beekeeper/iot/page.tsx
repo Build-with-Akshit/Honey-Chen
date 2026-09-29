@@ -1103,7 +1103,7 @@ export default function BeekeeperIoTPage() {
         </button>
 
         {showDiagnostics && (
-          <div className="p-5 pt-0 space-y-4 border-t border-gray-200/80 animate-in fade-in duration-200">
+          <div className="p-5 space-y-4 border-t border-gray-200/80 animate-in fade-in duration-200">
             {/* Specs Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] font-mono text-gray-600 bg-white p-3.5 rounded-2xl border border-gray-200">
               <div>
