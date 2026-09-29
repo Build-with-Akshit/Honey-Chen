@@ -164,7 +164,7 @@ export default function BeekeeperDashboard() {
   useSetPageAudio(spokenText);
 
   return (
-    <div className="space-y-5 page-enter pb-12 w-full max-w-5xl mx-auto min-w-0">
+    <div className="space-y-5 page-enter pb-12 w-full max-w-6xl mx-auto min-w-0">
       {/* ── Top Header: Welcoming Greeting ── */}
       <section className="bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-transparent p-4 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-start lg:items-center justify-between gap-4 shadow-2xs">
         <div className="min-w-0">
@@ -368,9 +368,9 @@ export default function BeekeeperDashboard() {
         </div>
 
         {loading && hives.length === 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3 xl:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="p-3 sm:p-4 rounded-2xl border border-gray-100 bg-white h-48 flex flex-col justify-between shadow-2xs">
+              <div key={i} className="p-3 md:p-3 lg:p-4 rounded-2xl border border-gray-100 bg-white h-48 flex flex-col justify-between shadow-2xs">
                 <div className="flex items-center justify-between">
                   <div className="w-20 h-4 rounded skeleton" />
                   <div className="w-12 h-4 rounded skeleton" />
@@ -403,7 +403,7 @@ export default function BeekeeperDashboard() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3 xl:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
             {importantHives.map((hive, idx) => {
               const originalIndex = hives.findIndex((h) => (h.id || h.hiveCode) === (hive.id || hive.hiveCode));
               const displayIndex = originalIndex !== -1 ? originalIndex + 1 : idx + 1;
@@ -417,41 +417,41 @@ export default function BeekeeperDashboard() {
               return (
                 <div
                   key={hive.id || hive.hiveCode}
-                  className={`p-3 sm:p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                  className={`p-3 md:p-3 lg:p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                     isReady
                       ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
                       : "bg-white border-gray-200 hover:border-amber-200"
                   }`}
                 >
                   <div>
-                    {/* Top Bar: Box Number & Ready Badge */}
+                    {/* Top Bar: Box Number & Ready Badge (Adaptive layout, never truncates or overlaps) */}
                     <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
-                          <Package size={15} />
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
+                          <Package size={16} />
                         </div>
-                        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                          <h4 className="font-extrabold text-xs sm:text-sm text-gray-900 whitespace-nowrap">
+                        <div className="min-w-0 flex flex-col justify-center">
+                          <h4 className="font-extrabold text-xs sm:text-sm text-gray-900 leading-tight whitespace-nowrap">
                             {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
                           </h4>
-                          <span className="font-mono text-[9px] sm:text-[10px] text-gray-500 bg-gray-100 px-1 sm:px-1.5 py-0.5 rounded border border-gray-200 shrink-0">
+                          <span className="font-mono text-[9.5px] sm:text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 inline-block font-medium mt-0.5 leading-none whitespace-nowrap w-fit">
                             {hive.hiveCode}
                           </span>
                         </div>
                       </div>
 
                       {isReady ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10px] sm:text-[11px] font-bold shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <span>🍯</span>
                           <span>{isHi ? "तैयार" : "Ready"}</span>
                         </span>
                       ) : isHealthy ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] sm:text-[11px] font-bold shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <span>✓</span>
                           <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10px] sm:text-[11px] font-bold shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <AlertTriangle size={11} className="text-rose-600" />
                           <span>{isHi ? "जांचें" : "Alert"}</span>
                         </span>
@@ -462,15 +462,15 @@ export default function BeekeeperDashboard() {
                     <div className="mt-2.5 sm:mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-1.5 sm:p-2 shadow-2xs divide-y divide-amber-100/80">
                       {/* 1. Honey Weight */}
                       <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
+                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
                         title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
                       >
-                        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
-                          <span className="text-sm shrink-0 leading-none">🍯</span>
+                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                          <span className="text-xs sm:text-sm shrink-0">🍯</span>
                           <span className="whitespace-nowrap">{isHi ? "शहद का वजन" : "Honey Weight"}</span>
                         </div>
-                        <div className="flex items-baseline gap-0.5 shrink-0">
-                          <span className="text-xs sm:text-base font-black text-gray-950">
+                        <div className="flex items-baseline gap-0.5 shrink-0 text-right">
+                          <span className="text-xs sm:text-sm font-black text-gray-950">
                             {numWeight.toFixed(1)}
                           </span>
                           <span className="text-[10px] sm:text-[11px] font-bold text-amber-800">kg</span>
@@ -487,16 +487,17 @@ export default function BeekeeperDashboard() {
 
                       {/* 2. Temperature */}
                       <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
+                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
                         title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
                       >
-                        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
-                            <Thermometer size={11} />
+                            <Thermometer size={11} className="sm:hidden" />
+                            <Thermometer size={12} className="hidden sm:block" />
                           </div>
                           <span className="whitespace-nowrap">{isHi ? "तापमान" : "Temperature"}</span>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-gray-900 shrink-0">
+                        <span className="text-xs sm:text-[13px] font-bold text-gray-900 shrink-0 text-right">
                           {temp != null ? `${Number(temp).toFixed(1)}°C` : "—"}
                         </span>
 
@@ -511,16 +512,17 @@ export default function BeekeeperDashboard() {
 
                       {/* 3. Humidity */}
                       <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
+                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
                         title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
                       >
-                        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
-                            <Droplets size={11} />
+                            <Droplets size={11} className="sm:hidden" />
+                            <Droplets size={12} className="hidden sm:block" />
                           </div>
                           <span className="whitespace-nowrap">{isHi ? "नमी" : "Humidity"}</span>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-gray-900 shrink-0">
+                        <span className="text-xs sm:text-[13px] font-bold text-gray-900 shrink-0 text-right">
                           {hum != null ? `${Math.round(Number(hum))}%` : "—"}
                         </span>
 
@@ -536,7 +538,7 @@ export default function BeekeeperDashboard() {
                   </div>
 
                   {/* Quick Action Button */}
-                  <div className="mt-3.5">
+                  <div className="mt-3 sm:mt-3.5">
                     {isReady ? (
                       <Link
                         href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
