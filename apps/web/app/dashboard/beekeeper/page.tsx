@@ -417,7 +417,7 @@ export default function BeekeeperDashboard() {
               return (
                 <div
                   key={hive.id || hive.hiveCode}
-                  className={`p-3 md:p-3 lg:p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                  className={`p-3 md:p-2 lg:p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                     isReady
                       ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
                       : "bg-white border-gray-200 hover:border-amber-200"
@@ -431,27 +431,27 @@ export default function BeekeeperDashboard() {
                           <Package size={16} />
                         </div>
                         <div className="min-w-0 flex flex-col justify-center">
-                          <h4 className="font-extrabold text-xs sm:text-sm text-gray-900 leading-tight whitespace-nowrap">
+                          <h4 className="font-extrabold text-xs md:text-sm text-gray-900 leading-tight whitespace-nowrap">
                             {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
                           </h4>
-                          <span className="font-mono text-[9.5px] sm:text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 inline-block font-medium mt-0.5 leading-none whitespace-nowrap w-fit">
+                          <span className="font-mono text-[9.5px] md:text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 inline-block font-medium mt-0.5 leading-none whitespace-nowrap w-fit">
                             {hive.hiveCode}
                           </span>
                         </div>
                       </div>
 
                       {isReady ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <span>🍯</span>
                           <span>{isHi ? "तैयार" : "Ready"}</span>
                         </span>
                       ) : isHealthy ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <span>✓</span>
                           <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <AlertTriangle size={11} className="text-rose-600" />
                           <span>{isHi ? "जांचें" : "Alert"}</span>
                         </span>
@@ -462,10 +462,10 @@ export default function BeekeeperDashboard() {
                     <div className="mt-2.5 sm:mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-1.5 sm:p-2 shadow-2xs divide-y divide-amber-100/80">
                       {/* 1. Honey Weight */}
                       <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
+                        className="flex items-center justify-between gap-1.5  py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
                         title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                        <div className="flex items-center gap-1 lg:gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <span className="text-xs sm:text-sm shrink-0">🍯</span>
                           <span className="whitespace-nowrap">{isHi ? "शहद का वजन" : "Honey Weight"}</span>
                         </div>
@@ -487,10 +487,10 @@ export default function BeekeeperDashboard() {
 
                       {/* 2. Temperature */}
                       <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
+                        className="flex items-center justify-between gap-1 lg:gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
                         title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                        <div className="flex items-center gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
                             <Thermometer size={11} className="sm:hidden" />
                             <Thermometer size={12} className="hidden sm:block" />
@@ -515,7 +515,7 @@ export default function BeekeeperDashboard() {
                         className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
                         title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 shrink-0">
+                        <div className="flex items-center gap-1 lg:gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
                             <Droplets size={11} className="sm:hidden" />
                             <Droplets size={12} className="hidden sm:block" />
