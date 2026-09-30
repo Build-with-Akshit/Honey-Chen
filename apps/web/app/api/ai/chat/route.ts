@@ -53,6 +53,12 @@ function personalizedReply(input: {
       : `Hello **${userName}** — Bee Bot controls for ${hiveCode}:\n\n• **🎙️ Mic:** converts speech to text; allow microphone permission in the browser address bar.\n• **➕ Sources & context:** attaches the live hive snapshot and opens the **Future Plan**. Phase 2 will add searchable lab PDFs, inspection notes, and FSSAI reports.\n• **⬆️ Send:** asks a personalized question using your ${userRole} role and selected-hive telemetry.\n• **🔊 Listen / 📋 Copy:** speak or copy an answer.\n\nCurrent ${hiveCode} health score is **${t.healthScore}/100**. Ask: “What should I inspect today?”`;
   }
 
+  if (/varroa|warora|mite|might|varroosis|deformed wing|keeda|parasite/i.test(q)) {
+    return hi
+      ? `नमस्ते **${userName}** जी — **Varroa Mite (वरोआ माइट) प्रबंधन मार्गदर्शिका (${hiveCode}):**\n\n• **निरीक्षण:** ड्रोन ब्रूड और वयस्क मधुमक्खियों पर छोटे लाल-भूरे रंग के माइट्स या पंखों की विकृति (Deformed Wing Virus) की जांच करें।\n• **उपचार विकल्प:**\n  1. **Oxalic Acid:** ड्रिबल या वेपोराइजेशन विधि (ब्रूड-रहित समय में अत्यधिक प्रभावी)।\n  2. **Formic Acid Strips:** सक्रिय सीजन में प्रभावी क्योंकि यह बंद ब्रूड (capped brood) में भी असर करता है।\n  3. **Thymol (Apiguard):** आवश्यक तेल आधारित सुरक्षित उपचार।\n• **मॉनिटरिंग:** स्टिकी बॉटम बोर्ड (Sticky Board) लगाकर 48 घंटे में माइट फॉल काउंट करें।\n• **वर्तमान टेलीमेट्री:** तापमान **${t.temperature.toFixed(1)}°C** और आर्द्रता **${t.humidity.toFixed(1)}%** है — उपचार के दौरान छत्ते का वेंटिलेशन खुला रखें।`
+      : `Hello **${userName}** — **Varroa Mite Management Advisory (${hiveCode}):**\n\n• **Diagnosis:** Inspect nurse bees and drone brood for reddish-brown mites, spotty brood patterns, or Deformed Wing Virus (DWV).\n• **Recommended Treatments:**\n  1. **Oxalic Acid:** Vaporization or dribble method (highly effective in low/no brood periods).\n  2. **Formic Acid:** Penetrates capped brood during active season (ensure ambient temp is 15°C–30°C).\n  3. **Thymol (Apiguard/Api Life Var):** Essential oil-based treatment for late summer/autumn.\n• **Monitoring:** Use a screened bottom board with sticky paper or an alcohol wash test (>2–3 mites per 100 bees requires prompt treatment).\n• **Live Hive Context:** Current brood temp is **${t.temperature.toFixed(1)}°C** and humidity is **${t.humidity.toFixed(1)}%**; ensure proper hive ventilation during any organic acid treatments.`;
+  }
+
   const signals = [
     `Temperature **${t.temperature.toFixed(1)}°C**`,
     `humidity **${t.humidity.toFixed(1)}%**`,
@@ -120,19 +126,19 @@ Live Multi-Sensor Telemetry Context:
 - IR Entrance Traffic: In=${snapshot.ir_entrance_in}/min, Out=${snapshot.ir_entrance_out}/min
 
 ${userWantsHindi
-  ? `CRITICAL LANGUAGE REQUIREMENT (HINDI MODE):
+            ? `CRITICAL LANGUAGE REQUIREMENT (HINDI MODE):
 The user has selected HINDI mode${isVoiceInput ? " via Voice Microphone (Speech-to-Text)" : ""}.
 - Respond in polite, natural, conversational HINDI (हिंदी - Devanagari script).
 - Greet respectfully as "नमस्ते ${user.name} जी! 🙏".
 - Reference live telemetry values naturally and provide structured beekeeping advice.`
-  : `CRITICAL LANGUAGE REQUIREMENT (ENGLISH / HINGLISH MODE):
+            : `CRITICAL LANGUAGE REQUIREMENT (ENGLISH / HINGLISH MODE):
 The user has selected ENGLISH mode.
 - You MUST answer in natural conversational ENGLISH or friendly HINGLISH (using ONLY the Latin/Roman alphabet).
 - NEVER respond in pure Devanagari Hindi when English mode is active! DO NOT output Devanagari script.
 - If the user asks casually (e.g. "what you can do bruh?", "hello", "hi"), reply in a warm, casual, engaging English/Hinglish tone matching their vibe.
 - Greet warmly as "Hello ${user.name}!" or "Hey ${user.name}!".
 - Reference live telemetry values naturally and provide structured beekeeping advice.`
-}`;
+          }`;
 
         const contents = history.slice(-4).flatMap((message) => {
           const text = message.text || message.content;
@@ -153,17 +159,32 @@ The user has selected ENGLISH mode.
           generationConfig: { maxOutputTokens: 950, temperature: 0.4 },
         };
 
-        let response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqBody), signal: AbortSignal.timeout(12000),
-        });
-        if (!response.ok) {
-          response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiKey}`, {
+        let response: Response | null = null;
+        try {
+          response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${geminiKey}`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqBody), signal: AbortSignal.timeout(12000),
           });
+          if (!response.ok) {
+            const errBody = await response.text().catch(() => "");
+            console.warn(`[AI Chat] gemini-3.6-flash returned ${response.status}: ${errBody.slice(0, 150)}`);
+          }
+        } catch (fetchErr) {
+          console.warn("[AI Chat] gemini-3.6-flash fetch failed, attempting fallback:", fetchErr);
         }
-        const data = response.ok ? await response.json() : null;
+
+        if (!response || !response.ok) {
+          try {
+            response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiKey}`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqBody), signal: AbortSignal.timeout(12000),
+            });
+          } catch (fallbackErr) {
+            console.warn("[AI Chat] Fallback model fetch failed:", fallbackErr);
+          }
+        }
+
+        const data = response && response.ok ? await response.json() : null;
         reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        if (reply) provider = "Google Gemini 2.5 Flash (Personalized Live AI)";
+        if (reply) provider = "Google Gemini 3.6 Flash (Personalized Live AI)";
       } catch (error) { console.warn("[AI Chat] Gemini unavailable; using local personalized engine", error); }
     }
     if (!reply) reply = personalizedReply({ query, userName: user.name, userRole: user.role, hiveCode, preferredLanguage, telemetry: snapshot });
@@ -182,10 +203,12 @@ The user has selected ENGLISH mode.
       }
       const encryptedQuestion = encryptChatMessage(query, user.id);
       const encryptedReply = encryptChatMessage(reply, user.id);
-      await prisma.aiEncryptedChat.createMany({ data: [
-        { sessionId: activeSessionId, userId: user.id, hiveCode, role: "user", encryptedText: encryptedQuestion.encryptedText, iv: encryptedQuestion.iv, tag: encryptedQuestion.tag },
-        { sessionId: activeSessionId, userId: user.id, hiveCode, role: "assistant", encryptedText: encryptedReply.encryptedText, iv: encryptedReply.iv, tag: encryptedReply.tag, provider },
-      ] });
+      await prisma.aiEncryptedChat.createMany({
+        data: [
+          { sessionId: activeSessionId, userId: user.id, hiveCode, role: "user", encryptedText: encryptedQuestion.encryptedText, iv: encryptedQuestion.iv, tag: encryptedQuestion.tag },
+          { sessionId: activeSessionId, userId: user.id, hiveCode, role: "assistant", encryptedText: encryptedReply.encryptedText, iv: encryptedReply.iv, tag: encryptedReply.tag, provider },
+        ]
+      });
     } catch (error) { console.error("[AI Chat] Could not persist encrypted conversation", error); }
 
     return NextResponse.json({ reply, provider, sessionId: activeSessionId, sessionTitle, hiveCode, telemetry: snapshot, encrypted: true });
