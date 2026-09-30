@@ -131,7 +131,7 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
     const prevReading = hive.sensorReadings?.[1];
 
     // Generate unique, realistic baseline telemetry for hives without sensor logs
-    const hiveHash = String(hive.hiveCode || "H001")
+    const hiveHash = String(hive.hiveCode || hive.id)
       .split("")
       .reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
     const pseudoRand = (hiveHash % 100) / 100;

@@ -39,7 +39,7 @@ model Cluster {
   totalHives      Int?      @default(0) @map("total_hives")
   latitude        Decimal?  @db.Decimal(10, 8)
   longitude       Decimal?  @db.Decimal(11, 8)
-  locationSource  String?   @default("GEOCODED") @map("location_source") @db.VarChar(50)
+  locationSource  String?   @map("location_source") @db.VarChar(50)
   createdAt       DateTime? @default(now()) @map("created_at")
 
   hives Hive[]
@@ -56,7 +56,7 @@ model Hive {
   latitude         Decimal?  @db.Decimal(10, 8)
   longitude        Decimal?  @db.Decimal(11, 8)
   flowerSource     String?   @map("flower_source") @db.VarChar(255)
-  beeColonyType    String?   @default("Apis mellifera") @map("bee_colony_type") @db.VarChar(100)
+  beeColonyType    String?   @map("bee_colony_type") @db.VarChar(100)
   installationDate DateTime? @map("installation_date") @db.Date
   status           String?   @default("ACTIVE") @db.VarChar(20)
   createdAt        DateTime? @default(now()) @map("created_at")
@@ -191,8 +191,8 @@ model QRScan {
 model AiChatSession {
   id        String    @id @default(uuid())
   userId    Int       @map("user_id")
-  title     String    @default("New Agronomist Chat") @db.VarChar(255)
-  hiveCode  String    @default("H001") @map("hive_code") @db.VarChar(50)
+  title     String    @db.VarChar(255)
+  hiveCode  String?   @map("hive_code") @db.VarChar(50)
   createdAt DateTime? @default(now()) @map("created_at")
   updatedAt DateTime? @default(now()) @updatedAt @map("updated_at")
 
@@ -207,7 +207,7 @@ model AiEncryptedChat {
   id            Int       @id @default(autoincrement())
   sessionId     String?   @map("session_id")
   userId        Int       @map("user_id")
-  hiveCode      String    @default("H001") @map("hive_code") @db.VarChar(50)
+  hiveCode      String?   @map("hive_code") @db.VarChar(50)
   role          String    @db.VarChar(20) // "user" | "assistant"
   encryptedText String    @map("encrypted_text") // AES-256-GCM encrypted payload
   iv            String    @db.VarChar(64) // 12-byte IV (Base64)

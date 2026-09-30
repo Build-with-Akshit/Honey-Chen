@@ -89,7 +89,14 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const query = typeof body.query === "string" ? body.query.trim() : "";
-    const hiveCode = typeof body.hiveCode === "string" && body.hiveCode.trim() ? body.hiveCode.trim() : "H001";
+    let hiveCode = typeof body.hiveCode === "string" && body.hiveCode.trim() ? body.hiveCode.trim() : "";
+    if (!hiveCode) {
+      const liveHive = await prisma.hive.findFirst({
+        where: { beekeeperId: user.id },
+        select: { hiveCode: true },
+      }) || await prisma.hive.findFirst({ select: { hiveCode: true } });
+      hiveCode = liveHive?.hiveCode || "HONEY-APIARY";
+    }
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
     const telemetry = (body.telemetry || {}) as Telemetry;
     const history = Array.isArray(body.history) ? body.history as ChatMessage[] : [];

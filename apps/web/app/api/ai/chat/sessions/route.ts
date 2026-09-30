@@ -54,8 +54,8 @@ export async function POST(req: Request) {
       return errorResponse || NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let title = "New Agronomist Chat";
-    let hiveCode = "H001";
+    let title: string | undefined;
+    let hiveCode: string | undefined;
 
     try {
       const body = await req.json();
@@ -63,6 +63,18 @@ export async function POST(req: Request) {
       if (body?.hiveCode) hiveCode = String(body.hiveCode).trim().slice(0, 50);
     } catch {
       // Body is optional
+    }
+
+    if (!hiveCode) {
+      const liveHive = await prisma.hive.findFirst({
+        where: { beekeeperId: user.id },
+        select: { hiveCode: true },
+      }) || await prisma.hive.findFirst({ select: { hiveCode: true } });
+      hiveCode = liveHive?.hiveCode || undefined;
+    }
+
+    if (!title) {
+      title = hiveCode ? `Agronomist Consultation • ${hiveCode}` : "Agronomist Consultation";
     }
 
     const session = await prisma.aiChatSession.create({

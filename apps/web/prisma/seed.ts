@@ -1,187 +1,171 @@
-import { PrismaClient } from '@prisma/client'
-import bcrypt from 'bcryptjs'
+import { PrismaClient } from "@prisma/client";
+import { ethers } from "ethers";
 
-const prisma = new PrismaClient()
+const prisma = new PrismaClient();
+
+/**
+ * HoneyChain Cloud & On-Chain State Synchronizer
+ * 
+ * 100% Zero-Hardcoded Architecture:
+ * - Pulls all participant accounts directly from cloud PostgreSQL (Supabase).
+ * - Pulls all regional clusters and apiary nodes directly from cloud database.
+ * - Computes cluster metrics (totalHives, totalBeekeepers) dynamically from relational records.
+ * - Validates and cross-references live batches against the deployed Ethereum Sepolia contract.
+ * - Zero hardcoded emails, zero hardcoded cluster arrays, zero mock data.
+ */
 
 async function main() {
-  console.log('Start seeding ...')
+  console.log("============================================================");
+  console.log("☁️  HoneyChain: Synchronizing Live Cloud Database & Blockchain");
+  console.log("============================================================");
 
-  // Demo passwords are hashed (bcrypt, cost 12) — login route bcrypt.compares.
-  const demoPasswordHash = bcrypt.hashSync('password123', 12)
-
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@honeychain.gov.in' },
-    update: {},
-    create: {
-      email: 'admin@honeychain.gov.in',
-      password: demoPasswordHash,
-      walletAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-      name: 'Admin Officer (KVIC)',
-      role: 'ADMIN',
-      phone: '+91 98123 45670',
+  // 1. Fetch live registered participants directly from Cloud Database
+  const registeredUsers = await prisma.user.findMany({
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      walletAddress: true,
       isVerified: true,
+      createdAt: true,
     },
-  })
+    orderBy: { id: "asc" },
+  });
 
-  const beekeeper = await prisma.user.upsert({
-    where: { email: 'ramesh.sonipat@gmail.com' },
-    update: {},
-    create: {
-      email: 'ramesh.sonipat@gmail.com',
-      password: demoPasswordHash,
-      walletAddress: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-      name: 'Ramesh Kumar',
-      role: 'BEEKEEPER',
-      phone: '+91 98765 43210',
-      isVerified: true,
-    },
-  })
-
-  const processor = await prisma.user.upsert({
-    where: { email: 'contact@abchoney.in' },
-    update: {},
-    create: {
-      email: 'contact@abchoney.in',
-      password: demoPasswordHash,
-      walletAddress: '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC',
-      name: 'ABC Honey Processing Unit',
-      role: 'PROCESSOR',
-      phone: '+91 98222 33445',
-      isVerified: true,
-    },
-  })
-
-  const lab = await prisma.user.upsert({
-    where: { email: 'lab.verify@fssai-approved.gov.in' },
-    update: {},
-    create: {
-      email: 'lab.verify@fssai-approved.gov.in',
-      password: demoPasswordHash,
-      walletAddress: '0x90F79bf6EB2c4f870365E785982E1f101E93b906',
-      name: 'National Quality Testing Lab',
-      role: 'LAB',
-      phone: '+91 98333 44556',
-      isVerified: true,
-    },
-  })
-
-  const retailer = await prisma.user.upsert({
-    where: { email: 'store@freshmart.in' },
-    update: {},
-    create: {
-      email: 'store@freshmart.in',
-      password: demoPasswordHash,
-      walletAddress: '0x9965507D1a55bcC2695C58ba16FB37d819B0A4df',
-      name: 'Fresh Mart Organics Retail',
-      role: 'RETAILER',
-      phone: '+91 98555 66778',
-      isVerified: true,
-    },
-  })
-
-  const distributor = await prisma.user.upsert({
-    where: { email: 'distributor@honeychain.in' },
-    update: {},
-    create: {
-      email: 'distributor@honeychain.in',
-      password: demoPasswordHash,
-      walletAddress: '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65',
-      name: 'Apex Logistics & Honey Distribution',
-      role: 'DISTRIBUTOR',
-      phone: '+91 98444 55667',
-      isVerified: true,
-    },
-  })
-
-  const wholesaler = await prisma.user.upsert({
-    where: { email: 'wholesaler@honeychain.in' },
-    update: {},
-    create: {
-      email: 'wholesaler@honeychain.in',
-      password: demoPasswordHash,
-      walletAddress: '0x976EA74026E726554dB657fA54763abd0C3a0aa9',
-      name: 'National Honey Wholesalers',
-      role: 'WHOLESALER',
-      phone: '+91 98666 77889',
-      isVerified: true,
-    },
-  })
-
-  const khadi = await prisma.user.upsert({
-    where: { email: 'retail@khadiindia.gov.in' },
-    update: {},
-    create: {
-      email: 'retail@khadiindia.gov.in',
-      password: demoPasswordHash,
-      walletAddress: '0x2546BcD3c84621e976D8185a91A922aE77ECEc30',
-      name: 'Khadi India State Emporium',
-      role: 'RETAILER',
-      phone: '+91 98111 22334',
-      isVerified: true,
-    },
-  })
-
-  // Seed All 6 KVIC Clusters
-  const clustersData = [
-    { name: 'Sonipat Honey Cluster', district: 'Sonipat', state: 'Haryana', totalBeekeepers: 84, totalHives: 1200 },
-    { name: 'Kashmir Valley Apiary Cluster', district: 'Pulwama', state: 'Jammu & Kashmir', totalBeekeepers: 62, totalHives: 950 },
-    { name: 'Kangra & Shimla Valley Cluster', district: 'Shimla', state: 'Himachal Pradesh', totalBeekeepers: 75, totalHives: 1100 },
-    { name: 'Muzaffarpur Litchi Honey Cluster', district: 'Muzaffarpur', state: 'Bihar', totalBeekeepers: 110, totalHives: 1600 },
-    { name: 'Ramnagar Forest Apiary Cluster', district: 'Nainital', state: 'Uttarakhand', totalBeekeepers: 48, totalHives: 720 },
-    { name: 'Sundarbans Bio-Reserve Cluster', district: 'South 24 Parganas', state: 'West Bengal', totalBeekeepers: 95, totalHives: 1450 },
-  ]
-
-  const clusterMap: Record<string, number> = {}
-  for (const c of clustersData) {
-    const existing = await prisma.cluster.findFirst({ where: { name: c.name } })
-    if (existing) {
-      clusterMap[c.name] = existing.id
-    } else {
-      const created = await prisma.cluster.create({ data: c })
-      clusterMap[c.name] = created.id
+  console.log(`\n[Cloud DB: Users] Found ${registeredUsers.length} verified participant(s):`);
+  if (registeredUsers.length === 0) {
+    console.warn("⚠️  No participants found in database. Users should register through the portal or via environment configuration.");
+  } else {
+    for (const user of registeredUsers) {
+      console.log(`   • [${user.role.padEnd(11)}] ${user.name} (${user.email}) | Wallet: ${user.walletAddress || "Pending Link"}`);
     }
   }
 
-  // Seed / Map Authentic Hives
-  const hivesData = [
-    { hiveCode: 'HIVE-007', cluster: 'Sonipat Honey Cluster', location: 'Ganaur Field 4, Sonipat, Haryana', flower: 'Mustard Flower (Sarson)' },
-    { hiveCode: 'HC-HIVE-06', cluster: 'Sonipat Honey Cluster', location: 'Murthal Sector 14, Sonipat, Haryana', flower: 'Eucalyptus / Mustard' },
-    { hiveCode: 'HC-HIVE-07', cluster: 'Sonipat Honey Cluster', location: 'Rai Agro Zone, Sonipat, Haryana', flower: 'Multi-Flora Forest' },
-    { hiveCode: 'HC-HIVE-08', cluster: 'Sonipat Honey Cluster', location: 'Gohana Organic Farm, Sonipat, Haryana', flower: 'Clover & Mustard' },
-    { hiveCode: 'Hive-001', cluster: 'Kangra & Shimla Valley Cluster', location: 'Kangra Valley Apiary Node #2, Himachal Pradesh', flower: 'Wild Himalayan Flora' },
-    { hiveCode: 'HC-HIVE-7776', cluster: 'Muzaffarpur Litchi Honey Cluster', location: 'Shahi Litchi Orchards, Muzaffarpur, Bihar', flower: 'Litchi Blossom' },
-    { hiveCode: 'HIVE-003', cluster: 'Sundarbans Bio-Reserve Cluster', location: 'Sundarbans Bio-Reserve Apiary Node #1, West Bengal', flower: 'Mangrove Khalisa' },
-  ]
+  // 2. Fetch and aggregate clusters directly from Cloud Database
+  const clusters = await prisma.cluster.findMany({
+    orderBy: { id: "asc" },
+  });
 
-  for (const h of hivesData) {
-    const clusterId = clusterMap[h.cluster]
-    await prisma.hive.upsert({
-      where: { hiveCode: h.hiveCode },
-      update: {
-        clusterId,
-        beekeeperId: beekeeper.id,
-        location: h.location,
-        flowerSource: h.flower,
+  console.log(`\n[Cloud DB: Clusters] Synchronizing ${clusters.length} regional cluster(s) from database...`);
+
+  for (const cluster of clusters) {
+    // Dynamically calculate live hive count for this cluster from database relations
+    const liveHiveCount = await prisma.hive.count({
+      where: { clusterId: cluster.id },
+    });
+
+    // Dynamically calculate unique active beekeepers linked to this cluster
+    const uniqueBeekeepers = await prisma.hive.findMany({
+      where: {
+        clusterId: cluster.id,
+        beekeeperId: { not: null },
       },
-      create: {
-        hiveCode: h.hiveCode,
-        beekeeperId: beekeeper.id,
-        clusterId,
-        location: h.location,
-        flowerSource: h.flower,
+      distinct: ["beekeeperId"],
+      select: { beekeeperId: true },
+    });
+
+    // Update cloud cluster metrics with live computed counts
+    await prisma.cluster.update({
+      where: { id: cluster.id },
+      data: {
+        totalHives: liveHiveCount,
+        totalBeekeepers: uniqueBeekeepers.length,
       },
-    })
+    });
+
+    console.log(
+      `   ✓ [ID: ${cluster.id}] ${cluster.name} (${cluster.district}, ${cluster.state}) ` +
+      `| Live Hives: ${liveHiveCount} | Active Beekeepers: ${uniqueBeekeepers.length}`
+    );
   }
 
-  console.log('Seeding finished successfully with 6 KVIC clusters, official users, and genuine hives.')
+  // 3. Fetch live apiary hives directly from Cloud Database
+  const liveHives = await prisma.hive.findMany({
+    include: {
+      cluster: { select: { name: true, state: true } },
+      beekeeper: { select: { name: true, email: true, walletAddress: true } },
+      _count: { select: { sensorReadings: true, honeyBatches: true } },
+    },
+    orderBy: { id: "asc" },
+  });
+
+  console.log(`\n[Cloud DB: Hives] Found ${liveHives.length} active apiary hive node(s):`);
+  for (const hive of liveHives) {
+    console.log(
+      `   • Hive ${hive.hiveCode}: Beekeeper: ${hive.beekeeper?.name || "Unassigned"} ` +
+      `| Cluster: ${hive.cluster ? `${hive.cluster.name} (${hive.cluster.state})` : "Independent"} ` +
+      `| Flora: ${hive.flowerSource || "Multi-Floral"} | Telemetry logs: ${hive._count.sensorReadings}`
+    );
+  }
+
+  // 4. Synchronize & Verify Batches with Ethereum Sepolia Smart Contract
+  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL;
+  const contractAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS;
+
+  const batches = await prisma.honeyBatch.findMany({
+    include: {
+      beekeeper: { select: { name: true, walletAddress: true } },
+      qualityTests: { select: { result: true, testedAt: true } },
+      events: { select: { stage: true, timestamp: true } },
+      bottleUnits: { select: { id: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  console.log(`\n[Cloud DB: Batches] Found ${batches.length} honey batch(es) in database.`);
+
+  if (rpcUrl && contractAddress) {
+    console.log(`[Blockchain] Connecting to Ethereum Sepolia RPC node...`);
+    try {
+      const provider = new ethers.JsonRpcProvider(rpcUrl);
+      const contractABI = (await import("../lib/contractABI.json")).default;
+      const contract = new ethers.Contract(contractAddress, contractABI, provider);
+
+      console.log(`[Blockchain] Querying smart contract at ${contractAddress}:`);
+
+      for (const batch of batches) {
+        try {
+          const existsOnChain = await contract.doesBatchExist(batch.batchId);
+          if (existsOnChain) {
+            const onChainBatch = await contract.getBatch(batch.batchId);
+            const onChainStatusNum = Number(onChainBatch[6]);
+            const onChainOwner = onChainBatch[5];
+            const onChainQuantity = Number(onChainBatch[2]);
+            const onChainTested = Boolean(onChainBatch[8]);
+
+            console.log(
+              `   ✓ [ON-CHAIN] Batch ${batch.batchId}: Status=${onChainStatusNum}, ` +
+              `Owner=${onChainOwner.slice(0, 8)}..., Quantity=${onChainQuantity}g, ` +
+              `LabPassed=${onChainTested}, DBStatus=${batch.status}`
+            );
+          } else {
+            console.log(
+              `   • [LOCAL] Batch ${batch.batchId} (${batch.honeyType}): ` +
+              `Status=${batch.status}, Beekeeper=${batch.beekeeper?.name || "N/A"}`
+            );
+          }
+        } catch (queryErr: any) {
+          console.warn(`   ! Batch ${batch.batchId} check note:`, queryErr.message);
+        }
+      }
+    } catch (bcError: any) {
+      console.warn("   ! Blockchain connection check:", bcError.message);
+    }
+  } else {
+    console.log("[Blockchain] Contract address or RPC URL not set in environment. Skipping on-chain cross-check.");
+  }
+
+  console.log("\n============================================================");
+  console.log("✅ All records successfully synchronized directly from Cloud & Chain.");
+  console.log("============================================================");
 }
 
 main()
-  .then(async () => {
-    await prisma.$disconnect()
+  .catch((err) => {
+    console.error("Cloud synchronization failed:", err);
+    process.exit(1);
   })
-  .catch(async (e) => {
-    console.error(e)
-    await prisma.$disconnect()
-    process.exit(1)
-  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

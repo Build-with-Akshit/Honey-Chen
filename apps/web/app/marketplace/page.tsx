@@ -109,14 +109,14 @@ export default async function MarketplacePage() {
         const actor = retailEvent?.actor || defaultRetailer;
         seller = {
           id: actor?.id,
-          name: actor?.name || "Khadi India State Emporium",
+          name: actor?.name || defaultRetailer?.name || "Certified Honey Retailer",
           role: "RETAILER",
-          phone: actor?.phone || "+91 98111 22334",
+          phone: actor?.phone || defaultRetailer?.phone || "",
           email: actor?.email || defaultRetailer?.email || "",
           location:
             retailEvent?.location && retailEvent.location !== "Accepted Transfer"
               ? retailEvent.location
-              : batch.location || "Regal Building, Connaught Place, New Delhi",
+              : batch.location || "Authorized State Retail Emporium",
           isVerified: actor?.isVerified ?? true,
         };
       } else {
@@ -126,14 +126,14 @@ export default async function MarketplacePage() {
         const actor = wholesaleEvent?.actor || defaultWholesaler;
         seller = {
           id: actor?.id,
-          name: actor?.name || "National Honey Wholesalers",
+          name: actor?.name || defaultWholesaler?.name || "Certified Honey Wholesaler",
           role: "WHOLESALER",
-          phone: actor?.phone || "+91 98666 77889",
+          phone: actor?.phone || defaultWholesaler?.phone || "",
           email: actor?.email || defaultWholesaler?.email || "",
           location:
             wholesaleEvent?.location && wholesaleEvent.location !== "Accepted Transfer"
               ? wholesaleEvent.location
-              : "Sonipat Agro Logistics Park, Haryana",
+              : batch.location || "Authorized Agro Logistics Depot",
           isVerified: actor?.isVerified ?? true,
         };
       }
