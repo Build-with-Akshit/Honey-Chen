@@ -265,7 +265,7 @@ export default function AdminBatchesPage() {
                     {/* Visual Supply Chain Timeline */}
                     <div>
                       {/* Timeline Header Badge - Honey Amber + Soft Cream */}
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFF3D6] border-l-4 border-l-[#D97706] border border-amber-200/70 mb-4 shadow-2xs">
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFF3D6]  border border-amber-200/70 mb-4 shadow-2xs">
                         <Clock size={13} className="text-[#D97706]" />
                         <h4 className="text-xs font-bold text-[#92400E] uppercase tracking-wider">
                           End-to-End Provenance Timeline
