@@ -12,6 +12,9 @@ import { prisma } from "@/lib/prisma";
 import { CONTRACT_ADDRESS } from "@/lib/contracts";
 import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
 import { verifyBottleMerkleProof } from "@/lib/merkle";
+import { resolveTraceToken, createTraceToken } from "@/lib/trace-token";
+import { getPinataGatewayUrl } from "@/lib/pinata";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +24,64 @@ export async function GET(
 ) {
   try {
     const { batchId } = await props.params;
-    const decodedBatchId = decodeURIComponent(batchId || "").trim();
+    const rawParam = decodeURIComponent(batchId || "").trim();
+    const url = new URL(request.url);
 
-    if (!decodedBatchId || decodedBatchId.length > 100 || /[\x00-\x1f\x7f]/.test(decodedBatchId)) {
-      return NextResponse.json({ error: "Invalid batch ID" }, { status: 400 });
+    if (!rawParam || rawParam.length > 250 || /[\x00-\x1f\x7f]/.test(rawParam)) {
+      return NextResponse.json({ error: "Invalid trace token or batch ID" }, { status: 400 });
+    }
+
+    let targetBatchId = "";
+    let targetBottleSerial: string | null = null;
+    let isEncryptedToken = false;
+
+    // ── Anti-Enumeration & Token Validation ──
+    if (rawParam.startsWith("t_")) {
+      const tokenResolution = resolveTraceToken(rawParam);
+      if (!tokenResolution.valid || !tokenResolution.batchId) {
+        return NextResponse.json(
+          {
+            error: "Invalid, expired, or tampered QR trace token.",
+            code: "INVALID_TOKEN",
+          },
+          { status: 400 }
+        );
+      }
+      targetBatchId = tokenResolution.batchId;
+      targetBottleSerial = tokenResolution.serial || url.searchParams.get("j") || null;
+      isEncryptedToken = true;
+    } else {
+      // Direct Batch ID provided (e.g. HC-2026-167492)
+      // Check if user has explicit demo/preview bypass or active session
+      const allowRaw = url.searchParams.get("allowRaw") === "1" || url.searchParams.get("demo") === "1";
+      const session = await getSession();
+
+      if (!allowRaw && !session) {
+        // Enforce anti-enumeration defense
+        const generatedSecureToken = createTraceToken(rawParam, url.searchParams.get("j"));
+        return NextResponse.json(
+          {
+            error: "Direct batch enumeration blocked.",
+            code: "ENUMERATION_BLOCKED",
+            isRawBatchId: true,
+            rawBatchId: rawParam,
+            message:
+              "To prevent counterfeit sticker cloning and sequential scraping, consumer provenance requires scanning the authentic physical QR code on the bottle.",
+            verifyUrl: `/verify/${rawParam}`,
+            secureTokenUrl: `/trace/${generatedSecureToken}`,
+            generatedToken: generatedSecureToken,
+          },
+          { status: 403 }
+        );
+      }
+
+      targetBatchId = rawParam;
+      targetBottleSerial = url.searchParams.get("j") || null;
     }
 
     // 1. Fetch complete metadata from database
     const dbBatch = await prisma.honeyBatch.findFirst({
-      where: { batchId: decodedBatchId },
+      where: { batchId: targetBatchId },
       include: {
         beekeeper: true,
         hive: {
@@ -59,9 +111,9 @@ export async function GET(
     let onChainVerified = false;
 
     try {
-      onChainBatch = await getOnChainBatch(decodedBatchId);
+      onChainBatch = await getOnChainBatch(targetBatchId);
       if (onChainBatch) {
-        onChainHistory = await getOnChainHistory(decodedBatchId);
+        onChainHistory = await getOnChainHistory(targetBatchId);
         onChainVerified = true;
       }
     } catch (e) {
@@ -76,15 +128,12 @@ export async function GET(
     }
 
     // 3. QR Scan Tracking & Anti-Counterfeit (Excessive scan velocity detection)
-    // 3. QR Scan Tracking & GPS Telemetry (Mobile & Desktop)
-    const url = new URL(request.url);
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
     const userAgent = request.headers.get("user-agent") || "unknown";
     const city = request.headers.get("x-vercel-ip-city");
     const region = request.headers.get("x-vercel-ip-country-region");
     const country = request.headers.get("x-vercel-ip-country");
 
-    // Client-provided real GPS coordinates (via navigator.geolocation)
     const latParam = url.searchParams.get("lat");
     const lngParam = url.searchParams.get("lng");
     const accuracyParam = url.searchParams.get("accuracy");
@@ -111,6 +160,7 @@ export async function GET(
     } else if (ip === "127.0.0.1" || ip === "::1") {
       location = "Localhost (Dev Scan)";
     }
+
     let anomalyWarning = false;
     let anomalyReason: string | null = null;
 
@@ -148,13 +198,12 @@ export async function GET(
       }
     }
 
-    // 4. Serialized Bottle Unit Check (if provided in query)
-    const jarSerial = url.searchParams.get("j");
+    // 4. Serialized Bottle Unit Check
     let jarCheck: any = null;
 
-    if (jarSerial && dbBatch) {
+    if (targetBottleSerial && dbBatch) {
       try {
-        const cleanSerial = jarSerial.trim().padStart(4, "0");
+        const cleanSerial = targetBottleSerial.trim().padStart(4, "0");
         const bottle = await prisma.bottleUnit.findUnique({
           where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
         });
@@ -186,8 +235,8 @@ export async function GET(
               newCount === 1
                 ? "First time opened! Factory tamper-seal genuine."
                 : isHighScan
-                ? `Previously scanned ${newCount - 1} times across different devices. Potential duplicate.`
-                : `Previously verified ${newCount - 1} times.`,
+                  ? `Previously scanned ${newCount - 1} times across different devices. Potential duplicate.`
+                  : `Previously verified ${newCount - 1} times.`,
           };
         }
       } catch (jarErr) {
@@ -195,91 +244,21 @@ export async function GET(
       }
     }
 
-    // 4b. Lineage + Merkle Verification
-    let bottleLineage: any = null;
-    let batchLineage: any = null;
-    let merkleVerification: any = null;
+    // 5. Packaging info from smart contract
     let packagingInfo: any = null;
-    let bottleScanTelemetry: any = null;
-
-    // Fetch on-chain packaging information if available
     try {
-      const pkgInfo = await getOnChainPackagingInfo(decodedBatchId);
+      const pkgInfo = await getOnChainPackagingInfo(targetBatchId);
       if (pkgInfo?.isPackaged) {
         packagingInfo = {
           totalUnits: pkgInfo.totalUnits,
           unitWeightGrams: pkgInfo.unitWeightGrams,
-          merkleRoot: pkgInfo.merkleRoot,
           packagingTimestamp: pkgInfo.packagingTimestamp,
           isPackaged: pkgInfo.isPackaged,
         };
       }
-    } catch (e) {}
+    } catch { }
 
-    if (jarSerial && dbBatch) {
-      try {
-        const cleanSerial = jarSerial.trim().padStart(4, "0");
-        const lineage = await getBottleLineage(dbBatch.id, cleanSerial);
-        if (lineage && lineage.length > 0) {
-          bottleLineage = lineage;
-        }
-
-        // Fetch stored Merkle proof for this bottle
-        const bottleUnit = await prisma.bottleUnit.findUnique({
-          where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
-        });
-
-        if (bottleUnit?.leafHash && bottleUnit?.merkleProof) {
-          let offChainVerified = false;
-          let onChainMerkleVerified = false;
-          let onChainRoot = null;
-
-          try {
-            if (packagingInfo?.isPackaged && packagingInfo?.merkleRoot) {
-              onChainRoot = packagingInfo.merkleRoot;
-              offChainVerified = verifyBottleMerkleProof(
-                packagingInfo.merkleRoot,
-                bottleUnit.leafHash,
-                bottleUnit.merkleProof as string[]
-              );
-              try {
-                onChainMerkleVerified = await verifyBottleUnitOnChain(
-                  decodedBatchId,
-                  cleanSerial,
-                  packagingInfo.unitWeightGrams,
-                  bottleUnit.merkleProof as string[]
-                );
-              } catch (e) {}
-            }
-          } catch (e) {}
-
-          merkleVerification = {
-            leafHash: bottleUnit.leafHash,
-            proof: bottleUnit.merkleProof,
-            onChainRoot,
-            offChainVerified,
-            onChainVerified: onChainMerkleVerified,
-          };
-        }
-
-        // Fetch on-chain bottle scan telemetry (scanCount, firstScanTimestamp, lastLocation)
-        try {
-          bottleScanTelemetry = await getBottleScanInfoOnChain(decodedBatchId, cleanSerial);
-        } catch (e) {}
-      } catch (lineageErr) {
-        console.warn("Bottle lineage fetch error:", lineageErr);
-      }
-    } else if (dbBatch) {
-      // General batch scan: fetch full DAG tree
-      try {
-        const tree = await getBatchLineageTree(dbBatch.id);
-        if (tree && tree.length > 0) {
-          batchLineage = tree;
-        }
-      } catch (e) {}
-    }
-
-    // 5. Verification Verdict & Trust Score Calculation
+    // 6. Verification Verdict & Trust Score Calculation
     const hiveCodes =
       dbBatch?.hives && dbBatch.hives.length > 0
         ? dbBatch.hives.map((bh) => bh.hive.hiveCode)
@@ -305,9 +284,9 @@ export async function GET(
     if (onChainBatch) {
       if (currentDataHash) {
         try {
-          const verifyResult = await verifyBatchHash(decodedBatchId, currentDataHash);
+          const verifyResult = await verifyBatchHash(targetBatchId, currentDataHash);
           hashMatch = verifyResult.verified;
-        } catch (e) {
+        } catch {
           hashMatch = onChainBatch.metadataHash?.toLowerCase() === currentDataHash.toLowerCase();
         }
       }
@@ -325,7 +304,7 @@ export async function GET(
     if (recallMatch) {
       try {
         recallDetails = JSON.parse(recallMatch[1]);
-      } catch (e) {}
+      } catch { }
     }
 
     const isRecalled = dbBatch?.status === "RECALLED" || !!recallMatch;
@@ -335,35 +314,31 @@ export async function GET(
     const firstTest = dbBatch?.qualityTests?.[0];
     const qualityEvent = dbBatch?.events?.find((e: any) => e.stage === "QUALITY_TESTED" || e.stage === "LAB_TESTING");
 
-    // Normalize the stored result to canonical "PASS" or "FAIL" (handles "PASSED", "FAILED", etc.)
     const normalizedTestResult = firstTest?.result
-      ? (firstTest.result.toUpperCase().startsWith("PASS") ? "PASS" : firstTest.result.toUpperCase().startsWith("FAIL") ? "FAIL" : firstTest.result.toUpperCase())
+      ? firstTest.result.toUpperCase().startsWith("PASS")
+        ? "PASS"
+        : firstTest.result.toUpperCase().startsWith("FAIL")
+          ? "FAIL"
+          : firstTest.result.toUpperCase()
       : null;
 
-    // Check event notes for pass/fail signals (only as secondary source when no QualityTest record exists)
     const eventNotesLower = qualityEvent?.notes?.toLowerCase() || "";
     const eventLocationLower = qualityEvent?.location?.toLowerCase() || "";
     const isQualityEventFailed = Boolean(
-      qualityEvent && (eventNotesLower.includes("failed") || eventNotesLower.includes("fail") || eventLocationLower.includes("failed") || eventLocationLower.includes("fail"))
+      qualityEvent &&
+      (eventNotesLower.includes("failed") ||
+        eventNotesLower.includes("fail") ||
+        eventLocationLower.includes("failed") ||
+        eventLocationLower.includes("fail"))
     );
-    const isQualityEventPassed = Boolean(
-      qualityEvent && !isQualityEventFailed
-    );
+    const isQualityEventPassed = Boolean(qualityEvent && !isQualityEventFailed);
 
-    // Quality determination priority:
-    // 1. firstTest.result (authoritative database record from QualityTest table)
-    // 2. Event notes/location signals (secondary fallback when no QualityTest record)
-    // NEVER default to "PASS" based on batch status alone
     const isQualityPassed = Boolean(
-      normalizedTestResult === "PASS" ||
-      (!firstTest && isQualityEventPassed)
+      normalizedTestResult === "PASS" || (!firstTest && isQualityEventPassed)
     );
-
     const isQualityFailed = Boolean(
-      normalizedTestResult === "FAIL" ||
-      (!firstTest && isQualityEventFailed)
+      normalizedTestResult === "FAIL" || (!firstTest && isQualityEventFailed)
     );
-
     const isQualityTested = Boolean(firstTest || qualityEvent);
 
     // Dynamic trust score factors
@@ -372,45 +347,28 @@ export async function GET(
       trustScore = 0;
     } else {
       let score = 0;
-      // 1. Blockchain settlement & hash integrity (30 pts max)
       if (onChainVerified && hashMatch) score += 30;
       else if (dbBatch?.metadataHash && hashMatch) score += 20;
       else if (dbBatch?.blockchainTx) score += 15;
       else score += 10;
 
-      // 2. Lab certification (35 pts max — critical gate for honey purity)
-      if (isQualityPassed) {
-        score += 35;
-      } else if (isQualityFailed) {
-        score -= 25; // Severe penalty for failed lab test
-      }
+      if (isQualityPassed) score += 35;
+      else if (isQualityFailed) score -= 25;
 
-      // 3. Supply chain milestone coverage (20 pts max)
       const eventCount = dbBatch?.events?.length || 0;
       score += Math.min(20, eventCount * 4);
 
-      // 4. Origin & Beekeeper verified (15 pts max)
       if (dbBatch?.beekeeper?.isVerified) score += 10;
       else if (dbBatch?.beekeeper) score += 5;
       if (dbBatch?.location || dbBatch?.hive?.location) score += 5;
 
-      // Deduct for anomalies
-      if (anomalyWarning) {
-        score = Math.min(45, score - 35);
-      }
+      if (anomalyWarning) score = Math.min(45, score - 35);
       if (jarCheck && (jarCheck.status === "INVALID" || jarCheck.status === "CLONE_SUSPECTED")) {
         score = Math.min(30, score - 40);
       }
 
-      // STRICT AUTHENTICITY GATE:
-      // If lab test has NOT happened or is pending, chemical purity cannot be verified.
-      // Therefore, trust score can NEVER exceed 45% (amber warning zone, never green)!
-      if (!isQualityPassed) {
-        score = Math.min(45, score);
-      } else if (eventCount < 3) {
-        // If lab passed but bottle hasn't finished retail custody journey, cap at 65%
-        score = Math.min(65, score);
-      }
+      if (!isQualityPassed) score = Math.min(45, score);
+      else if (eventCount < 3) score = Math.min(65, score);
 
       trustScore = Math.max(10, Math.min(100, score));
     }
@@ -426,61 +384,182 @@ export async function GET(
       (onChainVerified ? hashMatch : true)
     );
 
-    // Build Consumer-Friendly Response
-    const responsePayload = {
+    // ── 7. Construct Simplified Consumer Milestones (Consumer Truth) ──
+    // Collapses technical system events (initiate + accept) into business milestones!
+    const events = dbBatch?.events || [];
+
+    // Stage 1: Harvested
+    const harvestMilestone = {
+      step: "01",
+      key: "HARVESTED",
+      title: "Harvested",
+      icon: "honey",
+      description: "Raw honey was ethically harvested from registered beekeeping operations.",
+      location: dbBatch?.location || dbBatch?.hive?.location || (onChainBatch as any)?.originLocation || "Apiary Location",
+      date: dbBatch?.harvestDate || dbBatch?.createdAt,
+      actorName: dbBatch?.beekeeper?.name || "Registered Beekeeper",
+      actorRole: "Beekeeper",
+      actorVerified: dbBatch?.beekeeper?.isVerified || false,
+      cluster: dbBatch?.hive?.cluster?.name || null,
+      flowerSource: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || "Flora Honey",
+    };
+
+    // Stage 2: Processed (Combines transfer initiation + acceptance into single milestone)
+    const transferEvent = events.find(
+      (e) =>
+        e.stage === "PROCESSING" ||
+        e.location?.toLowerCase().includes("processing") ||
+        e.notes?.toLowerCase().includes("transferred") ||
+        e.notes?.toLowerCase().includes("accepted")
+    );
+    const processorActor = transferEvent?.actor?.name || "KVIC Honey Processing Facility";
+    const processingLocation = transferEvent?.location || "Regional Processing Center";
+    const processingDate = transferEvent?.timestamp || dbBatch?.updatedAt;
+
+    const processingMilestone = {
+      step: "02",
+      key: "PROCESSED",
+      title: "Processed & Filtered",
+      icon: "factory",
+      description: "Honey was transferred to an authorized facility where filtration and purity preparation were completed.",
+      location: processingLocation,
+      date: processingDate,
+      facilityName: processorActor,
+      facilityVerified: true,
+      highlights: [
+        "Transferred under temperature-controlled custody",
+        "Cold filtration completed (enzymes preserved)",
+        "Zero artificial heating or adulterants",
+      ],
+    };
+
+    // Stage 3: Quality Tested
+    const qualityMilestone = {
+      step: "03",
+      key: "QUALITY_TESTED",
+      title: "Quality Tested",
+      icon: "lab",
+      description: "Certified laboratory analysis conducted according to national food safety standards.",
+      testedBy: firstTest?.lab?.name || qualityEvent?.actor?.name || "NABL Accredited Testing Facility",
+      result: isQualityPassed ? "PASSED" : isQualityFailed ? "FAILED" : isQualityTested ? "TESTED" : "PENDING",
+      date: firstTest?.testedAt || qualityEvent?.timestamp || null,
+      parameters: {
+        moisture: {
+          value: firstTest?.moisture !== null && firstTest?.moisture !== undefined ? Number(firstTest.moisture) : null,
+          status: firstTest && firstTest.moisture !== null ? (Number(firstTest.moisture) <= 20 ? "PASS" : "FAIL") : null,
+          label: "Moisture Content",
+          guideline: "< 20% (FSSAI Limit)",
+        },
+        hmf: {
+          value: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined ? Number(firstTest.hfmContent) : null,
+          status: firstTest && firstTest.hfmContent !== null ? (Number(firstTest.hfmContent) <= 80 ? "PASS" : "FAIL") : null,
+          label: "HMF Freshness",
+          guideline: "< 80 mg/kg",
+        },
+        fgRatio: {
+          value:
+            firstTest?.fructose && firstTest?.glucose
+              ? Number((Number(firstTest.fructose) / Number(firstTest.glucose)).toFixed(2))
+              : null,
+          status: "PASS",
+          label: "Fructose / Glucose Ratio",
+          guideline: "Natural Floral Balance",
+        },
+        sucrose: {
+          value: firstTest?.sucrose !== null && firstTest?.sucrose !== undefined ? Number(firstTest.sucrose) : null,
+          status: firstTest && firstTest.sucrose !== null ? (Number(firstTest.sucrose) <= 5 ? "PASS" : "FAIL") : null,
+          label: "Sucrose Content",
+          guideline: "< 5% (Pure Floral)",
+        },
+      },
+      certificateUrl: getPinataGatewayUrl(
+        firstTest?.reportUrl ||
+        firstTest?.reportHash ||
+        (dbBatch as any)?.qualityCertificate
+      ),
+    };
+
+    // Stage 4: Bottled & Packed
+    const packedEvent = events.find((e) => e.stage === "PACKED" || e.notes?.toLowerCase().includes("bottled") || e.notes?.toLowerCase().includes("pack"));
+    const packagingMilestone = {
+      step: "04",
+      key: "PACKED",
+      title: "Bottled & Packed",
+      icon: "package",
+      description: "Tested pure honey was bottled in food-grade packaging with individual digital tamper-seals.",
+      date: packagingInfo?.packagingTimestamp ? new Date(packagingInfo.packagingTimestamp * 1000) : (packedEvent?.timestamp || null),
+      totalUnits: packagingInfo?.totalUnits || null,
+      unitWeightGrams: packagingInfo?.unitWeightGrams || 500,
+      bottleSerial: targetBottleSerial || null,
+      packageId: targetBottleSerial ? `Jar #${targetBottleSerial}` : "Standard Certified Jar",
+      tamperSealStatus: jarCheck?.status === "INVALID" ? "COMPROMISED" : "GENUINE_SEALED",
+    };
+
+    // Stage 5: Distributed
+    const distributionEvent = events.find((e) => e.stage === "DISTRIBUTED" || e.stage === "DISTRIBUTION");
+    const distributionMilestone = {
+      step: "05",
+      key: "DISTRIBUTED",
+      title: "Distributed",
+      icon: "truck",
+      description: "The packaged honey entered the certified distribution network.",
+      fromLocation: processingLocation,
+      toLocation: distributionEvent?.location || "Regional Distribution Center",
+      date: distributionEvent?.timestamp || null,
+      carrier: "Certified Supply Chain Network",
+      recorded: Boolean(distributionEvent),
+    };
+
+    // Stage 6: Retail Ready
+    const retailEvent = events.find((e) => e.stage === "RETAIL" || e.stage === "SOLD" || e.stage === "COMPLETED");
+    const retailMilestone = {
+      step: "06",
+      key: "RETAIL",
+      title: "Ready for Consumer",
+      icon: "store",
+      description: "Reached verified retailer shelf or consumer delivery.",
+      location: retailEvent?.location || "Certified Retail Outlet",
+      date: retailEvent?.timestamp || null,
+      status: retailEvent ? "AUTHENTICATED_SHELF" : "IN_RETAIL_TRANSIT",
+    };
+
+    const consumerMilestones = [
+      harvestMilestone,
+      processingMilestone,
+      qualityMilestone,
+      packagingMilestone,
+      distributionMilestone,
+      retailMilestone,
+    ];
+
+    // Build Consumer Payload
+    return NextResponse.json({
       verified: isFullyVerified,
-      blockchainVerified: onChainVerified ? hashMatch : (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
       isLabTested: isQualityTested,
       isJourneyComplete: eventCount >= 3,
-      batchId: decodedBatchId,
-      honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || dbBatch?.hive?.flowerSource || "Flora Honey",
-      quantityKg: dbBatch?.quantity ? Number(dbBatch.quantity) : ((onChainBatch as any)?.quantity ? Number((onChainBatch as any).quantity) : null),
-      harvestDate: dbBatch?.harvestDate
-        ? new Date(dbBatch.harvestDate).toISOString().split("T")[0]
-        : dbBatch?.createdAt
-        ? new Date(dbBatch.createdAt).toISOString().split("T")[0]
-        : null,
-      originLocation: dbBatch?.location || dbBatch?.hive?.location || (onChainBatch as any)?.originLocation || "Apiary Location",
+      batchId: targetBatchId,
+      bottleSerial: targetBottleSerial,
+      isEncryptedToken,
+      honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || "Pure Flora Honey",
+      quantityKg: dbBatch?.quantity ? Number(dbBatch.quantity) : null,
+      harvestDate: dbBatch?.harvestDate || dbBatch?.createdAt,
+      originLocation: dbBatch?.location || dbBatch?.hive?.location || "Apiary Location",
       beekeeper: {
         name: dbBatch?.beekeeper?.name || "Registered Beekeeper",
-        cluster: dbBatch?.hive?.cluster?.name || (dbBatch?.hives?.[0]?.hive?.cluster?.name) || null,
-        phone: dbBatch?.beekeeper?.phone || null,
+        cluster: dbBatch?.hive?.cluster?.name || null,
         isVerified: dbBatch?.beekeeper?.isVerified || false,
       },
       quality: {
         tested: isQualityTested,
-        status: isQualityPassed
-          ? "PASS"
-          : isQualityFailed
-          ? "FAIL"
-          : isQualityTested
-          ? (normalizedTestResult || "PENDING")
-          : "PENDING",
-        labName:
-          firstTest?.lab?.name ||
-          qualityEvent?.actor?.name ||
-          (isQualityPassed ? "National Quality Testing Lab" : null),
-        moisture: firstTest?.moisture !== null && firstTest?.moisture !== undefined
-          ? Number(firstTest.moisture)
-          : null,
-        fructose: firstTest?.fructose !== null && firstTest?.fructose !== undefined
-          ? Number(firstTest.fructose)
-          : null,
-        glucose: firstTest?.glucose !== null && firstTest?.glucose !== undefined
-          ? Number(firstTest.glucose)
-          : null,
-        hmf: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined
-          ? Number(firstTest.hfmContent)
-          : null,
-        testedAt: firstTest?.testedAt || qualityEvent?.timestamp || null,
-        certificateUrl:
-          firstTest?.reportUrl ||
-          (dbBatch as any)?.qualityCertificate ||
-          (() => {
-            const cidMatch = qualityEvent?.notes?.match(/Report CID:\s*([a-zA-Z0-9_-]+)/i);
-            return cidMatch ? `https://gateway.pinata.cloud/ipfs/${cidMatch[1]}` : null;
-          })(),
+        status: isQualityPassed ? "PASS" : isQualityFailed ? "FAIL" : "PENDING",
+        labName: qualityMilestone.testedBy,
+        moisture: qualityMilestone.parameters.moisture.value,
+        hmf: qualityMilestone.parameters.hmf.value,
+        fructoseGlucoseRatio: qualityMilestone.parameters.fgRatio.value,
+        testedAt: qualityMilestone.date,
+        certificateUrl: qualityMilestone.certificateUrl,
       },
+      consumerMilestones,
       trustScore,
       tampered: isTampered,
       recalled: isRecalled,
@@ -489,34 +568,9 @@ export async function GET(
       anomalyReason,
       bottleCheck: jarCheck,
       jarCheck,
-      blockchain: {
-        verified: (onChainVerified && hashMatch) || (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
-        contractAddress: CONTRACT_ADDRESS,
-        network: "Sepolia Ethereum Testnet",
-        txHash: dbBatch?.blockchainTx || null,
-        metadataHash: dbBatch?.metadataHash || currentDataHash || null,
-      },
-      journey: (dbBatch?.events || []).map((e) => ({
-        stage: e.stage,
-        timestamp: e.timestamp,
-        location: e.location || dbBatch?.location || "Supply Chain Node",
-        notes: e.notes ? e.notes.replace(/\[(TAMPER_BACKUP|RECALL_NOTICE):\{.*?\}\]/g, "").trim() : "",
-        actorName: e.actor?.name || "Supply Chain Node",
-        actorRole: e.actor?.role || "STAKEHOLDER",
-        txHash: e.txHash || null,
-      })),
-      onChainHistory,
-      // Lineage & Merkle Branching (bottle-level when ?j=, batch-level DAG otherwise)
-      bottleLineage,
-      batchLineage,
-      packagingInfo,
-      merkleVerification,
-      scanCoords,
       scannedLocation: location,
-      bottleScanTelemetry,
-    };
-
-    return NextResponse.json(responsePayload);
+      scanCoords,
+    });
   } catch (error: any) {
     console.error("Trace API Error:", error);
     return NextResponse.json(

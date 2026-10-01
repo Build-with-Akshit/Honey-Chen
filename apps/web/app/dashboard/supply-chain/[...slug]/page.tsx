@@ -9,6 +9,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { LabTestingPage } from "../LabTestingPage";
 import { LabTestResultsPage } from "../LabTestResultsPage";
 import BeeLoader from "@/components/ui/BeeLoader";
+import { getPinataGatewayUrl } from "@/lib/pinata";
 import {
   Copy,
   Check,
@@ -910,7 +911,10 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
         {/* Grid of All Serialized Consumer Bottles with Cryptographic QR Passports */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {displayJars.map((jar: any, idx: number) => {
-            const jarUrl = `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
+            const jarToken = jar.traceToken || batch.traceToken;
+            const jarUrl = jarToken
+              ? `${origin}/trace/${jarToken}${jar.serial ? `?j=${jar.serial}` : ""}`
+              : `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
             return (
               <div
                 key={jar.serial || idx}
@@ -1218,25 +1222,39 @@ export function BatchTable({
                   {batch.qualityTests && batch.qualityTests.length > 0 && (
                     <a
                       href={
-                        batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
-                        `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`
+                        getPinataGatewayUrl(
+                          batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
+                          batch.qualityTests[batch.qualityTests.length - 1].reportHash ||
+                          batch.qualityCertificate
+                        ) || "#"
                       }
                       target="_blank"
                       rel="noreferrer"
                       className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
-                      title="View NABL Quality Test Certificate"
+                      title="View Lab Certificate on Pinata IPFS"
                     >
                       <span>📝</span>
                       <span>Certificate</span>
                     </a>
                   )}
 
+                  {/* Stakeholder Audit Link */}
+                  <Link
+                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    target="_blank"
+                    className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                    title="View uncollapsed cryptographic audit ledger"
+                  >
+                    <span>Audit Ledger</span>
+                    <ExternalLink size={12} />
+                  </Link>
+
                   {/* Public Trace Link */}
                   <Link
-                    href={`/trace/${encodeURIComponent(batch.batchId || batch.id)}`}
+                    href={`/trace/${batch.traceToken || encodeURIComponent(batch.batchId || batch.id)}`}
                     target="_blank"
                     className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                    title="View full blockchain trace"
+                    title="View consumer provenance journey"
                   >
                     <span>Public Trace</span>
                     <ExternalLink size={12} />
@@ -1401,13 +1419,24 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
               </button>
               <button
                 onClick={() => {
-                  if (selectedBatchId) window.open(`/trace/${encodeURIComponent(selectedBatchId)}`, "_blank");
+                  if (selectedBatchId) window.open(`/verify/${encodeURIComponent(selectedBatchId)}`, "_blank");
+                }}
+                className="bg-purple-900 hover:bg-purple-950 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                title="View on Uncollapsed Cryptographic Audit Ledger"
+              >
+                <span>🛡️</span>
+                <span>Audit Ledger</span>
+              </button>
+              <button
+                onClick={() => {
+                  const target = processed.find((b) => b.batchId === selectedBatchId);
+                  if (selectedBatchId) window.open(`/trace/${target?.traceToken || encodeURIComponent(selectedBatchId)}`, "_blank");
                 }}
                 className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                title="View on Blockchain Trace Explorer"
+                title="View Consumer Provenance Trace"
               >
                 <span>🔍</span>
-                <span>Trace Explorer</span>
+                <span>Public Trace</span>
               </button>
             </div>
           </div>
@@ -1888,15 +1917,38 @@ export function isOwner(batch: any, userId: string | number) {
 export default function SupplyChainDashboard() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const [batches, setBatches] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [batches, setBatches] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("honeychain_supply_batches");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      const cached = sessionStorage.getItem("honeychain_supply_batches");
+      if (cached) return false;
+    }
+    return true;
+  });
 
   const slug = pathname.split("/").pop() || "feature";
 
-  const fetchData = async () => {
+  const fetchData = async (isBackground = false) => {
     try {
+      if (!isBackground && batches.length === 0) setLoading(true);
       const data = await honeyApi.getBatches();
-      setBatches(data || []);
+      if (Array.isArray(data)) {
+        setBatches(data);
+        try {
+          sessionStorage.setItem("honeychain_supply_batches", JSON.stringify(data));
+        } catch {}
+      }
     } catch (err) {
       console.error("Error fetching batches:", err);
     } finally {
@@ -1905,12 +1957,11 @@ export default function SupplyChainDashboard() {
   };
 
   useEffect(() => {
-    if (user) fetchData();
+    if (user) fetchData(batches.length > 0);
   }, [user]);
 
   const refresh = () => {
-    setLoading(true);
-    fetchData();
+    fetchData(false);
   };
 
   if (!user) return null;

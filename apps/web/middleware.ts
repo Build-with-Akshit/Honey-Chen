@@ -4,19 +4,12 @@ import type { NextRequest } from "next/server";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Intercept all requests to /verify or /api/verify and redirect them to the home page
+  // Intercept root index requests to /verify, /api/verify, /trace, /api/trace and redirect them to home
   if (
     pathname === "/verify" ||
-    pathname.startsWith("/verify/") ||
+    pathname === "/verify/" ||
     pathname === "/api/verify" ||
-    pathname.startsWith("/api/verify/")
-  ) {
-    const homeUrl = new URL("/", request.url);
-    return NextResponse.redirect(homeUrl, 307);
-  }
-
-  // Intercept root /trace and /api/trace index requests and redirect them to the home page
-  if (
+    pathname === "/api/verify/" ||
     pathname === "/trace" ||
     pathname === "/trace/" ||
     pathname === "/api/trace" ||
@@ -32,9 +25,9 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/verify",
-    "/verify/:path*",
+    "/verify/",
     "/api/verify",
-    "/api/verify/:path*",
+    "/api/verify/",
     "/trace",
     "/trace/",
     "/api/trace",

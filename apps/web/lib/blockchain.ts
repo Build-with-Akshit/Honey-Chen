@@ -49,10 +49,31 @@ export async function getContractWithSigner(): Promise<Contract> {
   throw new Error("No crypto wallet found. Please connect MetaMask.");
 }
 
+interface CachedBatchData {
+  time: number;
+  batch: any;
+  history: any[];
+  packaging: any;
+}
+const _batchDataCache = new Map<string, CachedBatchData>();
+const CACHE_TTL_MS = 60_000; // 60 seconds TTL
+
+export function invalidateOnChainBatchCache(batchId?: string) {
+  if (batchId) {
+    _batchDataCache.delete(batchId);
+  } else {
+    _batchDataCache.clear();
+  }
+}
+
 /**
  * Check if a batch exists on-chain
  */
 export async function doesBatchExistOnChain(batchId: string): Promise<boolean> {
+  const cached = _batchDataCache.get(batchId);
+  if (cached && Date.now() - cached.time < CACHE_TTL_MS && cached.batch) {
+    return true;
+  }
   try {
     const contract = getContract();
     return await contract.doesBatchExist(batchId);
@@ -63,70 +84,134 @@ export async function doesBatchExistOnChain(batchId: string): Promise<boolean> {
 }
 
 /**
- * Get batch data from blockchain
+ * Fetch full on-chain batch data (batch details, history, packaging) in a SINGLE
+ * parallel roundtrip with in-memory caching.
+ * Replaces 6-8 sequential RPC roundtrips with 1 concurrent fetch.
  */
-export async function getOnChainBatch(batchId: string) {
+export async function getOnChainFullBatch(batchId: string): Promise<{
+  batch: any;
+  history: any[];
+  packaging: any;
+}> {
+  if (!batchId) return { batch: null, history: [], packaging: null };
+
+  const cached = _batchDataCache.get(batchId);
+  if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+    return {
+      batch: cached.batch,
+      history: cached.history,
+      packaging: cached.packaging,
+    };
+  }
+
   try {
     const contract = getContract();
-    const exists = await contract.doesBatchExist(batchId);
-    if (!exists) return null;
 
-    const result = await contract.getBatch(batchId);
-    return {
-      batchId: result[0],
-      beekeeper: result[1],
-      quantity: Number(result[2]),
-      harvestTimestamp: Number(result[3]),
-      metadataHash: result[4],
-      currentOwner: result[5],
-      status: Number(result[6]),
-      qualityReportHash: result[7],
-      qualityPassed: result[8],
-      createdAt: Number(result[9]),
-    };
+    // Run contract queries in parallel without redundant doesBatchExist roundtrips
+    const [batchRes, historyRes, pkgRes] = await Promise.allSettled([
+      contract.getBatch(batchId),
+      contract.getBatchHistory(batchId),
+      contract.getPackagingInfo(batchId),
+    ]);
+
+    let batch: any = null;
+    if (batchRes.status === "fulfilled") {
+      const result = batchRes.value;
+      batch = {
+        batchId: result[0],
+        beekeeper: result[1],
+        quantity: Number(result[2]),
+        harvestTimestamp: Number(result[3]),
+        metadataHash: result[4],
+        currentOwner: result[5],
+        status: Number(result[6]),
+        qualityReportHash: result[7],
+        qualityPassed: result[8],
+        createdAt: Number(result[9]),
+      };
+    }
+
+    let history: any[] = [];
+    if (historyRes.status === "fulfilled" && Array.isArray(historyRes.value)) {
+      history = historyRes.value.map((e: any) => ({
+        stage: Number(e.stage),
+        actor: e.actor,
+        timestamp: Number(e.timestamp),
+        dataHash: e.dataHash,
+      }));
+    }
+
+    let packaging: any = null;
+    if (pkgRes.status === "fulfilled") {
+      const result = pkgRes.value;
+      packaging = {
+        totalUnits: Number(result[0]),
+        unitWeightGrams: Number(result[1]),
+        merkleRoot: result[2],
+        packagingDataHash: result[3],
+        packagingTimestamp: Number(result[4]),
+        processor: result[5],
+        isPackaged: Boolean(result[6]),
+      };
+    }
+
+    if (batch) {
+      _batchDataCache.set(batchId, {
+        time: Date.now(),
+        batch,
+        history,
+        packaging,
+      });
+    }
+
+    return { batch, history, packaging };
   } catch (error) {
-    console.error("[Blockchain] getBatch error:", error);
-    return null;
+    console.error("[Blockchain] getOnChainFullBatch error:", error);
+    return { batch: null, history: [], packaging: null };
   }
 }
 
 /**
- * Get supply chain history from blockchain
+ * Get batch data from blockchain (utilizes in-memory cache and parallel fetch)
+ */
+export async function getOnChainBatch(batchId: string) {
+  const cached = _batchDataCache.get(batchId);
+  if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+    return cached.batch;
+  }
+  const { batch } = await getOnChainFullBatch(batchId);
+  return batch;
+}
+
+/**
+ * Get supply chain history from blockchain (utilizes in-memory cache and parallel fetch)
  */
 export async function getOnChainHistory(batchId: string) {
-  try {
-    const contract = getContract();
-    const exists = await contract.doesBatchExist(batchId);
-    if (!exists) return [];
-
-    const events = await contract.getBatchHistory(batchId);
-    return events.map((e: any) => ({
-      stage: Number(e.stage),
-      actor: e.actor,
-      timestamp: Number(e.timestamp),
-      dataHash: e.dataHash,
-    }));
-  } catch (error) {
-    console.error("[Blockchain] getBatchHistory error:", error);
-    return [];
+  const cached = _batchDataCache.get(batchId);
+  if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+    return cached.history;
   }
+  const { history } = await getOnChainFullBatch(batchId);
+  return history;
 }
 
 /**
  * Verify batch integrity by comparing a computed hash against on-chain hash.
- * This is the core tamper-detection mechanism.
+ * Compares against in-memory on-chain batch first to avoid redundant RPC calls.
  */
 export async function verifyBatchHash(
   batchId: string,
   currentDataHash: string
 ): Promise<{ verified: boolean; onChainHash: string }> {
   try {
-    const contract = getContract();
-    const exists = await contract.doesBatchExist(batchId);
-    if (!exists) {
-      return { verified: false, onChainHash: "0x" + "0".repeat(64) };
+    const batch = await getOnChainBatch(batchId);
+    if (batch && batch.metadataHash) {
+      const onChainHash = batch.metadataHash;
+      const verified = onChainHash.toLowerCase() === currentDataHash.toLowerCase();
+      return { verified, onChainHash };
     }
 
+    const contract = getContract();
     const [verified, onChainHash] = await contract.verifyBatch(batchId, currentDataHash);
     return { verified, onChainHash };
   } catch (error) {
@@ -214,15 +299,27 @@ export function computeMetadataHash(data: {
   return keccak256(toUtf8Bytes(payload));
 }
 
-/**
- * Check if the blockchain is reachable (health check)
- */
+let _cachedReachable: { time: number; status: boolean } | null = null;
+
 export async function isBlockchainReachable(): Promise<boolean> {
+  // Return cached result if within 30 seconds (avoids blocking DB requests)
+  if (_cachedReachable && Date.now() - _cachedReachable.time < 30_000) {
+    return _cachedReachable.status;
+  }
+
   try {
     const provider = getProvider();
-    const blockNumber = await provider.getBlockNumber();
-    return blockNumber > 0;
+    // 1.8-second timeout so slow public RPC never freezes server responses
+    const blockNumberPromise = provider.getBlockNumber();
+    const timeoutPromise = new Promise<number>((_, reject) =>
+      setTimeout(() => reject(new Error("RPC Timeout")), 1800)
+    );
+    const blockNumber = await Promise.race([blockNumberPromise, timeoutPromise]);
+    const status = blockNumber > 0;
+    _cachedReachable = { time: Date.now(), status };
+    return status;
   } catch {
+    _cachedReachable = { time: Date.now(), status: false };
     return false;
   }
 }
@@ -231,25 +328,12 @@ export async function isBlockchainReachable(): Promise<boolean> {
  * Fetch on-chain packaging information and Merkle root for a batch
  */
 export async function getOnChainPackagingInfo(batchId: string) {
-  try {
-    const contract = getContract();
-    const exists = await contract.doesBatchExist(batchId);
-    if (!exists) return null;
-
-    const result = await contract.getPackagingInfo(batchId);
-    return {
-      totalUnits: Number(result[0]),
-      unitWeightGrams: Number(result[1]),
-      merkleRoot: result[2],
-      packagingDataHash: result[3],
-      packagingTimestamp: Number(result[4]),
-      processor: result[5],
-      isPackaged: Boolean(result[6]),
-    };
-  } catch (error) {
-    console.error("[Blockchain] getPackagingInfo error:", error);
-    return null;
+  const cached = _batchDataCache.get(batchId);
+  if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+    return cached.packaging;
   }
+  const { packaging } = await getOnChainFullBatch(batchId);
+  return packaging;
 }
 
 /**

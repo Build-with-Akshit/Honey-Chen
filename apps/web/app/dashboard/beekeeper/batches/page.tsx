@@ -11,6 +11,7 @@ import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check, CheckCircle2, Alert
 import { QRCodeSVG } from "qrcode.react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
 import BeeLoader from "@/components/ui/BeeLoader";
+import { getPinataGatewayUrl } from "@/lib/pinata";
 
 export default function BeekeeperBatchesPage() {
   const { user } = useAuth();
@@ -500,10 +501,17 @@ export default function BeekeeperBatchesPage() {
                       )}
                       {batch.qualityTests && batch.qualityTests.length > 0 && (
                         <a
-                          href={batch.qualityTests[batch.qualityTests.length - 1].reportUrl || `https://gateway.pinata.cloud/ipfs/${batch.qualityTests[batch.qualityTests.length - 1].reportHash}`}
+                          href={
+                            getPinataGatewayUrl(
+                              batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
+                              batch.qualityTests[batch.qualityTests.length - 1].reportHash ||
+                              batch.qualityCertificate
+                            ) || "#"
+                          }
                           target="_blank"
                           rel="noreferrer"
                           className="px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors"
+                          title="View Lab Certificate on Pinata IPFS"
                         >
                           Certificate 📝
                         </a>
@@ -539,9 +547,20 @@ export default function BeekeeperBatchesPage() {
                         <span>Drum Tag</span>
                       </button>
 
+                      {/* Stakeholder Audit Link */}
+                      <Link
+                        href={`/verify/${batch.batchId || batch.id}`}
+                        target="_blank"
+                        className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                        title="View technical blockchain audit ledger"
+                      >
+                        <span>Audit Ledger</span>
+                        <ExternalLink size={12} />
+                      </Link>
+
                       {/* Public Trace Link */}
                       <Link
-                        href={`/trace/${batch.batchId || batch.id}`}
+                        href={`/trace/${batch.traceToken || batch.batchId || batch.id}`}
                         target="_blank"
                         className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
                         title="Preview how this raw batch appears in the public trace ledger"
@@ -978,8 +997,8 @@ export default function BeekeeperBatchesPage() {
                   <QRCodeSVG
                     value={
                       typeof window !== "undefined"
-                        ? `${window.location.origin}/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
-                        : `https://honey-chan.vercel.app/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        ? `${window.location.origin}/trace/${drumTagModal.batch.traceToken || drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        : `https://honey-chan.vercel.app/trace/${drumTagModal.batch.traceToken || drumTagModal.batch.batchId || drumTagModal.batch.id}`
                     }
                     size={160}
                     level="H"
@@ -1039,7 +1058,7 @@ export default function BeekeeperBatchesPage() {
             {/* Footer */}
             <div className="p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
               <Link
-                href={`/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`}
+                href={`/trace/${drumTagModal.batch.traceToken || drumTagModal.batch.batchId || drumTagModal.batch.id}`}
                 target="_blank"
                 className="text-xs text-amber-700 hover:text-amber-900 font-semibold inline-flex items-center gap-1"
               >

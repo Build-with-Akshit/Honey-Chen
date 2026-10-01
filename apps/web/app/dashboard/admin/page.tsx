@@ -39,10 +39,28 @@ export default function AdminDashboard() {
   const [data, setData] = useState<{
     overview: any;
     recentEvents: any[];
-  } | null>(null);
+  } | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_overview");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
 
-  const [clusters, setClusters] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [clusters, setClusters] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_clusters");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return [];
+  });
+
+  const [overviewLoading, setOverviewLoading] = useState(!data);
+  const [clustersLoading, setClustersLoading] = useState(!clusters.length);
 
   const fetchOverview = async () => {
     try {
@@ -50,9 +68,14 @@ export default function AdminDashboard() {
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        try {
+          sessionStorage.setItem("hc_admin_overview", JSON.stringify(json));
+        } catch {}
       }
     } catch (err) {
       console.error("Failed to fetch admin overview", err);
+    } finally {
+      setOverviewLoading(false);
     }
   };
 
@@ -62,9 +85,14 @@ export default function AdminDashboard() {
       if (res.ok) {
         const json = await res.json();
         setClusters(json);
+        try {
+          sessionStorage.setItem("hc_admin_clusters", JSON.stringify(json));
+        } catch {}
       }
     } catch (err) {
       console.error("Failed to fetch clusters", err);
+    } finally {
+      setClustersLoading(false);
     }
   };
 
@@ -75,8 +103,7 @@ export default function AdminDashboard() {
     const loadAll = async () => {
       await Promise.all([fetchOverview(), fetchClusters()]);
       if (isMounted) {
-        setLoading(false);
-        timer = setTimeout(loadAll, 12000);
+        timer = setTimeout(loadAll, 15000);
       }
     };
 
@@ -197,7 +224,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200">
             <Building2 size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-amber-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -213,7 +240,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center mx-auto border border-blue-200">
             <Package size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-blue-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -229,7 +256,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center mx-auto border border-purple-200">
             <Scale size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-16 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-purple-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -245,7 +272,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-200">
             <QrCode size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-emerald-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -261,7 +288,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mx-auto border border-teal-200">
             <Hexagon size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-16 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-teal-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -277,7 +304,7 @@ export default function AdminDashboard() {
           <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center mx-auto border border-rose-200">
             <BadgeCheck size={16} />
           </div>
-          {loading ? (
+          {overviewLoading ? (
             <span className="inline-block w-12 h-6 rounded skeleton mx-auto mt-2" />
           ) : (
             <p className="text-xl font-bold mt-2 text-rose-900 font-[family-name:var(--font-outfit)] tabular-data">
@@ -374,7 +401,7 @@ export default function AdminDashboard() {
               {isHindi ? "केवीआईसी बीकीपिंग क्लस्टर्स एवं भू-स्थानिक मानचित्र" : "KVIC Beekeeping Clusters & Geospatial Map"}
             </h2>
             <span className="text-xs text-[var(--text-muted)] font-mono">
-              {loading ? (
+              {clustersLoading ? (
                 <span className="inline-block w-16 h-3 skeleton rounded" />
               ) : (
                 `${clusters.length} ${isHindi ? "सक्रिय क्षेत्र" : "Active Regions"}`
@@ -383,7 +410,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="p-4 bg-[var(--bg-muted)] border-b border-[var(--border-default)]">
-            {loading ? (
+            {clustersLoading ? (
               <MapSkeleton isHindi={isHindi} />
             ) : (
               <AdminMap clusters={clusters} />
@@ -391,7 +418,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="divide-y divide-[var(--border-default)] max-h-[360px] overflow-y-auto">
-            {loading ? (
+            {clustersLoading ? (
               <div className="divide-y divide-[var(--border-default)]">
                 {[1, 2, 3].map((idx) => (
                   <div key={idx} className="p-3.5 space-y-2.5">

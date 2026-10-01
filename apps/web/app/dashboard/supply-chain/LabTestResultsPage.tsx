@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Scale,
 } from "lucide-react";
+import { getPinataGatewayUrl } from "@/lib/pinata";
 
 interface LabTestResultsPageProps {
   batches: any[];
@@ -60,13 +61,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
             testedAt: qualityEvent?.timestamp || batch.updatedAt,
             txHash: qualityEvent?.txHash || batch.blockchainTx,
             reportHash: batch.qualityCertificate || cidFromNote || qualityEvent?.reportHash || null,
-            reportUrl: batch.qualityCertificate
-              ? (batch.qualityCertificate.startsWith("http")
-                  ? batch.qualityCertificate
-                  : `https://gateway.pinata.cloud/ipfs/${batch.qualityCertificate}`)
-              : cidFromNote
-              ? `https://gateway.pinata.cloud/ipfs/${cidFromNote}`
-              : null,
+            reportUrl: getPinataGatewayUrl(batch.qualityCertificate || cidFromNote || qualityEvent?.reportHash),
             moisture: batch.moisture ? Number(batch.moisture) : null,
             hfmContent: null,
             sucrose: null,
@@ -260,7 +255,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
             const isPassed = test.result?.toUpperCase?.().startsWith("PASS");
             const reportUrl =
               test.reportUrl ||
-              (test.reportHash ? `https://gateway.pinata.cloud/ipfs/${test.reportHash}` : null);
+              getPinataGatewayUrl(test.reportHash);
             const batchId = batch.batchId || `HC-${batch.id}`;
             const qualityEvent = batch.events?.find(
               (e: any) => e.stage === "QUALITY_TESTED"

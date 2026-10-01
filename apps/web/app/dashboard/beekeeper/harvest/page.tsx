@@ -381,12 +381,16 @@ export default function BeekeeperHarvestPage() {
 
   const consumerTraceUrl = createdBatch
     ? typeof window !== "undefined"
-      ? `${window.location.origin}/trace/${createdBatch.batchId}`
-      : `http://localhost:3000/trace/${createdBatch.batchId}`
+      ? `${window.location.origin}/trace/${createdBatch.traceToken || createdBatch.batchId}`
+      : `http://localhost:3000/trace/${createdBatch.traceToken || createdBatch.batchId}`
     : "";
 
-  const auditLedgerUrl = consumerTraceUrl;
-  const verificationUrl = consumerTraceUrl;
+  const auditLedgerUrl = createdBatch
+    ? typeof window !== "undefined"
+      ? `${window.location.origin}/verify/${createdBatch.batchId}`
+      : `http://localhost:3000/verify/${createdBatch.batchId}`
+    : "";
+  const verificationUrl = auditLedgerUrl;
 
   const drumSealId = createdBatch
     ? `KVIC-DRUM-${(createdBatch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "343034"}`
@@ -1895,12 +1899,22 @@ export default function BeekeeperHarvestPage() {
                 {/* Primary Action Buttons */}
                 <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
                   <Link
-                    href={`/trace/${createdBatch.batchId}`}
+                    href={`/trace/${createdBatch.traceToken || createdBatch.batchId}`}
                     target="_blank"
                     className="flex-1 min-w-[170px] bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                   >
                     <Lock size={13} />
-                    <span>{isHi ? "सार्वजनिक ट्रेस व ऑडिट लेजर" : "Public Trace & Audit Ledger"}</span>
+                    <span>{isHi ? "सार्वजनिक ट्रेस (उपभोक्ता दृश्य)" : "Public Consumer Trace"}</span>
+                    <ExternalLink size={13} className="ml-1" />
+                  </Link>
+
+                  <Link
+                    href={`/verify/${createdBatch.batchId}`}
+                    target="_blank"
+                    className="flex-1 min-w-[170px] bg-gray-900 hover:bg-black active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
+                  >
+                    <ShieldCheck size={13} />
+                    <span>{isHi ? "हितधारक ऑडिट लेजर (/verify)" : "Stakeholder Audit (/verify)"}</span>
                     <ExternalLink size={13} className="ml-1" />
                   </Link>
 

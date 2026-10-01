@@ -50,12 +50,17 @@ export async function POST(req: Request) {
 
     const data = await res.json();
     
+    const pinataGateway = (process.env.NEXT_PUBLIC_PINATA_GATEWAY || "").trim().replace(/\/$/, "");
+    const fileUrl = pinataGateway
+      ? `${pinataGateway}/ipfs/${data.IpfsHash}`
+      : `/api/ipfs/${data.IpfsHash}`;
+
     return NextResponse.json({
       success: true,
       ipfsHash: data.IpfsHash,
       pinSize: data.PinSize,
       timestamp: data.Timestamp,
-      url: `https://gateway.pinata.cloud/ipfs/${data.IpfsHash}`
+      url: fileUrl,
     });
 
   } catch (error: any) {

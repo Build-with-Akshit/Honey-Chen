@@ -3,8 +3,7 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
-
-
+import { createTraceToken } from "@/lib/trace-token";
 
 export async function GET() {
   try {
@@ -41,11 +40,24 @@ export async function GET() {
           include: { actor: { select: { id: true, name: true, role: true } } }
         },
         qualityTests: true,
-        bottleUnits: true,
+        bottleUnits: {
+          select: {
+            id: true,
+            serial: true,
+            status: true,
+            scannedCount: true,
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json(batches);
+
+    const enrichedBatches = batches.map((b) => ({
+      ...b,
+      traceToken: createTraceToken(b.batchId),
+    }));
+
+    return NextResponse.json(enrichedBatches);
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch batches" }, { status: 500 });
   }
@@ -238,6 +250,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         ...newBatch,
+        traceToken: createTraceToken(newBatch.batchId),
         jarCount,
         jars: jarData.map((j) => ({ serial: j.serial })),
       },

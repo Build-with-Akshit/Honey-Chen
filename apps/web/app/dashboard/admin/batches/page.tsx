@@ -262,168 +262,269 @@ export default function AdminBatchesPage() {
                 {isExpanded && (
                   <div className="border-t border-gray-200 bg-gray-50/60 p-4 sm:p-6 space-y-6">
                     {/* Visual Supply Chain Timeline */}
+                    {/* Visual Supply Chain Timeline */}
                     <div>
-                      <h4 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5 mb-4">
-                        <Clock size={13} className="text-amber-600" />
-                        End-to-End Provenance Timeline
-                      </h4>
+                      {/* Timeline Header Badge - Honey Amber + Soft Cream */}
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFF3D6] border-l-4 border-l-[#D97706] border border-amber-200/70 mb-4 shadow-2xs">
+                        <Clock size={13} className="text-[#D97706]" />
+                        <h4 className="text-xs font-bold text-[#92400E] uppercase tracking-wider">
+                          End-to-End Provenance Timeline
+                        </h4>
+                      </div>
 
-                      <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-amber-300">
+                      <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#F3C46B]">
                         {/* 1. Harvest Stage */}
-                        <div className="relative">
-                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                            🐝
-                          </div>
-                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-gray-900">Stage 1: Harvest & Apiary Extraction</span>
-                              <span className="text-[11px] text-gray-400 font-mono">
-                                {batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString("en-IN") : "Harvested"}
-                              </span>
-                            </div>
-                            <p className="text-xs text-gray-600 mt-1">
-                              Harvested {batch.quantityKg} KG of {batch.honeyType} by beekeeper <strong>{batch.beekeeper?.name}</strong>.
-                            </p>
-                            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
-                              <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Hive: {batch.hive?.hiveCode || "HC-HIVE-08"}</span>
-                              <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Cluster: {batch.hive?.cluster?.name || "KVIC Cluster"}</span>
-                              {batch.metadataHash && (
-                                <span className="font-mono text-[10px] text-gray-400 truncate max-w-[250px]">
-                                  Hash: {batch.metadataHash}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 2. Quality Testing Stage */}
-                        <div className="relative">
-                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                            🧪
-                          </div>
-                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-gray-900">Stage 2: NABL/FSSAI Quality Testing</span>
-                              {batch.qualityTest ? (
-                                <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                  ✓ CERTIFIED PASSED
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                                  Testing in Progress
-                                </span>
-                              )}
-                            </div>
-
-                            {batch.qualityTest ? (
-                              <div className="mt-2">
-                                <p className="text-xs text-gray-600">
-                                  Tested by <strong>{batch.qualityTest.labName}</strong> on {new Date(batch.qualityTest.testedAt).toLocaleDateString("en-IN")}.
-                                </p>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mt-2 bg-emerald-50/40 p-2.5 rounded-lg border border-emerald-100">
-                                  <div>
-                                    <span className="text-gray-500 text-[10px] block">Moisture</span>
-                                    <span className="font-bold text-gray-800">{batch.qualityTest.moisture || "16.8%"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-gray-500 text-[10px] block">Sucrose</span>
-                                    <span className="font-bold text-gray-800">{batch.qualityTest.sucrose || "1.9%"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-gray-500 text-[10px] block">HMF Purity</span>
-                                    <span className="font-bold text-gray-800">{batch.qualityTest.hfmContent || "11.5 mg/kg"}</span>
-                                  </div>
-                                  <div>
-                                    <span className="text-gray-500 text-[10px] block">FSSAI Status</span>
-                                    <span className="font-bold text-emerald-700">COMPLIANT</span>
-                                  </div>
+                        {(() => {
+                          const harvestEvent = batch.events?.find((e: any) => e.stage === "HARVESTED");
+                          const harvestTx = harvestEvent?.txHash || batch.blockchainTx;
+                          return (
+                            <div className="relative">
+                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-[#D97706] text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                                🐝
+                              </div>
+                              <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-gray-900">Stage 1: Harvest & Apiary Extraction</span>
+                                  <span className="text-[11px] text-gray-400 font-mono">
+                                    {batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString("en-IN") : "Harvested"}
+                                  </span>
                                 </div>
-                                {batch.qualityTest.reportUrl && (
-                                  <a
-                                    href={batch.qualityTest.reportUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-2"
-                                  >
-                                    <ExternalLink size={11} />
-                                    View Certified Lab Certificate (IPFS)
-                                  </a>
+                                <p className="text-xs text-gray-600 mt-1">
+                                  Harvested {batch.quantityKg} KG of {batch.honeyType} by beekeeper <strong>{batch.beekeeper?.name}</strong>.
+                                </p>
+                                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                                  <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Hive: {batch.hive?.hiveCode || "HC-HIVE-08"}</span>
+                                  <span className="bg-gray-50 px-2 py-0.5 rounded border border-gray-200">Cluster: {batch.hive?.cluster?.name || "KVIC Cluster"}</span>
+                                  {batch.metadataHash && (
+                                    <span className="font-mono text-[10px] text-gray-400 truncate max-w-[250px]">
+                                      Hash: {batch.metadataHash}
+                                    </span>
+                                  )}
+                                </div>
+                                {harvestTx && (
+                                  <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px]">
+                                    <span className="text-gray-400 font-mono">Mined Genesis Tx:</span>
+                                    <a
+                                      href={`https://sepolia.etherscan.io/tx/${harvestTx}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-amber-700 hover:text-amber-900 bg-[#FFF3D6] px-2 py-0.5 rounded border border-amber-200"
+                                      title="View Genesis Harvest Transaction on Sepolia Etherscan"
+                                    >
+                                      <ExternalLink size={10} />
+                                      {harvestTx.slice(0, 10)}...{harvestTx.slice(-8)}
+                                    </a>
+                                  </div>
                                 )}
                               </div>
-                            ) : (
-                              <p className="text-xs text-gray-500 mt-1">
-                                Awaiting laboratory sample collection and NABL accredited parameter evaluation.
-                              </p>
-                            )}
-                          </div>
-                        </div>
+                            </div>
+                          );
+                        })()}
+
+                        {/* 2. Quality Testing Stage */}
+                        {(() => {
+                          const qualityEvent = batch.events?.find((e: any) => e.stage === "QUALITY_TESTED" || e.stage === "LAB_TESTED");
+                          const labTx = qualityEvent?.txHash;
+                          return (
+                            <div className="relative">
+                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                                🧪
+                              </div>
+                              <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-gray-900">Stage 2: NABL/FSSAI Quality Testing</span>
+                                  {batch.qualityTest ? (
+                                    <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                      ✓ CERTIFIED PASSED
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                      Testing in Progress
+                                    </span>
+                                  )}
+                                </div>
+
+                                {batch.qualityTest ? (
+                                  <div className="mt-2">
+                                    <p className="text-xs text-gray-600">
+                                      Tested by <strong>{batch.qualityTest.labName}</strong> on {new Date(batch.qualityTest.testedAt).toLocaleDateString("en-IN")}.
+                                    </p>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mt-2 bg-emerald-50/40 p-2.5 rounded-lg border border-emerald-100">
+                                      <div>
+                                        <span className="text-gray-500 text-[10px] block">Moisture</span>
+                                        <span className="font-bold text-gray-800">{batch.qualityTest.moisture || "16.8%"}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-500 text-[10px] block">Sucrose</span>
+                                        <span className="font-bold text-gray-800">{batch.qualityTest.sucrose || "1.9%"}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-500 text-[10px] block">HMF Purity</span>
+                                        <span className="font-bold text-gray-800">{batch.qualityTest.hfmContent || "11.5 mg/kg"}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-500 text-[10px] block">FSSAI Status</span>
+                                        <span className="font-bold text-emerald-700">COMPLIANT</span>
+                                      </div>
+                                    </div>
+                                    {batch.qualityTest.reportUrl && (
+                                      <a
+                                        href={batch.qualityTest.reportUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-2"
+                                      >
+                                        <ExternalLink size={11} />
+                                        View Certified Lab Certificate (IPFS)
+                                      </a>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-gray-500 mt-1">
+                                    Awaiting laboratory sample collection and NABL accredited parameter evaluation.
+                                  </p>
+                                )}
+
+                                {labTx && (
+                                  <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px]">
+                                    <span className="text-gray-400 font-mono">Stage 2 On-Chain Tx:</span>
+                                    <a
+                                      href={`https://sepolia.etherscan.io/tx/${labTx}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-emerald-700 hover:text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
+                                      title="View Quality Audit Transaction on Sepolia Etherscan"
+                                    >
+                                      <ExternalLink size={10} />
+                                      {labTx.slice(0, 10)}...{labTx.slice(-8)}
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* 3. Processing & Packaging Stage */}
-                        <div className="relative">
-                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                            🏭
-                          </div>
-                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-gray-900">Stage 3: Bottling & Merkle Packaging</span>
-                              <span className="text-[11px] text-gray-400">KVIC Bottling Facility</span>
+                        {(() => {
+                          const packagingEvent = batch.events?.find((e: any) => e.stage === "PROCESSING" || e.stage === "PACKAGED");
+                          const packagingTx = packagingEvent?.txHash;
+                          return (
+                            <div className="relative">
+                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                                🏭
+                              </div>
+                              <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-gray-900">Stage 3: Bottling & Merkle Packaging</span>
+                                  <span className="text-[11px] text-gray-400">KVIC Bottling Facility</span>
+                                </div>
+                                <p className="text-xs text-gray-600 mt-1">
+                                  Honey processed and sealed into serialized retail bottles with cryptographic Merkle tree audit proofs.
+                                </p>
+                                <div className="mt-2 flex items-center gap-4 text-xs">
+                                  <span className="text-gray-700 font-semibold">
+                                    Total Serialized Bottles: <span className="text-blue-700">{(batch.bottlesCount || batch.jarsCount) > 0 ? (batch.bottlesCount || batch.jarsCount) : "Ready for Retail Batching"}</span>
+                                  </span>
+                                </div>
+                                {packagingTx && (
+                                  <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px]">
+                                    <span className="text-gray-400 font-mono">Stage 3 On-Chain Tx:</span>
+                                    <a
+                                      href={`https://sepolia.etherscan.io/tx/${packagingTx}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-blue-700 hover:text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200"
+                                      title="View Packaging Transaction on Sepolia Etherscan"
+                                    >
+                                      <ExternalLink size={10} />
+                                      {packagingTx.slice(0, 10)}...{packagingTx.slice(-8)}
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                            <p className="text-xs text-gray-600 mt-1">
-                              Honey processed and sealed into serialized retail bottles with cryptographic Merkle tree audit proofs.
-                            </p>
-                            <div className="mt-2 flex items-center gap-4 text-xs">
-                              <span className="text-gray-700 font-semibold">
-                                Total Serialized Bottles: <span className="text-blue-700">{(batch.bottlesCount || batch.jarsCount) > 0 ? (batch.bottlesCount || batch.jarsCount) : "Ready for Retail Batching"}</span>
-                              </span>
-                            </div>
-                          </div>
-                        </div>
+                          );
+                        })()}
 
                         {/* 4. Distribution & Retail Scans */}
-                        <div className="relative">
-                          <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                            🏪
-                          </div>
-                          <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <span className="text-xs font-bold text-gray-900">Stage 4: Consumer Scans & Retail Sale</span>
-                              <span className="text-[11px] text-purple-700 font-bold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                                {batch.qrScansCount} QR Verifications
-                              </span>
+                        {(() => {
+                          const retailEvent = batch.events?.find((e: any) => e.stage === "RETAIL" || e.stage === "DISTRIBUTED" || e.stage === "TRANSIT");
+                          const retailTx = retailEvent?.txHash;
+                          return (
+                            <div className="relative">
+                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
+                                🏪
+                              </div>
+                              <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="text-xs font-bold text-gray-900">Stage 4: Consumer Scans & Retail Sale</span>
+                                  <span className="text-[11px] text-purple-700 font-bold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                    {batch.qrScansCount} QR Verifications
+                                  </span>
+                                </div>
+                                <p className="text-xs text-gray-600 mt-1">
+                                  Consumers authenticate this batch in real time through the public tamper-evident provenance portal.
+                                </p>
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-3">
+                                    <Link
+                                      href={`/verify/${batch.batchId}`}
+                                      target="_blank"
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 hover:text-purple-900 bg-purple-50 px-2 py-0.5 rounded border border-purple-200"
+                                    >
+                                      Audit Ledger (/verify)
+                                      <ExternalLink size={10} />
+                                    </Link>
+                                    <Link
+                                      href={`/trace/${batch.traceToken || batch.batchId}`}
+                                      target="_blank"
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900"
+                                    >
+                                      <QrCode size={12} />
+                                      Open Consumer Provenance Page
+                                      <ExternalLink size={10} />
+                                    </Link>
+                                  </div>
+
+                                  {retailTx && (
+                                    <a
+                                      href={`https://sepolia.etherscan.io/tx/${retailTx}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-purple-700 hover:text-purple-900 bg-purple-50 px-2 py-0.5 rounded border border-purple-200 text-[11px]"
+                                      title="View Retail Handover Transaction on Sepolia Etherscan"
+                                    >
+                                      <ExternalLink size={10} />
+                                      {retailTx.slice(0, 10)}...{retailTx.slice(-8)}
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                            <p className="text-xs text-gray-600 mt-1">
-                              Consumers authenticate this batch in real time through the public tamper-evident provenance portal.
-                            </p>
-                            <div className="mt-2">
-                              <Link
-                                href={`/trace/${batch.batchId}`}
-                                target="_blank"
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900"
-                              >
-                                <QrCode size={12} />
-                                Open Consumer Provenance Page
-                                <ExternalLink size={10} />
-                              </Link>
-                            </div>
-                          </div>
-                        </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
                     {/* Cryptographic Hashes Bar */}
-                    <div className="bg-white p-3.5 rounded-xl border border-gray-200 text-xs font-mono space-y-1 text-gray-600">
+                    <div className="bg-white p-3.5 rounded-xl border border-gray-200 text-xs font-mono space-y-1.5 text-gray-600">
                       <div className="flex items-center justify-between">
                         <span className="text-gray-400">Metadata Keccak-256 Hash:</span>
                         <span className="truncate max-w-[320px] font-bold text-gray-800">{batch.metadataHash || "Computed Deterministically"}</span>
                       </div>
                       {batch.blockchainTx && (
-                        <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-                          <span className="text-gray-400">Mined Transaction Hash:</span>
+                        <div className="flex items-center justify-between pt-1.5 border-t border-gray-100">
+                          <div>
+                            <span className="text-gray-500 font-medium">Genesis Anchor Tx (Harvest):</span>
+                            <span className="text-[10px] text-gray-400 font-sans block">Initial batch registration on Sepolia testnet</span>
+                          </div>
                           <a
                             href={`https://sepolia.etherscan.io/tx/${batch.blockchainTx}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-blue-600 hover:underline flex items-center gap-1 truncate max-w-[320px]"
+                            title="View Genesis Anchor Transaction on Sepolia Etherscan"
                           >
                             {batch.blockchainTx}
                             <ExternalLink size={10} />

@@ -108,6 +108,12 @@ export default function QRScannerWidget({
       } else {
         batchId = parts;
       }
+      if (onScanSuccess) {
+        onScanSuccess(batchId);
+      } else {
+        router.push(`/verify/${encodeURIComponent(batchId)}${queryParams}`);
+      }
+      return;
     } else if (decodedText.includes("/trace/")) {
       const parts = decodedText.split("/trace/")[1].split("#")[0];
       const qIdx = parts.indexOf("?");

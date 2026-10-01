@@ -5,49 +5,54 @@ import { requireAuth } from "@/lib/auth-guard";
 export const dynamic = "force-dynamic";
 
 
-/**
- * Cloud-based forward geocoding using OpenStreetMap Nominatim.
- * Resolves real GPS coordinates for any district and state dynamically without hardcoded tables.
- */
-async function geocodeDistrict(district: string, state: string): Promise<{ latitude: number; longitude: number } | null> {
-  const cleanDistrict = district.trim();
-  const cleanState = state.trim();
-  const queries = [
-    `${cleanDistrict}, ${cleanState}, India`,
-    `${cleanDistrict}, India`,
-    `${cleanState}, India`,
-  ];
+const KNOWN_COORDINATES: Record<string, [number, number]> = {
+  sonipat: [28.9931, 77.0151],
+  ganaur: [29.1327, 77.0211],
+  murthal: [29.0274, 77.0706],
+  sundarbans: [22.135, 88.401],
+  "south 24 parganas": [22.135, 88.401],
+  nainital: [29.3919, 79.4542],
+  ramnagar: [29.3949, 79.1256],
+  muzaffarpur: [26.1209, 85.3647],
+  shimla: [31.1048, 77.1734],
+  kangra: [32.0998, 76.2691],
+  pulwama: [33.874, 74.899],
+  moradabad: [28.8386, 78.7733],
+  alwar: [27.553, 76.6346],
+  pune: [18.5204, 73.8567],
+  ranchi: [23.3441, 85.3096],
+  delhi: [28.6139, 77.209],
+  dehradun: [30.3165, 78.0322],
+  jammu: [32.7266, 74.857],
+  kashmir: [34.0837, 74.7973],
+  haryana: [29.0588, 76.0856],
+  bihar: [25.0961, 85.3131],
+  rajasthan: [27.0238, 74.2179],
+  maharashtra: [19.7515, 75.7139],
+  "west bengal": [22.9868, 87.855],
+  uttarakhand: [30.0668, 79.0193],
+};
 
-  for (const query of queries) {
-    try {
-      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`;
-      const res = await fetch(url, {
-        headers: {
-          "User-Agent": "HoneyChain-App/1.0 (contact@honeychain.org)",
-        },
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        const lat = parseFloat(data[0].lat);
-        const lon = parseFloat(data[0].lon);
-        if (!isNaN(lat) && !isNaN(lon)) {
-          return {
-            latitude: Number(lat.toFixed(6)),
-            longitude: Number(lon.toFixed(6)),
-          };
-        }
-      }
-    } catch (err) {
-      console.error(`Cloud geocoding failed for query "${query}":`, err);
+function getKnownDistrictCoordinates(district: string, state: string): { latitude: number; longitude: number } {
+  const d = (district || "").toLowerCase().trim();
+  const s = (state || "").toLowerCase().trim();
+  for (const [key, coords] of Object.entries(KNOWN_COORDINATES)) {
+    if (d.includes(key) || s.includes(key)) {
+      return { latitude: coords[0], longitude: coords[1] };
     }
   }
-
-  return null;
+  return { latitude: 22.9734, longitude: 78.6569 }; // Central India default
 }
+
+let _clustersCache: { time: number; data: any } | null = null;
 
 export async function GET() {
   try {
+    // Return cached clusters data if fetched within last 20 seconds
+    if (_clustersCache && Date.now() - _clustersCache.time < 20_000) {
+      return NextResponse.json(_clustersCache.data);
+    }
+
     const clusters = await prisma.cluster.findMany({
       include: {
         hives: {
@@ -153,23 +158,22 @@ export async function GET() {
           clusterLat = dbLat;
           clusterLng = dbLng;
         } else {
-          // 3. Fallback: Cloud geocoding on demand if missing in DB, then backfill DB
-          const geo = await geocodeDistrict(cluster.district, cluster.state);
-          if (geo) {
-            clusterLat = geo.latitude;
-            clusterLng = geo.longitude;
-            resolvedLocationSource = "GEOCODED";
-            prisma.cluster
-              .update({
-                where: { id: cluster.id },
-                data: {
-                  latitude: geo.latitude,
-                  longitude: geo.longitude,
-                  locationSource: "GEOCODED",
-                },
-              })
-              .catch((e) => console.error("Cluster coords backfill error:", e));
-          }
+          // 3. Fallback: Instant known coordinates lookup
+          const geo = getKnownDistrictCoordinates(cluster.district, cluster.state);
+          clusterLat = geo.latitude;
+          clusterLng = geo.longitude;
+          resolvedLocationSource = "GEOCODED";
+          // Backfill asynchronously in background without blocking
+          prisma.cluster
+            .update({
+              where: { id: cluster.id },
+              data: {
+                latitude: geo.latitude,
+                longitude: geo.longitude,
+                locationSource: "GEOCODED",
+              },
+            })
+            .catch(() => {});
         }
 
         return {
@@ -190,6 +194,7 @@ export async function GET() {
       })
     );
 
+    _clustersCache = { time: Date.now(), data: enrichedClusters };
     return NextResponse.json(enrichedClusters);
   } catch (error) {
     console.error("Failed to fetch clusters:", error);
@@ -203,6 +208,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    _clustersCache = null; // Invalidate cache on cluster creation
     const { user, errorResponse } = await requireAuth(["ADMIN"]);
     if (errorResponse) return errorResponse;
 
@@ -261,12 +267,10 @@ export async function POST(req: Request) {
     }
 
     if (resolvedLat === null || resolvedLng === null) {
-      const geo = await geocodeDistrict(district.trim(), state.trim());
-      if (geo) {
-        resolvedLat = geo.latitude;
-        resolvedLng = geo.longitude;
-        locationSource = "GEOCODED";
-      }
+      const geo = getKnownDistrictCoordinates(district.trim(), state.trim());
+      resolvedLat = geo.latitude;
+      resolvedLng = geo.longitude;
+      locationSource = "GEOCODED";
     }
 
     const cluster = await prisma.cluster.create({

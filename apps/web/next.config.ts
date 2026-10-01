@@ -26,17 +26,7 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
-        source: "/verify/:path*",
-        destination: "/",
-        permanent: false,
-      },
-      {
         source: "/api/verify",
-        destination: "/",
-        permanent: false,
-      },
-      {
-        source: "/api/verify/:path*",
         destination: "/",
         permanent: false,
       },
