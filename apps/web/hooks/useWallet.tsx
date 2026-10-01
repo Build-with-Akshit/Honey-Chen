@@ -28,7 +28,7 @@ export interface WalletState {
 }
 
 export interface WalletContextType extends WalletState {
-  connect: () => Promise<void>;
+  connect: (options?: { silent?: boolean } | unknown) => Promise<void>;
   disconnect: () => void;
   switchNetwork: () => Promise<void>;
   cancelConnect: () => void;
@@ -219,22 +219,63 @@ function useWalletValue(): WalletContextType {
     }
   }, [finishConnection]);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (options?: { silent?: boolean } | unknown) => {
+    const isOptionsObj =
+      options &&
+      typeof options === "object" &&
+      "silent" in options &&
+      !("nativeEvent" in options);
+    const silent = isOptionsObj ? Boolean((options as { silent?: boolean }).silent) : false;
     const eth = getEthereumProvider();
     const hasEth = !!eth;
     setHasMetaMask(hasEth);
 
     if (!hasEth) {
-      setState((s) => ({
-        ...s,
-        isConnecting: false,
-        error: "MetaMask not found. Please install MetaMask.",
-        errorType: "NOT_INSTALLED",
-        isModalOpen: true,
-      }));
+      if (!silent) {
+        setState((s) => ({
+          ...s,
+          isConnecting: false,
+          error: "MetaMask not found. Please install MetaMask.",
+          errorType: "NOT_INSTALLED",
+          isModalOpen: true,
+        }));
+      }
       return;
     }
 
+    // 1. Check if already authorized (instant silent connect without modal)
+    let accounts: string[] = [];
+    try {
+      const existing = (await eth.request({ method: "eth_accounts" })) as string[];
+      if (Array.isArray(existing) && existing.length > 0) {
+        accounts = existing;
+      }
+    } catch {}
+
+    // If accounts are already authorized, connect smoothly without flashing the modal
+    if (accounts.length > 0) {
+      setState((s) => ({
+        ...s,
+        isConnecting: true,
+        error: null,
+        errorType: null,
+        isModalOpen: false,
+      }));
+      try {
+        await finishConnection(eth, accounts[0]);
+        return;
+      } catch (finishErr) {
+        console.error("Failed to finish connection with authorized account:", finishErr);
+      }
+    }
+
+    // If silent (e.g. page reload or background account sync), do NOT open modal or trigger popups!
+    if (silent) {
+      setState((s) => ({ ...s, isConnecting: false, isModalOpen: false }));
+      return;
+    }
+
+    // 2. If not already authorized and user triggered manually, open assistant modal
     setState((s) => ({
       ...s,
       isConnecting: true,
@@ -244,39 +285,25 @@ function useWalletValue(): WalletContextType {
     }));
 
     try {
-      // 1. Check if already authorized (instant connect without popup)
-      let accounts: string[] = [];
       try {
-        const existing = (await eth.request({ method: "eth_accounts" })) as string[];
-        if (Array.isArray(existing) && existing.length > 0) {
-          accounts = existing;
-        }
-      } catch {}
-
-      // 2. If not already authorized, request accounts directly
-      // Calling eth.request synchronously inside the click handler preserves
-      // user activation so Chrome/Brave doesn't suppress the popup!
-      if (accounts.length === 0) {
-        try {
-          accounts = (await eth.request({
-            method: "eth_requestAccounts",
-          })) as string[];
-        } catch (reqErr: any) {
-          // If a request is already pending (-32002), try wallet_requestPermissions
-          // which prompts MetaMask to foreground its window!
-          if (reqErr?.code === -32002 || reqErr?.message?.includes("already pending")) {
-            try {
-              await eth.request({
-                method: "wallet_requestPermissions",
-                params: [{ eth_accounts: {} }],
-              });
-              accounts = (await eth.request({ method: "eth_accounts" })) as string[];
-            } catch {
-              throw reqErr; // Throw the original -32002 if permission fails
-            }
-          } else {
-            throw reqErr;
+        accounts = (await eth.request({
+          method: "eth_requestAccounts",
+        })) as string[];
+      } catch (reqErr: any) {
+        // If a request is already pending (-32002), try wallet_requestPermissions
+        // which prompts MetaMask to foreground its window!
+        if (reqErr?.code === -32002 || reqErr?.message?.includes("already pending")) {
+          try {
+            await eth.request({
+              method: "wallet_requestPermissions",
+              params: [{ eth_accounts: {} }],
+            });
+            accounts = (await eth.request({ method: "eth_accounts" })) as string[];
+          } catch {
+            throw reqErr; // Throw the original -32002 if permission fails
           }
+        } else {
+          throw reqErr;
         }
       }
 
@@ -317,7 +344,7 @@ function useWalletValue(): WalletContextType {
         isConnecting: false,
         error: message,
         errorType,
-        isModalOpen: true,
+        isModalOpen: !silent,
       }));
     }
   }, [finishConnection]);
@@ -402,7 +429,7 @@ function useWalletValue(): WalletContextType {
         .request({ method: "eth_accounts" })
         .then((accounts: unknown) => {
           if (Array.isArray(accounts) && accounts.length > 0) {
-            connect();
+            connect({ silent: true });
           } else {
             disconnect();
           }
@@ -418,7 +445,7 @@ function useWalletValue(): WalletContextType {
       if (!accounts || accounts.length === 0) {
         disconnect();
       } else if (isManual) {
-        connect();
+        connect({ silent: true });
       }
     };
 
@@ -427,7 +454,7 @@ function useWalletValue(): WalletContextType {
         typeof window !== "undefined" &&
         localStorage.getItem(WALLET_MANUAL_CONNECTED_KEY) === "true";
       if (isManual) {
-        connect();
+        connect({ silent: true });
       }
     };
 
