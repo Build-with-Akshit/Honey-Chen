@@ -237,13 +237,12 @@ model BatchHive {
 }
 
 /// One physical bottle of a batch. Serialized QR codes point at a specific
-/// BottleUnit via ?j=<serial>&s=<secret>; photocopies fail the secret check and
-/// accumulate scan counts that exceed the expected 1 purchase-scan.
+/// BottleUnit serialized under ?j=<serial> linked to parent batch Merkle Tree
 model BottleUnit {
   id            Int       @id @default(autoincrement())
   batchId       Int       @map("batch_id")
   serial        String    @map("serial") @db.VarChar(20) // e.g. "0001" within the batch
-  secret        String    @map("secret") @db.VarChar(16) // random code printed under scratch strip / cap
+  secret        String?   @default("") @map("secret") @db.VarChar(16) // legacy column kept optional
   status        String    @default("MINTED") @db.VarChar(10) // MINTED | SOLD | FLAGGED
   scannedCount  Int       @default(0) @map("scanned_count")
   lastScannedAt DateTime? @map("last_scanned_at")

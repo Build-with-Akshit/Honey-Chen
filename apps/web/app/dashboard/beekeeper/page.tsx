@@ -606,7 +606,7 @@ export default function BeekeeperDashboard() {
             {batches.slice(0, 3).map((b) => (
               <Link
                 key={b.id || b.batchId}
-                href={`/verify/${b.batchId}`}
+                href={`/trace/${b.batchId}`}
                 className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-gray-200/80 hover:border-amber-400 hover:bg-amber-50/40 transition-all cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">

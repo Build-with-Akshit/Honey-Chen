@@ -107,7 +107,7 @@ describe("honeyApi", () => {
     );
   });
 
-  it("verifyBatch calls GET /verify/:batchId", async () => {
+  it("verifyBatch calls GET /trace/:batchId", async () => {
     (global.fetch as any).mockResolvedValueOnce({
       ok: true,
       json: () => Promise.resolve({ verified: true }),
@@ -115,7 +115,7 @@ describe("honeyApi", () => {
 
     await honeyApi.verifyBatch("HC-2026-000127");
     expect(global.fetch).toHaveBeenCalledWith(
-      "/api/verify/HC-2026-000127",
+      "/api/trace/HC-2026-000127",
       expect.any(Object)
     );
   });

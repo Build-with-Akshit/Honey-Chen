@@ -10,6 +10,13 @@ export async function POST(req: Request) {
     const data = await req.json();
     const { batchId, moisture, sucrose, fructose, glucose, hfmContent, result } = data;
     
+    if (!batchId || !result) {
+      return NextResponse.json({ error: "batchId and result are required" }, { status: 400 });
+    }
+
+    // Normalize result to canonical "PASS" or "FAIL"
+    const normalizedResult = result.toUpperCase().startsWith("PASS") ? "PASS" : result.toUpperCase().startsWith("FAIL") ? "FAIL" : result.toUpperCase();
+    
     const batch = await prisma.honeyBatch.findFirst({
       where: { batchId: batchId }
     });
@@ -19,13 +26,13 @@ export async function POST(req: Request) {
     const qualityTest = await prisma.qualityTest.create({
       data: {
         batchId: batch.id,
-        labId: user!.id, // Use authenticated lab user instead of hardcoded ID
-        moisture: Number(moisture) || 17.8,
-        sucrose: Number(sucrose) || 3.2,
-        fructose: Number(fructose) || 38.5,
-        glucose: Number(glucose) || 31.2,
-        hfmContent: Number(hfmContent) || 18.4,
-        result: result || "PASS",
+        labId: user!.id,
+        moisture: moisture != null ? Number(moisture) : null,
+        sucrose: sucrose != null ? Number(sucrose) : null,
+        fructose: fructose != null ? Number(fructose) : null,
+        glucose: glucose != null ? Number(glucose) : null,
+        hfmContent: hfmContent != null ? Number(hfmContent) : null,
+        result: normalizedResult,
         reportHash: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(""),
       }
     });
@@ -35,13 +42,14 @@ export async function POST(req: Request) {
       data: { status: "TESTED" }
     });
 
+    const testVerdict = normalizedResult === "PASS" ? "PASSED" : "FAILED";
     await prisma.supplyChainEvent.create({
       data: {
         batchId: batch.id,
         stage: "LAB_TESTING",
-        actorId: user!.id, // Use authenticated lab user
-        location: "CBRTI Central Honey Laboratory, Pune (KVIC Honey Mission)",
-        notes: `Lab test ${result || "PASS"} - Tested at CBRTI Pune under KVIC Honey Mission to FSSAI standards by ${user!.name}`,
+        actorId: user!.id,
+        location: `${user!.name} Laboratory`,
+        notes: `Lab test ${testVerdict} - Quality tested by ${user!.name} to FSSAI standards`,
         txHash: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(""),
       }
     });

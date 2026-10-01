@@ -742,7 +742,7 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
     ? existingBottles.slice(0, calculatedCount)
     : Array.from({ length: calculatedCount }, (_, i) => ({
       serial: String(i + 1).padStart(4, "0"),
-      secret: "HC" + ((i * 7919 + 104729) % 900000 + 100000).toString(36).toUpperCase(),
+      secret: "",
     }));
   const displayJars = displayBottles;
 
@@ -907,10 +907,10 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
           </div>
         </div>
 
-        {/* Grid of All Serialized Consumer Bottles with Under-Cap Scratch Codes */}
+        {/* Grid of All Serialized Consumer Bottles with Cryptographic QR Passports */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           {displayJars.map((jar: any, idx: number) => {
-            const jarUrl = `${origin}/trace/${batch.batchId}?j=${jar.serial}&s=${jar.secret}`;
+            const jarUrl = `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
             return (
               <div
                 key={jar.serial || idx}
@@ -927,15 +927,15 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
 
                 <div className="w-full bg-amber-50 rounded-xl p-2 text-center border border-amber-200/70">
                   <span className="text-[9px] uppercase font-bold text-amber-800 block">
-                    Under-Cap Scratch Code
+                    Serialized Unit Passport
                   </span>
-                  <span className="font-mono font-black text-sm text-amber-950 tracking-wider">
-                    {jar.secret}
+                  <span className="font-mono font-bold text-xs text-amber-950 tracking-wider">
+                    {batch.batchId}-B{jar.serial}
                   </span>
                 </div>
 
                 <p className="text-[10px] text-gray-400 font-mono truncate w-full">
-                  {batch.batchId}-B{jar.serial}
+                  Scan opens direct provenance
                 </p>
               </div>
             );
@@ -1231,22 +1231,11 @@ export function BatchTable({
                     </a>
                   )}
 
-                  {/* 2. Verify QR Button */}
-                  <Link
-                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
-                    target="_blank"
-                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                    title="Verify on Blockchain Ledger / QR Scan"
-                  >
-                    <span>Verify QR</span>
-                    <span>📱</span>
-                  </Link>
-
-                  {/* 3. Public Trace Link */}
+                  {/* Public Trace Link */}
                   <Link
                     href={`/trace/${encodeURIComponent(batch.batchId || batch.id)}`}
                     target="_blank"
-                    className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
                     title="View full blockchain trace"
                   >
                     <span>Public Trace</span>
@@ -1368,7 +1357,7 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
           <h2 className="text-lg font-bold text-gray-800">Batch Bottling & Packaging Studio</h2>
         </div>
         <p className="text-gray-500 text-xs mb-4">
-          Select a quality-tested bulk batch from your facility to package into retail honey bottles (250g, 500g, 1kg), preview serialized QR codes, and print under-cap scratch seals.
+          Select a quality-tested bulk batch from your facility to package into retail honey bottles (250g, 500g, 1kg), preview serialized QR codes, and print serialized bottle label sheets.
         </p>
 
         {processed.length === 0 ? (
@@ -1409,15 +1398,6 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
               >
                 <span>🍯</span>
                 <span>Bottling Studio</span>
-              </button>
-              <button
-                onClick={() => {
-                  if (selectedBatchId) window.open(`/verify/${encodeURIComponent(selectedBatchId)}`, "_blank");
-                }}
-                className="bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <span>📱</span>
-                <span>Verify QR</span>
               </button>
               <button
                 onClick={() => {

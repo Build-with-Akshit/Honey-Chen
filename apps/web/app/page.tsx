@@ -286,9 +286,6 @@ export default function Home() {
               >
                 <AppIcon name={icon} size={24} ariaLabel="" />
               </span>
-              <span className="text-gray-400 group-hover:text-amber-600 transition-all duration-200 group-hover:translate-x-1">
-                <ArrowRight size={20} />
-              </span>
             </div>
             <span className="block text-[19px] font-semibold text-gray-900 group-hover:text-amber-900 transition-colors">
               {title}

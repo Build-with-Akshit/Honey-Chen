@@ -4,14 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
 
-/** Serialized jar codes: 8-char alphanumeric secret, unambiguous when printed. */
-function jarSecret(): string {
-  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no I/L/O/0/1 lookalikes
-  const bytes = randomBytes(8);
-  let s = "";
-  for (let i = 0; i < 8; i++) s += alphabet[bytes[i] % alphabet.length];
-  return s;
-}
+
 
 export async function GET() {
   try {
@@ -187,15 +180,13 @@ export async function POST(req: Request) {
       }
     });
 
-    // ── Serialized jar units (anti-photocopy) ────────────────────────
-    // Each physical jar gets a row with a printed secret. Quantity jars at
-    // jarSizeKg each; capped to keep insert sane for demo-scale batches.
+    // ── Serialized bottle units ──────────────────────────────────────
     const size = Number(jarSizeKg) > 0 ? Number(jarSizeKg) : 0.5;
     const jarCount = Math.min(Math.max(Math.ceil(Number(quantityKg) / size), 1), 500);
     const jarData = Array.from({ length: jarCount }, (_, i) => ({
       batchId: newBatch.id,
       serial: String(i + 1).padStart(4, "0"),
-      secret: jarSecret(),
+      secret: "",
     }));
     await prisma.bottleUnit.createMany({ data: jarData });
 
@@ -248,7 +239,7 @@ export async function POST(req: Request) {
       {
         ...newBatch,
         jarCount,
-        jars: jarData.map((j) => ({ serial: j.serial, secret: j.secret })),
+        jars: jarData.map((j) => ({ serial: j.serial })),
       },
       { status: 201 }
     );

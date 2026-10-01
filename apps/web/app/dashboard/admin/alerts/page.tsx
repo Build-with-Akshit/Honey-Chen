@@ -62,7 +62,7 @@ export default function AdminAlertsPage() {
               category: "ANTI_COUNTERFEIT",
               title: `Possible QR Duplication on Batch ${bottle.batchId} (Serial: ${bottle.serial})`,
               description: `Bottle serial has been scanned ${bottle.scannedCount} times from multiple client endpoints. Potential cloned or photocopied sticker.`,
-              actionLink: `/verify/${bottle.batchId}`,
+              actionLink: `/trace/${bottle.batchId}`,
               actionLabel: "Audit Batch",
               timestamp: bottle.lastScannedAt || new Date().toISOString(),
             });

@@ -116,10 +116,10 @@ export async function POST(
       });
 
       await prisma.bottleUnit.createMany({
-        data: effectiveBottles.map((b: { serial: string; secret: string }) => ({
+        data: effectiveBottles.map((b: { serial: string; secret?: string }) => ({
           batchId: batch.id,
           serial: b.serial.padStart(4, "0"),
-          secret: b.secret,
+          secret: b.secret || "",
           status: "MINTED",
           scannedCount: 0,
         })),

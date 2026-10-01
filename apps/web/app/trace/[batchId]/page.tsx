@@ -330,13 +330,18 @@ export default function ConsumerTracePage() {
   }, [data?.journey]);
 
   const journeyLabItem = groupedJourney.find((item: any) => item.type === "LAB_TEST");
+  
+  // Normalize quality status from API (handles "PASS"/"PASSED"/"FAIL"/"FAILED" variants)
+  const qualityStatus = data?.quality?.status?.toUpperCase?.() || "";
+  const isQualityStatusPassed = qualityStatus.startsWith("PASS");
+  const isQualityStatusFailed = qualityStatus.startsWith("FAIL");
+  
   const isLabVerified = Boolean(
-    (data?.quality?.tested && (data?.quality?.status === "PASS" || data?.quality?.status === "PASSED")) ||
-    (journeyLabItem && journeyLabItem.status === "PASSED") ||
-    data?.isLabTested
+    (data?.quality?.tested && isQualityStatusPassed) ||
+    (journeyLabItem && journeyLabItem.status === "PASSED")
   );
   const isLabFailed = Boolean(
-    (data?.quality?.tested && (data?.quality?.status === "FAIL" || data?.quality?.status === "FAILED")) ||
+    (data?.quality?.tested && isQualityStatusFailed) ||
     (journeyLabItem && journeyLabItem.status === "FAILED")
   );
   const journeyLabActor =
@@ -896,7 +901,13 @@ export default function ConsumerTracePage() {
       <section className="bg-white rounded-3xl border border-gray-200/90 shadow-xs p-5 mt-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100/70 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              isLabVerified
+                ? "bg-emerald-100/70 border border-emerald-200 text-emerald-800"
+                : isLabFailed
+                ? "bg-rose-100 border border-rose-200 text-rose-800"
+                : "bg-amber-100/70 border border-amber-200 text-amber-800"
+            }`}>
               <AppIcon name="lab" size={16} ariaLabel="" />
             </div>
             <div>
@@ -1383,11 +1394,11 @@ export default function ConsumerTracePage() {
             <p className="leading-relaxed">
               {isHi ? (
                 <>
-                  <strong>3. फोटोकॉपी / डुप्लीकेट QR से पूर्ण सुरक्षा:</strong> ढक्कन पर 4-अंकीय सिंगल-यूज़ स्क्रैच कोड + जियोलोकेशन टकराव इंजन (Collision Engine) सुनिश्चित करता है कि कोई बोतल की नकल न कर सके।
+                  <strong>3. फोटोकॉपी / डुप्लीकेट QR से पूर्ण सुरक्षा:</strong> ऑन-चेन मर्कल ट्री क्रिप्टोग्राफिक सत्यापन + जियोलोकेशन टकराव इंजन (Collision Engine) सुनिश्चित करता है कि कोई बोतल की नकल न कर सके।
                 </>
               ) : (
                 <>
-                  <strong>3. Anti-Counterfeit Triad:</strong> Hard mathematical ceiling (cannot mint &gt; harvest batch volume) + single-use under-cap scratch seal + geolocation collision engine catches any duplicate scans immediately.
+                  <strong>3. Anti-Counterfeit Verification:</strong> Hard mathematical ceiling (cannot mint &gt; harvest batch volume) + on-chain Merkle root audit proofs + geolocation collision engine catches any duplicate scans immediately.
                 </>
               )}
             </p>

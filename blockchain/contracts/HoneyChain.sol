@@ -62,7 +62,7 @@ contract HoneyChain is AccessControl {
         address beekeeper;
         uint256 quantity;          // in grams (18500 = 18.5 KG)
         uint256 harvestTimestamp;
-        bytes32 metadataHash;     // SHA-256 of off-chain metadata
+        bytes32 metadataHash;     // Keccak-256 of off-chain metadata
         address currentOwner;
         BatchStatus status;
         bytes32 qualityReportHash;
@@ -274,7 +274,7 @@ contract HoneyChain is AccessControl {
     /**
      * @dev Create a new honey batch
      * @param batchId Unique batch identifier (e.g., "HC-2026-000127")
-     * @param metadataHash SHA-256 hash of off-chain metadata JSON
+     * @param metadataHash Keccak-256 hash of off-chain metadata JSON
      * @param quantity Quantity in grams
      * @param harvestTimestamp Unix timestamp of harvest
      */
@@ -321,7 +321,7 @@ contract HoneyChain is AccessControl {
      * @notice FIX #2 + #11: Requires Processing status. Sets QualityTested if passed,
      *         QualityFailed (dead-end) if not. Cannot be called again.
      * @param batchId Batch to verify
-     * @param reportHash SHA-256 hash of lab report
+     * @param reportHash Keccak-256 hash of lab report
      * @param passed Whether quality test passed
      */
     function submitQualityTest(
@@ -669,7 +669,7 @@ contract HoneyChain is AccessControl {
      * @dev Retailer records the final consumer sale, locking the batch permanently
      * @notice FIX #10: Cannot complete sale while a transfer is still pending
      * @param batchId Batch that was sold
-     * @param billHash SHA-256 hash of the consumer bill / receipt details
+     * @param billHash Keccak-256 hash of the consumer bill / receipt details
      */
     function completeRetailSale(
         string calldata batchId,

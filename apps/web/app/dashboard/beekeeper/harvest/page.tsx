@@ -385,12 +385,7 @@ export default function BeekeeperHarvestPage() {
       : `http://localhost:3000/trace/${createdBatch.batchId}`
     : "";
 
-  const auditLedgerUrl = createdBatch
-    ? typeof window !== "undefined"
-      ? `${window.location.origin}/verify/${createdBatch.batchId}`
-      : `http://localhost:3000/verify/${createdBatch.batchId}`
-    : "";
-
+  const auditLedgerUrl = consumerTraceUrl;
   const verificationUrl = consumerTraceUrl;
 
   const drumSealId = createdBatch
@@ -534,9 +529,6 @@ export default function BeekeeperHarvestPage() {
                 <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
                   {isHi ? "शहद निकासी दर्ज करें" : "Record Honey Harvest"}
                 </h1>
-                <span className="text-[11px] font-extrabold bg-amber-200/90 text-amber-950 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
-                  KVIC Harvest Station
-                </span>
               </div>
               <p className="text-xs font-semibold text-amber-900/80 mt-1.5 max-w-xl">
                 {isHi
@@ -1565,8 +1557,8 @@ export default function BeekeeperHarvestPage() {
               <div className="pt-3 border-t border-gray-100 space-y-2 text-xs text-gray-600 animate-in fade-in duration-150">
                 <p className="leading-relaxed">
                   {isHi
-                    ? "HoneyChain इस थोक शहद बैच के लिए एक अपरिवर्तनीय Keccak-256 / SHA-256 मेटाडेटा हैश की गणना करता है। यह हैश सीधे एथेरियम लेयर-2 स्मार्ट कॉन्ट्रैक्ट पर सील किया जाता है। साथ ही केवीआईसी प्रोसेसिंग वैन अथवा सीएफसी को सौंपने हेतु आधिकारिक बल्क ट्रांजिट कस्टडी सील और टैम्पर-एविडेंट क्यूआर कोड तैयार किया जाता है।"
-                    : "HoneyChain computes a deterministic Keccak-256 / SHA-256 metadata hash for this bulk raw honey batch anchored directly on-chain. An official Bulk Transit Custody Seal and serialized tamper-evident QR passport are generated for secure transfer to the KVIC Processing Van or CFC."}
+                    ? "HoneyChain इस थोक शहद बैच के लिए एक अपरिवर्तनीय Keccak-256 मेटाडेटा हैश की गणना करता है। यह हैश सीधे एथेरियम लेयर-2 स्मार्ट कॉन्ट्रैक्ट पर सील किया जाता है। साथ ही केवीआईसी प्रोसेसिंग वैन अथवा सीएफसी को सौंपने हेतु आधिकारिक बल्क ट्रांजिट कस्टडी सील और टैम्पर-एविडेंट क्यूआर कोड तैयार किया जाता है।"
+                    : "HoneyChain computes a deterministic Keccak-256 metadata hash for this bulk raw honey batch anchored directly on-chain. An official Bulk Transit Custody Seal and serialized tamper-evident QR passport are generated for secure transfer to the KVIC Processing Van or CFC."}
                 </p>
                 <div className="flex items-center gap-2 text-[11px] font-mono text-gray-500 bg-gray-50 p-2.5 rounded-xl border border-gray-200">
                   <span className="font-bold text-gray-700">Protocol:</span>
@@ -1903,22 +1895,13 @@ export default function BeekeeperHarvestPage() {
                 {/* Primary Action Buttons */}
                 <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
                   <Link
-                    href={`/verify/${createdBatch.batchId}`}
+                    href={`/trace/${createdBatch.batchId}`}
                     target="_blank"
                     className="flex-1 min-w-[170px] bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
                   >
                     <Lock size={13} />
-                    <span>{isHi ? "क्रिप्टोग्राफ़िक ऑडिट लेजर" : "Cryptographic Audit Ledger"}</span>
-                  </Link>
-
-                  <Link
-                    href={`/trace/${createdBatch.batchId}`}
-                    target="_blank"
-                    className="bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 py-3 px-4 rounded-2xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 text-center"
-                    title="Preview how this batch will look to consumers once processed & bottled"
-                  >
-                    <ExternalLink size={13} />
-                    <span>{isHi ? "सार्वजनिक ट्रेस देखें" : "Preview Public Trace"}</span>
+                    <span>{isHi ? "सार्वजनिक ट्रेस व ऑडिट लेजर" : "Public Trace & Audit Ledger"}</span>
+                    <ExternalLink size={13} className="ml-1" />
                   </Link>
 
 

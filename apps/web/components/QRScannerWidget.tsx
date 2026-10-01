@@ -43,6 +43,30 @@ export default function QRScannerWidget({
   const [errorMsg, setErrorMsg] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [liveBatches, setLiveBatches] = useState<{ id: string; name: string; desc: string }[]>([
+    { id: "HC-2026-167492", name: "HC-2026-167492", desc: "Mustard Flower • Lab Certified" },
+    { id: "HC-2026-443705", name: "HC-2026-443705", desc: "Mustard Flower • Lab Flagged" },
+    { id: "HC-2026-767263", name: "HC-2026-767263", desc: "Mustard Flower • Wholesale Batch" },
+  ]);
+
+  useEffect(() => {
+    if (showDemoBatches) {
+      fetch("/api/trace")
+        .then((res) => (res.ok ? res.json() : []))
+        .then((batches) => {
+          if (Array.isArray(batches) && batches.length > 0) {
+            setLiveBatches(
+              batches.slice(0, 3).map((b: any) => ({
+                id: b.batchId || `HC-${b.id}`,
+                name: b.batchId || `HC-${b.id}`,
+                desc: `${b.honeyType || "Pure Honey"}${b.quantity ? ` • ${b.quantity} KG` : ""}`,
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [showDemoBatches]);
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,11 +123,7 @@ export default function QRScannerWidget({
     if (onScanSuccess) {
       onScanSuccess(batchId);
     } else {
-      if (isTraceUrl) {
-        router.push(`/trace/${encodeURIComponent(batchId)}${queryParams}`);
-      } else {
-        router.push(`/verify/${encodeURIComponent(batchId)}${queryParams}`);
-      }
+      router.push(`/trace/${encodeURIComponent(batchId)}${queryParams}`);
     }
   };
 
@@ -601,53 +621,24 @@ export default function QRScannerWidget({
                 {t("scan.demoBatches")}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualId("HC-2026-000127");
-                    handleSuccess("HC-2026-000127");
-                  }}
-                  className="flex flex-col items-start p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100 hover:border-amber-400 transition-all text-left cursor-pointer group shadow-xs"
-                >
-                  <span className="font-mono text-xs font-bold text-amber-950 group-hover:text-amber-700">
-                    HC-2026-000127
-                  </span>
-                  <span className="text-[11px] text-amber-800/80 line-clamp-1">
-                    {t("scan.demo1")}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualId("HC-2026-963790");
-                    handleSuccess("HC-2026-963790");
-                  }}
-                  className="flex flex-col items-start p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100 hover:border-amber-400 transition-all text-left cursor-pointer group shadow-xs"
-                >
-                  <span className="font-mono text-xs font-bold text-amber-950 group-hover:text-amber-700">
-                    HC-2026-963790
-                  </span>
-                  <span className="text-[11px] text-amber-800/80 line-clamp-1">
-                    {t("scan.demo2")}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualId("HC-2026-104821");
-                    handleSuccess("HC-2026-104821");
-                  }}
-                  className="flex flex-col items-start p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100 hover:border-amber-400 transition-all text-left cursor-pointer group shadow-xs"
-                >
-                  <span className="font-mono text-xs font-bold text-amber-950 group-hover:text-amber-700">
-                    HC-2026-104821
-                  </span>
-                  <span className="text-[11px] text-amber-800/80 line-clamp-1">
-                    {t("scan.demo3")}
-                  </span>
-                </button>
+                {liveBatches.map((batch) => (
+                  <button
+                    key={batch.id}
+                    type="button"
+                    onClick={() => {
+                      setManualId(batch.id);
+                      handleSuccess(batch.id);
+                    }}
+                    className="flex flex-col items-start p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-100 hover:border-amber-400 transition-all text-left cursor-pointer group shadow-xs"
+                  >
+                    <span className="font-mono text-xs font-bold text-amber-950 group-hover:text-amber-700">
+                      {batch.name}
+                    </span>
+                    <span className="text-[11px] text-amber-800/80 line-clamp-1">
+                      {batch.desc}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
           )}

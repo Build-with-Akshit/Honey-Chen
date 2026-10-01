@@ -43,8 +43,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // 1. Verify API — network-first with cache fallback.
-  if (url.pathname.startsWith("/api/verify/")) {
+  // 1. Trace API — network-first with cache fallback.
+  if (url.pathname.startsWith("/api/trace/")) {
     event.respondWith(
       fetch(req)
         .then((res) => {

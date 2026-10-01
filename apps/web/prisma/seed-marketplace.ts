@@ -141,11 +141,10 @@ async function main() {
 
         for (let unitNum = 1; unitNum <= totalUnits; unitNum++) {
           const serial = String(unitNum).padStart(4, "0");
-          const secret = crypto.randomBytes(6).toString("hex").toUpperCase();
           const leafHash = ethers.keccak256(
             ethers.AbiCoder.defaultAbiCoder().encode(
-              ["string", "string", "string"],
-              [batch.batchId, serial, secret]
+              ["string", "string"],
+              [batch.batchId, serial]
             )
           );
 
@@ -153,7 +152,7 @@ async function main() {
             data: {
               batchId: batch.id,
               serial,
-              secret,
+              secret: "",
               status: "MINTED",
               scannedCount: 0,
               leafHash,

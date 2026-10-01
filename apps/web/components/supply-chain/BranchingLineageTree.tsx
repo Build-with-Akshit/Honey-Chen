@@ -541,11 +541,11 @@ export default function BranchingLineageTree({
             <p>
               {isHi ? (
                 <>
-                  <strong>3. फोटोकॉपी / डुप्लीकेट QR से पूर्ण सुरक्षा:</strong> ढक्कन पर 4-अंकीय सिंगल-यूज़ स्क्रैच कोड + जियोलोकेशन टकराव इंजन (Collision Engine) सुनिश्चित करता है कि कोई बोतल की नकल न कर सके।
+                  <strong>3. फोटोकॉपी / डुप्लीकेट QR से पूर्ण सुरक्षा:</strong> ऑन-चेन मर्कल ट्री क्रिप्टोग्राफिक सत्यापन + जियोलोकेशन टकराव इंजन (Collision Engine) सुनिश्चित करता है कि कोई बोतल की नकल न कर सके।
                 </>
               ) : (
                 <>
-                  <strong>3. Anti-Counterfeit Triad:</strong> Hard mathematical ceiling (cannot mint &gt; 26kg worth of QRs) + single-use under-cap scratch seal + geolocation collision engine catches any duplicate scans immediately.
+                  <strong>3. Anti-Counterfeit Verification:</strong> Hard mathematical ceiling (cannot mint &gt; 26kg worth of QRs) + on-chain Merkle root audit proofs + geolocation collision engine catches any duplicate scans immediately.
                 </>
               )}
             </p>

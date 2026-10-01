@@ -81,8 +81,9 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
   // Filter and search
   const filteredTests = useMemo(() => {
     return testedList.filter(({ batch, test }) => {
-      if (activeFilter === "PASS" && test.result !== "PASS") return false;
-      if (activeFilter === "FAIL" && test.result !== "FAIL") return false;
+      const normalizedResult = test.result?.toUpperCase?.().startsWith("PASS") ? "PASS" : test.result?.toUpperCase?.().startsWith("FAIL") ? "FAIL" : test.result;
+      if (activeFilter === "PASS" && normalizedResult !== "PASS") return false;
+      if (activeFilter === "FAIL" && normalizedResult !== "FAIL") return false;
 
       if (!searchTerm) return true;
       const q = searchTerm.toLowerCase();
@@ -101,8 +102,8 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
 
   // Real database metrics
   const totalCount = testedList.length;
-  const passedCount = testedList.filter((item) => item.test.result === "PASS").length;
-  const failedCount = testedList.filter((item) => item.test.result === "FAIL").length;
+  const passedCount = testedList.filter((item) => item.test.result?.toUpperCase?.().startsWith("PASS")).length;
+  const failedCount = testedList.filter((item) => item.test.result?.toUpperCase?.().startsWith("FAIL")).length;
   const totalVolume = testedList.reduce(
     (acc, curr) => acc + (parseFloat(curr.batch.quantity) || 0),
     0
@@ -256,7 +257,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
           </div>
         ) : (
           filteredTests.map(({ batch, test }, idx) => {
-            const isPassed = test.result === "PASS";
+            const isPassed = test.result?.toUpperCase?.().startsWith("PASS");
             const reportUrl =
               test.reportUrl ||
               (test.reportHash ? `https://gateway.pinata.cloud/ipfs/${test.reportHash}` : null);
@@ -328,19 +329,10 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                       </a>
                     )}
                     <Link
-                      href={`/verify/${encodeURIComponent(batchId)}`}
-                      target="_blank"
-                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                      title="Verify on Blockchain Ledger / QR Scan"
-                    >
-                      <span>Verify QR</span>
-                      <span>📱</span>
-                    </Link>
-                    <Link
                       href={`/trace/${encodeURIComponent(batchId)}`}
                       target="_blank"
-                      className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
-                      title="View full blockchain trace"
+                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                      title="View full blockchain trace & audit report"
                     >
                       <span>Public Trace</span>
                       <ExternalLink size={12} />

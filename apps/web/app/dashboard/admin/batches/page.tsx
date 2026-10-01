@@ -396,12 +396,12 @@ export default function AdminBatchesPage() {
                             </p>
                             <div className="mt-2">
                               <Link
-                                href={`/verify/${batch.batchId}`}
+                                href={`/trace/${batch.batchId}`}
                                 target="_blank"
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900"
                               >
                                 <QrCode size={12} />
-                                Open Consumer Verification Page
+                                Open Consumer Provenance Page
                                 <ExternalLink size={10} />
                               </Link>
                             </div>
@@ -413,7 +413,7 @@ export default function AdminBatchesPage() {
                     {/* Cryptographic Hashes Bar */}
                     <div className="bg-white p-3.5 rounded-xl border border-gray-200 text-xs font-mono space-y-1 text-gray-600">
                       <div className="flex items-center justify-between">
-                        <span className="text-gray-400">Metadata SHA-256 Hash:</span>
+                        <span className="text-gray-400">Metadata Keccak-256 Hash:</span>
                         <span className="truncate max-w-[320px] font-bold text-gray-800">{batch.metadataHash || "Computed Deterministically"}</span>
                       </div>
                       {batch.blockchainTx && (

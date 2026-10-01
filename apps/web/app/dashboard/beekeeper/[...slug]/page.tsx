@@ -13,7 +13,7 @@ export default function GenericBeekeeperPage() {
     if (pathname.includes("/verify/")) {
       const parts = pathname.split("/verify/");
       if (parts[1]) {
-        router.replace(`/verify/${parts[1]}`);
+        router.replace(`/trace/${parts[1]}`);
       }
     } else if (pathname.includes("/trace/")) {
       const parts = pathname.split("/trace/");

@@ -140,7 +140,7 @@ export const honeyApi = {
       });
     }
     const qs = q.toString();
-    return fetchApi<any>(`/verify/${batchId}${qs ? `?${qs}` : ""}`);
+    return fetchApi<any>(`/trace/${batchId}${qs ? `?${qs}` : ""}`);
   },
   getBatchLineage: (batchId: string, jar?: string) => {
     const q = jar ? `?jar=${encodeURIComponent(jar)}` : "";

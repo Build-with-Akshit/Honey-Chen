@@ -162,7 +162,7 @@ export default function AdminQRAnalyticsPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <Link
-                            href={`/verify/${scan.batchId}`}
+                            href={`/trace/${scan.batchId}`}
                             target="_blank"
                             className="font-mono font-bold text-xs text-gray-900 hover:text-amber-700 flex items-center gap-1"
                           >

@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Search,
   Store,
@@ -104,7 +105,16 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
       <header className="bg-white/90 backdrop-blur-md border-b border-amber-200/60 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="text-2xl transform group-hover:scale-110 transition-transform">🍯</span>
+            <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-amber-300/80 shadow-xs bg-amber-50 shrink-0 group-hover:scale-105 transition-transform flex items-center justify-center">
+              <Image
+                src="/apple-icon.png"
+                alt="HoneyChain Logo"
+                width={32}
+                height={32}
+                className="w-full h-full object-contain p-0.5"
+                priority
+              />
+            </div>
             <div>
               <span className="font-black text-amber-950 text-lg tracking-tight">HoneyChain</span>
               <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full">
@@ -114,11 +124,11 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
           </Link>
           <div className="flex items-center gap-3">
             <Link
-              href="/trace"
+              href="/"
               className="text-xs font-bold text-amber-900 bg-amber-100/70 hover:bg-amber-200/70 border border-amber-300/80 px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-              <span>Trace Board</span>
+              <span>Verify & Trace</span>
             </Link>
             <Link
               href="/login"
@@ -215,7 +225,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                 }`}
               >
                 <Store className="w-3.5 h-3.5" />
-                <span>🏪 Retail Stores (Honey Bottles)</span>
+                <span>Retail Stores (Honey Bottles)</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "RETAIL" ? "bg-emerald-700 text-emerald-100" : "bg-emerald-100 text-emerald-800"}`}>
                   {retailCount}
                 </span>
@@ -231,7 +241,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                 }`}
               >
                 <Building2 className="w-3.5 h-3.5" />
-                <span>🏢 Wholesale Depots (Bulk Crates)</span>
+                <span>Wholesale Depots (Bulk Crates)</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "WHOLESALE" ? "bg-amber-800 text-amber-100" : "bg-amber-200/70 text-amber-800"}`}>
                   {wholesaleCount}
                 </span>
@@ -271,13 +281,14 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                   key={f}
                   type="button"
                   onClick={() => setSelectedFlora(f)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
                     selectedFlora === f
                       ? "bg-amber-800 text-white"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                   }`}
                 >
-                  🌸 {f}
+                  <Sparkles className="w-3 h-3 text-amber-500" />
+                  <span>{f}</span>
                 </button>
               ))}
             </div>
@@ -307,7 +318,9 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
         {/* Products Grid */}
         {filteredBatches.length === 0 ? (
           <div className="text-center py-16 px-4 bg-white rounded-2xl border border-dashed border-amber-300">
-            <span className="text-4xl mb-3 block">🔍</span>
+            <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-amber-100/70 border border-amber-200 flex items-center justify-center text-amber-800 shadow-2xs">
+              <Search className="w-7 h-7 text-amber-700" />
+            </div>
             <h3 className="text-base font-bold text-gray-900">No matching honey products found</h3>
             <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
               No genuine batches currently match your filter. Remember that raw comb honey in harvest stage is excluded from the marketplace for food safety.
@@ -343,8 +356,20 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
 
                     {/* Honey Bottle Presentation */}
                     <div className="relative z-10 flex flex-col items-center">
-                      <div className="w-16 h-16 rounded-2xl bg-white/90 shadow-md border border-amber-200 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform">
-                        {isRetailer ? "🍯" : "📦"}
+                      <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-amber-200 flex items-center justify-center p-2 group-hover:scale-105 transition-all">
+                        {isRetailer ? (
+                          <Image
+                            src="/apple-icon.png"
+                            alt="Certified Honey Bottle"
+                            width={48}
+                            height={48}
+                            className="w-full h-full object-contain drop-shadow-xs"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-xl bg-amber-100/70 flex items-center justify-center text-amber-900 border border-amber-300/60">
+                            <Package className="w-7 h-7 text-amber-800" />
+                          </div>
+                        )}
                       </div>
                       <span className="mt-2 text-xs font-extrabold text-amber-950 bg-amber-50/90 border border-amber-300/80 px-2.5 py-0.5 rounded-full shadow-xs">
                         {item.packSizeLabel}
@@ -361,7 +386,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                         }`}
                       >
                         {isRetailer ? <Store className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
-                        <span>{isRetailer ? "🏪 Retail Store Bottle" : "🏢 Wholesale Bulk Stock"}</span>
+                        <span>{isRetailer ? "Retail Store Bottle" : "Wholesale Bulk Stock"}</span>
                       </span>
                     </div>
 
@@ -425,8 +450,9 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                             {item.seller.name}
                           </h4>
                         </div>
-                        <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded-full shrink-0">
-                          ✓ Verified
+                        <span className="text-[9.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          <span>Verified</span>
                         </span>
                       </div>
 
@@ -497,10 +523,11 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
           </div>
         )}
 
-        {/* Informational KVIC Compliance Footer Banner */}
         <div className="mt-14 p-6 rounded-2xl bg-gradient-to-r from-amber-100/80 via-amber-50 to-emerald-50/80 border border-amber-200/90 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 text-left">
-            <span className="text-3xl">🏛️</span>
+            <div className="w-12 h-12 rounded-xl bg-amber-200/60 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0 shadow-2xs">
+              <Building2 className="w-6 h-6 text-amber-900" />
+            </div>
             <div>
               <h4 className="text-sm font-black text-amber-950">
                 KVIC Honey Mission Regulatory Standard (SIH PS ID: 26021)
@@ -511,10 +538,10 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
             </div>
           </div>
           <Link
-            href="/trace"
+            href="/"
             className="shrink-0 px-4 py-2 bg-amber-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-sm"
           >
-            <span>Open Consumer Trace Board</span>
+            <span>Verify Honey on Home</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>

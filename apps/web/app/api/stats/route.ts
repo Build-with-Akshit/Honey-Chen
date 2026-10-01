@@ -40,7 +40,7 @@ export async function GET() {
             { beekeeperId: user!.id }
           ]
         },
-        include: { events: { orderBy: { timestamp: "asc" } } }
+        include: { events: { orderBy: { timestamp: "asc" } }, qualityTests: true }
       });
 
       const totalBatches = batches.length;
@@ -48,17 +48,38 @@ export async function GET() {
       let completedCount = 0;
       let totalKg = 0;
       
-      batches.forEach(batch => {
-        totalKg += Number(batch.quantity || 0);
-        if (batch.status === "COMPLETED") {
-          completedCount++;
-        }
-        
-        const lastEvent = batch.events[batch.events.length - 1];
-        if (lastEvent?.stage === "PENDING_TRANSFER") {
-          pendingCount++;
-        }
-      });
+      if (user!.role === "LAB") {
+        // LAB-specific stats: count actual quality tests done
+        batches.forEach(batch => {
+          const hasQualityTest = batch.qualityTests && batch.qualityTests.length > 0;
+          const hasQualityEvent = batch.events?.some((e: any) => 
+            e.stage === "QUALITY_TESTED" || e.stage === "LAB_TESTING"
+          );
+          
+          if (hasQualityTest || hasQualityEvent) {
+            completedCount++;
+            totalKg += Number(batch.quantity || 0);
+          } else {
+            // Check if test was requested but not yet completed
+            const lastEvent = batch.events?.[batch.events.length - 1];
+            if (lastEvent?.stage === "TEST_REQUESTED") {
+              pendingCount++;
+            }
+          }
+        });
+      } else {
+        batches.forEach(batch => {
+          totalKg += Number(batch.quantity || 0);
+          if (batch.status === "COMPLETED") {
+            completedCount++;
+          }
+          
+          const lastEvent = batch.events[batch.events.length - 1];
+          if (lastEvent?.stage === "PENDING_TRANSFER") {
+            pendingCount++;
+          }
+        });
+      }
 
       return NextResponse.json({
         supplyChain: {

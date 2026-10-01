@@ -539,22 +539,11 @@ export default function BeekeeperBatchesPage() {
                         <span>Drum Tag</span>
                       </button>
 
-                      {/* Cryptographic Audit Ledger */}
-                      <Link
-                        href={`/verify/${batch.batchId || batch.id}`}
-                        target="_blank"
-                        className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                        title="Open Stakeholder Cryptographic Audit Ledger"
-                      >
-                        <span>Audit Ledger</span>
-                        <span>🔐</span>
-                      </Link>
-
-                      {/* Subtle Trace Preview Link for Evaluation / Demos */}
+                      {/* Public Trace Link */}
                       <Link
                         href={`/trace/${batch.batchId || batch.id}`}
                         target="_blank"
-                        className="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1"
+                        className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
                         title="Preview how this raw batch appears in the public trace ledger"
                       >
                         <span>Public Trace</span>

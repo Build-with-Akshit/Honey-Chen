@@ -148,9 +148,8 @@ export async function GET(
       }
     }
 
-    // 4. Under-Cap Scratch Code Check (if provided in query)
+    // 4. Serialized Bottle Unit Check (if provided in query)
     const jarSerial = url.searchParams.get("j");
-    const jarSecret = url.searchParams.get("s");
     let jarCheck: any = null;
 
     if (jarSerial && dbBatch) {
@@ -168,14 +167,6 @@ export async function GET(
           };
           anomalyWarning = true;
           anomalyReason = "Bottle unit serial number is not registered for this batch.";
-        } else if (jarSecret && bottle.secret.toUpperCase() !== jarSecret.trim().toUpperCase()) {
-          jarCheck = {
-            serial: cleanSerial,
-            status: "INVALID",
-            message: "Security code under bottle cap does not match.",
-          };
-          anomalyWarning = true;
-          anomalyReason = "Security code under bottle cap does not match official registry.";
         } else {
           const newCount = bottle.scannedCount + 1;
           await prisma.bottleUnit.update({
@@ -343,27 +334,37 @@ export async function GET(
 
     const firstTest = dbBatch?.qualityTests?.[0];
     const qualityEvent = dbBatch?.events?.find((e: any) => e.stage === "QUALITY_TESTED" || e.stage === "LAB_TESTING");
-    const isQualityEventPassed = Boolean(
-      qualityEvent &&
-      !qualityEvent.notes?.toLowerCase().includes("failed") &&
-      !qualityEvent.location?.toLowerCase().includes("failed")
-    );
+
+    // Normalize the stored result to canonical "PASS" or "FAIL" (handles "PASSED", "FAILED", etc.)
+    const normalizedTestResult = firstTest?.result
+      ? (firstTest.result.toUpperCase().startsWith("PASS") ? "PASS" : firstTest.result.toUpperCase().startsWith("FAIL") ? "FAIL" : firstTest.result.toUpperCase())
+      : null;
+
+    // Check event notes for pass/fail signals (only as secondary source when no QualityTest record exists)
+    const eventNotesLower = qualityEvent?.notes?.toLowerCase() || "";
+    const eventLocationLower = qualityEvent?.location?.toLowerCase() || "";
     const isQualityEventFailed = Boolean(
-      qualityEvent &&
-      (qualityEvent.notes?.toLowerCase().includes("failed") || qualityEvent.location?.toLowerCase().includes("failed"))
+      qualityEvent && (eventNotesLower.includes("failed") || eventNotesLower.includes("fail") || eventLocationLower.includes("failed") || eventLocationLower.includes("fail"))
+    );
+    const isQualityEventPassed = Boolean(
+      qualityEvent && !isQualityEventFailed
     );
 
+    // Quality determination priority:
+    // 1. firstTest.result (authoritative database record from QualityTest table)
+    // 2. Event notes/location signals (secondary fallback when no QualityTest record)
+    // NEVER default to "PASS" based on batch status alone
     const isQualityPassed = Boolean(
-      (firstTest && (firstTest.result === "PASS" || firstTest.result === "PASSED")) ||
-      isQualityEventPassed ||
-      (dbBatch?.status === "TESTED" && (!firstTest || firstTest.result !== "FAIL")) ||
-      (dbBatch?.status === "QUALITY_TESTED" && (!firstTest || firstTest.result !== "FAIL"))
+      normalizedTestResult === "PASS" ||
+      (!firstTest && isQualityEventPassed)
     );
 
     const isQualityFailed = Boolean(
-      (firstTest && (firstTest.result === "FAIL" || firstTest.result === "FAILED")) ||
-      isQualityEventFailed
+      normalizedTestResult === "FAIL" ||
+      (!firstTest && isQualityEventFailed)
     );
+
+    const isQualityTested = Boolean(firstTest || qualityEvent);
 
     // Dynamic trust score factors
     let trustScore = 0;
@@ -429,7 +430,7 @@ export async function GET(
     const responsePayload = {
       verified: isFullyVerified,
       blockchainVerified: onChainVerified ? hashMatch : (!isTampered && !isRecalled && Boolean(dbBatch?.metadataHash || dbBatch?.blockchainTx)),
-      isLabTested: Boolean(isQualityPassed),
+      isLabTested: isQualityTested,
       isJourneyComplete: eventCount >= 3,
       batchId: decodedBatchId,
       honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || dbBatch?.hive?.flowerSource || "Flora Honey",
@@ -447,18 +448,13 @@ export async function GET(
         isVerified: dbBatch?.beekeeper?.isVerified || false,
       },
       quality: {
-        tested: Boolean(
-          (dbBatch?.qualityTests && dbBatch.qualityTests.length > 0) ||
-          qualityEvent ||
-          dbBatch?.status === "TESTED" ||
-          dbBatch?.status === "QUALITY_TESTED"
-        ),
-        status: firstTest?.result
-          ? firstTest.result
+        tested: isQualityTested,
+        status: isQualityPassed
+          ? "PASS"
           : isQualityFailed
           ? "FAIL"
-          : isQualityPassed
-          ? "PASS"
+          : isQualityTested
+          ? (normalizedTestResult || "PENDING")
           : "PENDING",
         labName:
           firstTest?.lab?.name ||
