@@ -1075,11 +1075,11 @@ export function BatchTable({
             key={batch.id || batch.batchId}
             className="p-5 hover:bg-amber-50/30 transition-colors"
           >
-            {/* Header: ID, Status, and Action Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-3">
+            {/* Header: ID, On-Chain Pill & Status Badge placed at the very right corner */}
+            <div className="flex items-center justify-between gap-3 mb-2.5">
+              <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
                 {/* Batch ID with Copy (Retained as requested) */}
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-mono font-bold text-gray-900">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 border border-gray-200 text-xs font-mono font-bold text-gray-900 shrink-0">
                   <span>{batch.batchId || batch.id}</span>
                   <button
                     onClick={(e) => handleCopy(batch.batchId || String(batch.id), e)}
@@ -1094,174 +1094,174 @@ export function BatchTable({
                   </button>
                 </div>
 
-                {/* Status Badge (Matching Beekeeper) */}
-                <span className="badge badge-verified text-[10px]">
-                  {getDisplayStatus(batch, user)}
-                </span>
-
                 {/* On-Chain Verified Pill */}
                 {batch.blockchainTx && (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium shrink-0">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     <span>On-Chain Verified</span>
                   </span>
                 )}
               </div>
 
-              {/* Action Toolbar: Accept Intake -> Reject -> Verify QR -> Public Trace */}
-              {showActions && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* 1. Accept Intake & Reject (when pending transfer for me) */}
-                  {isPendingForMe && (
-                    <AcceptRejectButtons batch={batch} user={user} onDone={onRefresh} />
-                  )}
-
-                  {/* 2. Awaiting Someone Else's Acceptance */}
-                  {isPendingForOther && (
-                    <span
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]"
-                      title={`Awaiting acceptance from ${lastEvent?.actor?.name || "User"} (${lastEvent?.actor?.role || "Unknown"})`}
-                    >
-                      <span className="shrink-0 text-[10px]">⏳</span>
-                      <span className="truncate">
-                        Awaiting: {lastEvent?.actor?.name || "Recipient"}
-                      </span>
-                    </span>
-                  )}
-
-                  {/* 3. In-Facility Processing Actions (Processor after acceptance) */}
-                  {!isPendingForMe &&
-                    !isPendingForOther &&
-                    isOwner(batch, user.id) &&
-                    user.role === "PROCESSOR" && (
-                      <>
-                        {/* Cold Micro-Filtration Action (if not yet recorded) */}
-                        {!isProcessingCompleted && (
-                          <button
-                            onClick={() => handleFilterBatch(batch)}
-                            disabled={processingId === (batch.batchId || String(batch.id))}
-                            className="px-3 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-300 rounded-lg hover:bg-cyan-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
-                            title="Record KVIC Cold Micro-Filtration (<45°C) & Gravity Settling"
-                          >
-                            <span>🌀</span>
-                            <span>
-                              {processingId === (batch.batchId || String(batch.id))
-                                ? "Filtering..."
-                                : "Cold Filtration"}
-                            </span>
-                          </button>
-                        )}
-
-                        {/* Lab Test Status & Action */}
-                        {isLabPassed ? (
-                          <span
-                            className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
-                            title="Sample quality test passed and certified by accredited laboratory"
-                          >
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Lab Certified</span>
-                          </span>
-                        ) : isTestRequested ? (
-                          <span
-                            className="px-2.5 py-1 text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
-                            title="Sample sent to laboratory — awaiting test report & blockchain anchoring"
-                          >
-                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
-                            <span>Sample Under Testing</span>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setLabTestBatch(batch)}
-                            className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
-                            title="Send honey sample to accredited lab for KVIC quality testing"
-                          >
-                            <FlaskConical className="w-3.5 h-3.5 text-purple-700" />
-                            <span>Send Sample to Lab</span>
-                          </button>
-                        )}
-
-                        {/* Bottling Studio: ONLY when sample lab test passed AND factory processing complete! */}
-                        {isBottlingEligible && (
-                          <button
-                            type="button"
-                            onClick={() => setBottlingBatch(batch)}
-                            className="px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
-                            title="Open KVIC Honey Bottling & Packaging Studio"
-                          >
-                            <span>🍯</span>
-                            <span>Bottling Studio</span>
-                          </button>
-                        )}
-
-                        {/* Dispatch to Distributor (once bottled) */}
-                        {isBottlingEligible &&
-                          batch.bottleUnits &&
-                          batch.bottleUnits.length > 0 && (
-                            <TransferButton
-                              batch={batch}
-                              user={user}
-                              onDone={onRefresh}
-                              label="Dispatch to Distributor 📤"
-                            />
-                          )}
-                      </>
-                    )}
-
-                  {/* Transfer button for other roles */}
-                  {!isPendingForMe &&
-                    !isPendingForOther &&
-                    isOwner(batch, user.id) &&
-                    user.role !== "PROCESSOR" &&
-                    user.role !== "RETAILER" &&
-                    batch.status !== "COMPLETED" && (
-                      <TransferButton batch={batch} user={user} onDone={onRefresh} />
-                    )}
-
-                  {/* 1. Certificate (if lab test report exists) */}
-                  {batch.qualityTests && batch.qualityTests.length > 0 && (
-                    <a
-                      href={
-                        getPinataGatewayUrl(
-                          batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
-                          batch.qualityTests[batch.qualityTests.length - 1].reportHash ||
-                          batch.qualityCertificate
-                        ) || "#"
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
-                      title="View Lab Certificate on Pinata IPFS"
-                    >
-                      <span>📝</span>
-                      <span>Certificate</span>
-                    </a>
-                  )}
-
-                  {/* Stakeholder Audit Link */}
-                  <Link
-                    href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
-                    target="_blank"
-                    className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                    title="View uncollapsed cryptographic audit ledger"
-                  >
-                    <span>Audit Ledger</span>
-                    <ExternalLink size={12} />
-                  </Link>
-
-                  {/* Public Trace Link */}
-                  <Link
-                    href={`/trace/${batch.traceToken || encodeURIComponent(batch.batchId || batch.id)}`}
-                    target="_blank"
-                    className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                    title="View consumer provenance journey"
-                  >
-                    <span>Public Trace</span>
-                    <ExternalLink size={12} />
-                  </Link>
-                </div>
-              )}
+              {/* Status Badge placed at the very right corner */}
+              <span className="badge badge-verified text-[10px] shrink-0 font-bold uppercase tracking-wider">
+                {getDisplayStatus(batch, user)}
+              </span>
             </div>
+
+            {/* Action Toolbar: Accept Intake -> Reject -> Verify QR -> Public Trace */}
+            {showActions && (
+              <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                {/* 1. Accept Intake & Reject (when pending transfer for me) */}
+                {isPendingForMe && (
+                  <AcceptRejectButtons batch={batch} user={user} onDone={onRefresh} />
+                )}
+
+                {/* 2. Awaiting Someone Else's Acceptance */}
+                {isPendingForOther && (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]"
+                    title={`Awaiting acceptance from ${lastEvent?.actor?.name || "User"} (${lastEvent?.actor?.role || "Unknown"})`}
+                  >
+                    <span className="shrink-0 text-[10px]">⏳</span>
+                    <span className="truncate">
+                      Awaiting: {lastEvent?.actor?.name || "Recipient"}
+                    </span>
+                  </span>
+                )}
+
+                {/* 3. In-Facility Processing Actions (Processor after acceptance) */}
+                {!isPendingForMe &&
+                  !isPendingForOther &&
+                  isOwner(batch, user.id) &&
+                  user.role === "PROCESSOR" && (
+                    <>
+                      {/* Cold Micro-Filtration Action (if not yet recorded) */}
+                      {!isProcessingCompleted && (
+                        <button
+                          onClick={() => handleFilterBatch(batch)}
+                          disabled={processingId === (batch.batchId || String(batch.id))}
+                          className="px-3 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-300 rounded-lg hover:bg-cyan-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                          title="Record KVIC Cold Micro-Filtration (<45°C) & Gravity Settling"
+                        >
+                          <span>🌀</span>
+                          <span>
+                            {processingId === (batch.batchId || String(batch.id))
+                              ? "Filtering..."
+                              : "Cold Filtration"}
+                          </span>
+                        </button>
+                      )}
+
+                      {/* Lab Test Status & Action */}
+                      {isLabPassed ? (
+                        <span
+                          className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
+                          title="Sample quality test passed and certified by accredited laboratory"
+                        >
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Lab Certified</span>
+                        </span>
+                      ) : isTestRequested ? (
+                        <span
+                          className="px-2.5 py-1 text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
+                          title="Sample sent to laboratory — awaiting test report & blockchain anchoring"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
+                          <span>Sample Under Testing</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLabTestBatch(batch)}
+                          className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                          title="Send honey sample to accredited lab for KVIC quality testing"
+                        >
+                          <FlaskConical className="w-3.5 h-3.5 text-purple-700" />
+                          <span>Send Sample to Lab</span>
+                        </button>
+                      )}
+
+                      {/* Bottling Studio: ONLY when sample lab test passed AND factory processing complete! */}
+                      {isBottlingEligible && (
+                        <button
+                          type="button"
+                          onClick={() => setBottlingBatch(batch)}
+                          className="px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                          title="Open KVIC Honey Bottling & Packaging Studio"
+                        >
+                          <span>🍯</span>
+                          <span>Bottling Studio</span>
+                        </button>
+                      )}
+
+                      {/* Dispatch to Distributor (once bottled) */}
+                      {isBottlingEligible &&
+                        batch.bottleUnits &&
+                        batch.bottleUnits.length > 0 && (
+                          <TransferButton
+                            batch={batch}
+                            user={user}
+                            onDone={onRefresh}
+                            label="Dispatch to Distributor 📤"
+                          />
+                        )}
+                    </>
+                  )}
+
+                {/* Transfer button for other roles */}
+                {!isPendingForMe &&
+                  !isPendingForOther &&
+                  isOwner(batch, user.id) &&
+                  user.role !== "PROCESSOR" &&
+                  user.role !== "RETAILER" &&
+                  batch.status !== "COMPLETED" && (
+                    <TransferButton batch={batch} user={user} onDone={onRefresh} />
+                  )}
+
+                {/* 1. Certificate (if lab test report exists) */}
+                {batch.qualityTests && batch.qualityTests.length > 0 && (
+                  <a
+                    href={
+                      getPinataGatewayUrl(
+                        batch.qualityTests[batch.qualityTests.length - 1].reportUrl ||
+                        batch.qualityTests[batch.qualityTests.length - 1].reportHash ||
+                        batch.qualityCertificate
+                      ) || "#"
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                    title="View Lab Certificate on Pinata IPFS"
+                  >
+                    <span>📝</span>
+                    <span>Certificate</span>
+                  </a>
+                )}
+
+                {/* Stakeholder Audit Link */}
+                <Link
+                  href={`/verify/${encodeURIComponent(batch.batchId || batch.id)}`}
+                  target="_blank"
+                  className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                  title="View uncollapsed cryptographic audit ledger"
+                >
+                  <span>Audit Ledger</span>
+                  <ExternalLink size={12} />
+                </Link>
+
+                {/* Public Trace Link */}
+                <Link
+                  href={`/trace/${batch.traceToken || encodeURIComponent(batch.batchId || batch.id)}`}
+                  target="_blank"
+                  className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                  title="View consumer provenance journey"
+                >
+                  <span>Public Trace</span>
+                  <ExternalLink size={12} />
+                </Link>
+              </div>
+            )}
 
             {/* Honey Spec Grid (Open, clean 4-column layout matching Beekeeper) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 mt-3">
