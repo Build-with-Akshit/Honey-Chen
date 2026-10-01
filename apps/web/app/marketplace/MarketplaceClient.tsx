@@ -456,7 +456,6 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                     ))}
                   </div>
                 </div>
-<<<<<<< HEAD
               )}
 
               {/* Purity & Quality Standards */}
@@ -753,12 +752,6 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
             <ExternalLink className="w-3 h-3 text-amber-400" />
           </Link>
         </div>
-=======
-              );
-            })}
-          </div>
-        )}
->>>>>>> aec3f08cf41f0783dcfadd70289cbdc3a6cff016
       </main>
     </div>
   );
