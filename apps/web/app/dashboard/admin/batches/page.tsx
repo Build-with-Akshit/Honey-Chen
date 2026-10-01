@@ -261,22 +261,22 @@ export default function AdminBatchesPage() {
                     {/* Visual Supply Chain Timeline */}
                     <div>
                       {/* Timeline Header Badge - Honey Amber + Soft Cream */}
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFF3D6] border-l-4 border-l-[#D97706] border border-amber-200/70 mb-4 shadow-2xs">
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFF3D6]  border border-amber-200/70 mb-4 shadow-2xs">
                         <Clock size={13} className="text-[#D97706]" />
                         <h4 className="text-xs font-bold text-[#92400E] uppercase tracking-wider">
                           End-to-End Provenance Timeline
                         </h4>
                       </div>
 
-                      <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#F3C46B]">
+                      <div className="relative pl-9 space-y-6 before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#F3C46B]">
                         {/* 1. Harvest Stage */}
                         {(() => {
                           const harvestEvent = batch.events?.find((e: any) => e.stage === "HARVESTED");
                           const harvestTx = harvestEvent?.txHash || batch.blockchainTx;
                           return (
                             <div className="relative">
-                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-[#D97706] text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                                🐝
+                              <div className="absolute -left-9 top-1 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-white">
+                                01
                               </div>
                               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -323,8 +323,8 @@ export default function AdminBatchesPage() {
                           const labTx = qualityEvent?.txHash;
                           return (
                             <div className="relative">
-                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                                🧪
+                              <div className="absolute -left-9 top-1 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-white">
+                                02
                               </div>
                               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -407,8 +407,8 @@ export default function AdminBatchesPage() {
                           const packagingTx = packagingEvent?.txHash;
                           return (
                             <div className="relative">
-                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                                🏭
+                              <div className="absolute -left-9 top-1 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-white">
+                                03
                               </div>
                               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -449,8 +449,8 @@ export default function AdminBatchesPage() {
                           const retailTx = retailEvent?.txHash;
                           return (
                             <div className="relative">
-                              <div className="absolute -left-6 top-0 w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center text-[10px] font-bold ring-4 ring-white">
-                                🏪
+                              <div className="absolute -left-9 top-1 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-white">
+                                04
                               </div>
                               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                                 <div className="flex flex-wrap items-center justify-between gap-1">
