@@ -522,29 +522,6 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
             })}
           </div>
         )}
-
-        <div className="mt-14 p-6 rounded-2xl bg-gradient-to-r from-amber-100/80 via-amber-50 to-emerald-50/80 border border-amber-200/90 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-left">
-            <div className="w-12 h-12 rounded-xl bg-amber-200/60 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0 shadow-2xs">
-              <Building2 className="w-6 h-6 text-amber-900" />
-            </div>
-            <div>
-              <h4 className="text-sm font-black text-amber-950">
-                KVIC Honey Mission Regulatory Standard (SIH PS ID: 26021)
-              </h4>
-              <p className="text-xs text-amber-900/80 mt-0.5 max-w-2xl leading-relaxed">
-                Raw honey harvested directly from beekeeper hives is strictly prohibited from direct consumer sale until it completes standardized moisture reduction, cold filtration, and ISO/FSSAI accredited laboratory certification. Only authorized Wholesalers and Retailers are licensed for retail distribution.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/"
-            className="shrink-0 px-4 py-2 bg-amber-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-sm"
-          >
-            <span>Verify Honey on Home</span>
-            <ExternalLink className="w-3 h-3" />
-          </Link>
-        </div>
       </main>
     </div>
   );

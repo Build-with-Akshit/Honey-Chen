@@ -126,6 +126,19 @@ export default function BeekeeperDashboard() {
   );
   const healthyCount = Math.max(0, totalHives - alertHives.length);
 
+  // Real IoT Connectivity Evaluation
+  const activeHives = hives.filter(
+    (h) => h.status !== "INACTIVE" && h.status !== "OFFLINE" && h.status !== "DELETED"
+  );
+  const hivesWithTelemetry = activeHives.filter(
+    (h) =>
+      h.latestReading &&
+      (h.latestReading.weight != null ||
+        h.latestReading.temperature != null ||
+        h.latestReading.humidity != null)
+  );
+  const isIoTConnected = totalHives > 0 && hivesWithTelemetry.length > 0;
+
   // Top priority hives
   const importantHives = [...hives]
     .sort((a, b) => {
@@ -210,17 +223,60 @@ export default function BeekeeperDashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 border border-amber-200/80 shadow-2xs self-start sm:self-auto shrink-0">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isRevalidating ? "bg-amber-400 opacity-75" : "bg-emerald-400 opacity-40"}`}></span>
-            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isRevalidating ? "bg-amber-500" : "bg-emerald-500"}`}></span>
+        <Link
+          href="/dashboard/beekeeper/iot"
+          title={
+            !isIoTConnected
+              ? totalHives === 0
+                ? (isHi ? "नया छत्ता और IoT सेंसर जोड़ें" : "Register a hive with IoT sensors")
+                : (isHi ? "सेंसर स्थिति देखने के लिए क्लिक करें" : "Click to view IoT sensor status")
+              : (isHi ? "लाइव टेलीमेट्री देखने के लिए क्लिक करें" : "Click to view live telemetry")
+          }
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-2xl border shadow-2xs self-start sm:self-auto shrink-0 transition-all hover:scale-[1.02] cursor-pointer ${
+            !isIoTConnected
+              ? totalHives === 0
+                ? "bg-stone-50/95 border-stone-200 text-stone-600 hover:border-stone-300"
+                : "bg-rose-50/95 border-rose-200 text-rose-800 hover:border-rose-300"
+              : isRevalidating
+              ? "bg-amber-50/95 border-amber-200 text-amber-950 hover:border-amber-300"
+              : "bg-white/90 border-amber-200/80 text-amber-950 hover:border-amber-300"
+          }`}
+        >
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            {isIoTConnected ? (
+              <>
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full ${
+                    isRevalidating ? "bg-amber-400 opacity-75" : "bg-emerald-400 opacity-40"
+                  }`}
+                />
+                <span
+                  className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                    isRevalidating ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                />
+              </>
+            ) : totalHives === 0 ? (
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-stone-400" />
+            ) : (
+              <>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-40" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+              </>
+            )}
           </span>
-          <span className="text-xs font-bold text-amber-950">
-            {isRevalidating 
-              ? (isHi ? "डेटा अपडेट हो रहा है..." : "Syncing Live IoT...") 
-              : (isHi ? "लाइव टेलीमेट्री सक्रिय" : "Live IoT Synced")}
+          <span className="text-xs font-bold whitespace-nowrap">
+            {loading && hives.length === 0
+              ? (isHi ? "कनेक्ट हो रहा है..." : "Connecting...")
+              : !isIoTConnected
+              ? totalHives === 0
+                ? (isHi ? "कोई IoT कनेक्टेड नहीं" : "No IoT Connected")
+                : (isHi ? "IoT डिस्कनेक्टेड" : "IoT Disconnected")
+              : isRevalidating
+              ? (isHi ? "डेटा अपडेट हो रहा है..." : "Syncing Live IoT...")
+              : (isHi ? "लाइव IoT सक्रिय" : "Live IoT Synced")}
           </span>
-        </div>
+        </Link>
       </section>
 
       {/* ── Visual Condition Banner (Glance & Act) ── */}

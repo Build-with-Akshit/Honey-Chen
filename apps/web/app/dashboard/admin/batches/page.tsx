@@ -50,12 +50,8 @@ export default function AdminBatchesPage() {
         const data = await res.json();
         setBatches(data.batches || []);
         setTotalCount(data.totalCount || 0);
-        // Expand first 2 batches by default
-        const initial: Record<string, boolean> = {};
-        (data.batches || []).slice(0, 2).forEach((b: any) => {
-          initial[b.batchId] = true;
-        });
-        setExpandedBatches(initial);
+        // All batches collapsed by default
+        setExpandedBatches({});
       } else {
         setBatches([]);
       }
