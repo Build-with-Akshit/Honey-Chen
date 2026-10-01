@@ -9,14 +9,18 @@ import {
   Building2,
   Phone,
   MessageSquare,
-  Mail,
   ShieldCheck,
-  ExternalLink,
   MapPin,
   Sparkles,
-  Package,
   CheckCircle2,
+  SlidersHorizontal,
+  ChevronDown,
+  RotateCcw,
+  Check,
+  ExternalLink,
+  Lock,
   Layers,
+  X,
   ArrowRight,
 } from "lucide-react";
 
@@ -50,6 +54,7 @@ export interface MarketplaceBatchItem {
   seller: MarketplaceSeller;
   packagingType: "RETAIL_BOTTLE" | "RETAIL_JAR" | "WHOLESALE_BULK";
   packSizeLabel: string;
+  imageUrl?: string;
 }
 
 interface MarketplaceClientProps {
@@ -57,11 +62,13 @@ interface MarketplaceClientProps {
 }
 
 export default function MarketplaceClient({ initialBatches }: MarketplaceClientProps) {
-  const [activeTab, setActiveTab] = useState<"ALL" | "RETAIL" | "WHOLESALE">("ALL");
+  const [activeCategory, setActiveCategory] = useState<"ALL" | "RETAIL" | "WHOLESALE">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFlora, setSelectedFlora] = useState("ALL");
+  const [sortBy, setSortBy] = useState<"NEWEST" | "QTY_DESC" | "QTY_ASC">("NEWEST");
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  // Distinct floral sources for filter chip list
+  // Distinct floral sources from DB batches
   const floraOptions = useMemo(() => {
     const set = new Set<string>();
     initialBatches.forEach((b) => {
@@ -70,12 +77,12 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
     return Array.from(set);
   }, [initialBatches]);
 
-  // Filter batches based on tab, flora, and search query
+  // Filter batches based on category, flora, and search query
   const filteredBatches = useMemo(() => {
-    return initialBatches.filter((item) => {
-      // 1. Tab filter
-      if (activeTab === "RETAIL" && item.seller.role !== "RETAILER") return false;
-      if (activeTab === "WHOLESALE" && item.seller.role !== "WHOLESALER") return false;
+    const list = initialBatches.filter((item) => {
+      // 1. Category filter
+      if (activeCategory === "RETAIL" && item.seller.role !== "RETAILER") return false;
+      if (activeCategory === "WHOLESALE" && item.seller.role !== "WHOLESALER") return false;
 
       // 2. Flora filter
       if (selectedFlora !== "ALL" && item.honeyType !== selectedFlora) return false;
@@ -94,455 +101,655 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
 
       return true;
     });
-  }, [initialBatches, activeTab, selectedFlora, searchQuery]);
+
+    // Sort items
+    return list.sort((a, b) => {
+      const qA = parseFloat(String(a.quantity)) || 0;
+      const qB = parseFloat(String(b.quantity)) || 0;
+      if (sortBy === "QTY_DESC") return qB - qA;
+      if (sortBy === "QTY_ASC") return qA - qB;
+      return 0; // NEWEST (default from DB orderBy createdAt desc)
+    });
+  }, [initialBatches, activeCategory, selectedFlora, searchQuery, sortBy]);
 
   const retailCount = initialBatches.filter((b) => b.seller.role === "RETAILER").length;
   const wholesaleCount = initialBatches.filter((b) => b.seller.role === "WHOLESALER").length;
 
+  const activeFiltersCount =
+    (activeCategory !== "ALL" ? 1 : 0) +
+    (selectedFlora !== "ALL" ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-amber-50/40 via-white to-amber-50/20 pb-20">
-      {/* Sticky Header */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-amber-200/60 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-amber-300/80 shadow-xs bg-amber-50 shrink-0 group-hover:scale-105 transition-transform flex items-center justify-center">
-              <Image
-                src="/apple-icon.png"
-                alt="HoneyChain Logo"
-                width={32}
-                height={32}
-                className="w-full h-full object-contain p-0.5"
-                priority
-              />
-            </div>
-            <div>
-              <span className="font-black text-amber-950 text-lg tracking-tight">HoneyChain</span>
-              <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full">
-                Marketplace
-              </span>
-            </div>
-          </Link>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="text-xs font-bold text-amber-900 bg-amber-100/70 hover:bg-amber-200/70 border border-amber-300/80 px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-              <span>Verify & Trace</span>
+    <div className="min-h-screen bg-[#F7F8FA] text-gray-900 font-sans pb-16">
+      {/* 1. Header with HoneyChain and Marketplace directly below it */}
+      <header className="bg-[#131921] text-white sticky top-0 z-40 shadow-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Logo & Marketplace text directly underneath HoneyChain */}
+          <div className="flex items-center gap-3 shrink-0">
+            <Link href="/" className="flex items-center gap-2.5 group">
+              <div className="relative w-8 h-8 rounded-lg overflow-hidden border border-amber-300/80 shadow-xs bg-amber-50 shrink-0 group-hover:scale-105 transition-transform flex items-center justify-center">
+                <Image
+                  src="/apple-icon.png"
+                  alt="HoneyChain Logo"
+                  width={32}
+                  height={32}
+                  className="w-full h-full object-contain p-0.5"
+                  priority
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-black text-white text-lg tracking-tight leading-none">
+                  HoneyChain
+                </span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 mt-0.5 leading-none">
+                  Marketplace
+                </span>
+              </div>
             </Link>
+
+            {/* Delivery Location Pill */}
+            <div className="hidden lg:flex items-center gap-1.5 text-xs text-gray-300 pl-3 border-l border-gray-700">
+              <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <div>
+                <span className="text-[10px] text-gray-400 block leading-tight">Deliver to</span>
+                <span className="font-bold text-white text-xs">All India • KVIC Verified Hubs</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Amazon-style 3-Part Search Bar */}
+          <div className="flex-1 max-w-2xl">
+            <div className="flex items-center h-10 rounded-md overflow-hidden bg-white shadow-xs focus-within:ring-2 focus-within:ring-amber-500">
+              {/* Category Dropdown */}
+              <select
+                aria-label="Filter products by category"
+                value={activeCategory}
+                onChange={(e) => setActiveCategory(e.target.value as "ALL" | "RETAIL" | "WHOLESALE")}
+                className="hidden sm:block h-full bg-gray-100 text-gray-800 text-xs font-semibold px-3 border-r border-gray-300 focus:outline-none cursor-pointer hover:bg-gray-200"
+              >
+                <option value="ALL">All Categories</option>
+                <option value="RETAIL">Retail Bottles (500g)</option>
+                <option value="WHOLESALE">Wholesale Lots (Bulk)</option>
+              </select>
+
+              {/* Search Input */}
+              <input
+                type="text"
+                placeholder="Search honey variety, store, city, or batch ID..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="flex-1 px-3 py-2 text-xs font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none"
+              />
+
+              {/* Amber Search Button */}
+              <button
+                type="button"
+                className="h-full px-4 bg-[#febd69] hover:bg-[#f3a847] text-gray-900 transition-colors flex items-center justify-center shrink-0"
+                aria-label="Search"
+              >
+                <Search className="w-4 h-4 text-gray-950" />
+              </button>
+            </div>
+          </div>
+
+          {/* Right Header Action (Verify & Trace button removed as requested) */}
+          <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/login"
-              className="text-xs font-bold text-white bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 px-3.5 py-1.5 rounded-lg shadow-xs transition-all"
+              className="text-xs font-bold text-gray-900 bg-[#f3a847] hover:bg-[#e29837] px-3.5 py-1.5 rounded shadow-xs transition-colors flex items-center gap-1.5"
             >
-              Supply Chain Login
+              <Lock className="w-3.5 h-3.5" />
+              <span>Supply Chain Login</span>
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Hero Banner */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 text-white py-14 px-4 sm:px-6 text-center">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
-        
-        {/* Decorative background glow */}
-        <div className="absolute -top-24 -left-24 w-96 h-96 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-orange-400/20 rounded-full blur-3xl pointer-events-none" />
+      {/* 2. Sub-Navigation Bar */}
+      <nav aria-label="Category Navigation" className="bg-[#232f3e] text-white py-2 px-4 shadow-xs text-xs font-medium">
+        <div className="max-w-7xl mx-auto flex items-center justify-between overflow-x-auto gap-4 no-scrollbar">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveCategory("ALL");
+                setSelectedFlora("ALL");
+                setSearchQuery("");
+              }}
+              className="flex items-center gap-1 text-white hover:text-amber-400 font-bold px-2 py-1 rounded transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>All Products ({initialBatches.length})</span>
+            </button>
 
-        <div className="relative z-10 max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/30 border border-amber-300/30 text-amber-200 text-xs font-bold mb-4 backdrop-blur-md">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-            <span>KVIC Honey Mission • Verified Wholesaler & Retailer Direct Directory</span>
+            <button
+              type="button"
+              onClick={() => setActiveCategory("RETAIL")}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded transition-colors ${
+                activeCategory === "RETAIL"
+                  ? "bg-amber-500 text-gray-950 font-bold"
+                  : "text-gray-300 hover:text-white"
+              }`}
+            >
+              <span>🍯 Retail Bottles</span>
+              <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded-full">{retailCount}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveCategory("WHOLESALE")}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded transition-colors ${
+                activeCategory === "WHOLESALE"
+                  ? "bg-amber-500 text-gray-950 font-bold"
+                  : "text-gray-300 hover:text-white"
+              }`}
+            >
+              <span>📦 Wholesale Bulk Lots</span>
+              <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded-full">{wholesaleCount}</span>
+            </button>
+
+            {floraOptions.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setSelectedFlora(f)}
+                className={`hidden md:inline-flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors ${
+                  selectedFlora === f
+                    ? "bg-amber-500 text-gray-950 font-bold"
+                    : "text-gray-300 hover:text-white"
+                }`}
+              >
+                <span>{f}</span>
+              </button>
+            ))}
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight mb-4 text-white">
-            100% Genuine Honey Bottles
-          </h1>
+          <div className="shrink-0 text-amber-300 font-bold text-[11px] hidden sm:flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>KVIC Honey Mission • 100% Purity Certified Marketplace</span>
+          </div>
+        </div>
+      </nav>
 
-          <p className="text-amber-100 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto">
-            Directly connect with certified KVIC Retailers & Wholesalers. Every bottle has passed official FSSAI lab purity tests (zero C4 sugar, moisture &lt; 20%) and carries an on-chain digital passport.
-          </p>
+      {/* 3. Storefront Hero Banner */}
+      <div className="bg-gradient-to-r from-amber-100 via-orange-50 to-amber-50 border-b border-amber-200 py-6 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-900 border border-amber-300/80 text-[11px] font-bold mb-2">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-800" />
+              <span>KVIC Honey Mission • Verified Wholesaler & Retailer Direct Directory</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight leading-tight">
+              100% Genuine Honey Bottles
+            </h1>
+            <p className="text-gray-700 text-xs sm:text-sm mt-1.5 leading-relaxed">
+              Directly connect with certified KVIC Retailers & Wholesalers. Every bottle has passed official FSSAI lab purity tests (zero C4 sugar, moisture &lt; 20%) and carries an on-chain digital passport.
+            </p>
+          </div>
 
-          {/* Trust Value Badges */}
-          <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto text-left">
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/15">
-              <div className="text-emerald-300 text-xs font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> No Raw Comb
+          {/* Quick Assurance Badges */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full md:w-auto shrink-0">
+            <div className="bg-white/90 border border-amber-200/90 rounded-lg p-2.5 shadow-2xs text-center">
+              <div className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1">
+                <Check className="w-3.5 h-3.5" /> No Raw Comb
               </div>
-              <p className="text-[11px] text-amber-100/80 mt-0.5">Micro-filtered & tested</p>
+              <span className="text-[10px] text-gray-500">Micro-filtered</span>
             </div>
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/15">
-              <div className="text-emerald-300 text-xs font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Verified Stores
+            <div className="bg-white/90 border border-amber-200/90 rounded-lg p-2.5 shadow-2xs text-center">
+              <div className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1">
+                <Check className="w-3.5 h-3.5" /> Verified Stores
               </div>
-              <p className="text-[11px] text-amber-100/80 mt-0.5">Retailers & Wholesalers</p>
+              <span className="text-[10px] text-gray-500">Retail & Wholesale</span>
             </div>
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/15">
-              <div className="text-emerald-300 text-xs font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Direct Contact
+            <div className="bg-white/90 border border-amber-200/90 rounded-lg p-2.5 shadow-2xs text-center">
+              <div className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1">
+                <Check className="w-3.5 h-3.5" /> Direct Contact
               </div>
-              <p className="text-[11px] text-amber-100/80 mt-0.5">Call & WhatsApp direct</p>
+              <span className="text-[10px] text-gray-500">Call & WhatsApp</span>
             </div>
-            <div className="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/15">
-              <div className="text-emerald-300 text-xs font-bold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> 100% Traceable
+            <div className="bg-white/90 border border-amber-200/90 rounded-lg p-2.5 shadow-2xs text-center">
+              <div className="text-xs font-bold text-emerald-700 flex items-center justify-center gap-1">
+                <Check className="w-3.5 h-3.5" /> 100% Traceable
               </div>
-              <p className="text-[11px] text-amber-100/80 mt-0.5">Blockchain sealed</p>
+              <span className="text-[10px] text-gray-500">Blockchain Sealed</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
-        {/* Navigation Tabs & Search Controls */}
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-amber-200/80 shadow-xs mb-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            {/* Tab Selector */}
-            <div className="flex items-center gap-2 p-1 bg-amber-50/80 rounded-xl border border-amber-200/60 w-full md:w-auto">
-              <button
-                type="button"
-                onClick={() => setActiveTab("ALL")}
-                className={`flex-1 md:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === "ALL"
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "text-amber-900 hover:bg-amber-100/80"
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>All Genuine Honey</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "ALL" ? "bg-amber-700 text-amber-100" : "bg-amber-200/70 text-amber-800"}`}>
-                  {initialBatches.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("RETAIL")}
-                className={`flex-1 md:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === "RETAIL"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "text-emerald-950 hover:bg-emerald-50"
-                }`}
-              >
-                <Store className="w-3.5 h-3.5" />
-                <span>Retail Stores (Honey Bottles)</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "RETAIL" ? "bg-emerald-700 text-emerald-100" : "bg-emerald-100 text-emerald-800"}`}>
-                  {retailCount}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("WHOLESALE")}
-                className={`flex-1 md:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === "WHOLESALE"
-                    ? "bg-amber-700 text-white shadow-xs"
-                    : "text-amber-950 hover:bg-amber-100/80"
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>Wholesale Depots (Bulk Crates)</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === "WHOLESALE" ? "bg-amber-800 text-amber-100" : "bg-amber-200/70 text-amber-800"}`}>
-                  {wholesaleCount}
-                </span>
-              </button>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative w-full md:w-80">
-              <input
-                type="text"
-                placeholder="Search honey variety, store, or city..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 text-xs font-semibold rounded-xl border border-gray-200 bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 transition-all placeholder:text-gray-400"
-              />
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Flora Source Filter Chips */}
-          {floraOptions.length > 1 && (
-            <div className="mt-4 pt-4 border-t border-amber-100/80 flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-              <span className="text-[11px] font-bold text-gray-500 shrink-0">Floral Source:</span>
-              <button
-                type="button"
-                onClick={() => setSelectedFlora("ALL")}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedFlora === "ALL"
-                    ? "bg-amber-900 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-              >
-                All Varieties
-              </button>
-              {floraOptions.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setSelectedFlora(f)}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 ${
-                    selectedFlora === f
-                      ? "bg-amber-800 text-white"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3 text-amber-500" />
-                  <span>{f}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Results Info */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-gray-900 tracking-tight">
-              {activeTab === "RETAIL"
-                ? "Verified Retail Honey Bottles"
-                : activeTab === "WHOLESALE"
-                ? "Commercial Wholesale Lots"
-                : "Genuine Tested Honey Batches"}
-            </h2>
-            <span className="text-xs font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-2 py-0.5 rounded-full">
-              FSSAI / KVIC Passed
-            </span>
-          </div>
-
-          <span className="text-xs text-gray-500 font-semibold">
-            Showing <strong className="text-gray-900">{filteredBatches.length}</strong> available products
+      {/* Mobile Filter Toggle Button (Shown only on small screens) */}
+      <div className="lg:hidden max-w-7xl mx-auto px-4 pt-4">
+        <button
+          type="button"
+          onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
+          className="w-full flex items-center justify-between px-4 py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-gray-800 shadow-2xs hover:bg-gray-50 active:scale-[0.99] transition-all"
+        >
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-amber-600" />
+            <span>Filters & Categories</span>
+            {activeFiltersCount > 0 && (
+              <span className="bg-amber-600 text-white text-[10px] px-2 py-0.5 rounded-full font-extrabold">
+                {activeFiltersCount} active
+              </span>
+            )}
           </span>
-        </div>
+          <span className="text-amber-800 font-bold flex items-center gap-1">
+            <span>{isMobileFilterOpen ? "Hide Filters ▲" : "Show Filters ▼"}</span>
+          </span>
+        </button>
+      </div>
 
-        {/* Products Grid */}
-        {filteredBatches.length === 0 ? (
-          <div className="text-center py-16 px-4 bg-white rounded-2xl border border-dashed border-amber-300">
-            <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-amber-100/70 border border-amber-200 flex items-center justify-center text-amber-800 shadow-2xs">
-              <Search className="w-7 h-7 text-amber-700" />
-            </div>
-            <h3 className="text-base font-bold text-gray-900">No matching honey products found</h3>
-            <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
-              No genuine batches currently match your filter. Remember that raw comb honey in harvest stage is excluded from the marketplace for food safety.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("ALL");
-                setSelectedFlora("ALL");
-                setSearchQuery("");
-              }}
-              className="mt-4 px-4 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs rounded-xl transition-all"
-            >
-              Reset Filters
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredBatches.map((item) => {
-              const isRetailer = item.seller.role === "RETAILER";
-              const cleanPhone = item.seller.phone?.replace(/[^0-9+]/g, "");
-              const whatsappNumber = cleanPhone?.replace("+", "");
+      {/* 4. Main Shopping Area */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 lg:pt-6">
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Left Sidebar Filter (Collapsible on Mobile, Persistent on Desktop) */}
+          <aside className={`w-full lg:w-64 shrink-0 space-y-5 ${isMobileFilterOpen ? "block" : "hidden lg:block"}`}>
+            <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-2xs space-y-5">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-gray-900 flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-gray-700" />
+                  <span>Filters</span>
+                </h3>
+                <div className="flex items-center gap-2">
+                  {activeFiltersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveCategory("ALL");
+                        setSelectedFlora("ALL");
+                        setSearchQuery("");
+                      }}
+                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 flex items-center gap-0.5"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                  {/* Close on mobile */}
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileFilterOpen(false)}
+                    className="lg:hidden text-gray-400 hover:text-gray-700 p-1"
+                    title="Close Filters"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-              return (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-2xl border border-amber-200/80 shadow-xs hover:shadow-lg transition-all duration-300 overflow-hidden flex flex-col group"
-                >
-                  {/* Card Visual Top */}
-                  <div className="relative h-44 bg-gradient-to-br from-amber-100 via-amber-200/60 to-orange-100 flex items-center justify-center p-4 border-b border-amber-200/60 overflow-hidden">
-                    {/* Background Pattern */}
-                    <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:12px_12px]" />
+              {/* Department / Category */}
+              <div>
+                <h4 className="text-xs font-bold text-gray-900 mb-2">Category</h4>
+                <div className="space-y-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCategory("ALL")}
+                    className={`w-full text-left py-1.5 px-2 rounded font-medium transition-colors flex items-center justify-between ${
+                      activeCategory === "ALL"
+                        ? "bg-amber-100 text-amber-950 font-bold"
+                        : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span>All Batches</span>
+                    <span className="text-gray-400 text-[11px]">{initialBatches.length}</span>
+                  </button>
 
-                    {/* Honey Bottle Presentation */}
-                    <div className="relative z-10 flex flex-col items-center">
-                      <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-amber-200 flex items-center justify-center p-2 group-hover:scale-105 transition-all">
-                        {isRetailer ? (
-                          <Image
-                            src="/apple-icon.png"
-                            alt="Certified Honey Bottle"
-                            width={48}
-                            height={48}
-                            className="w-full h-full object-contain drop-shadow-xs"
-                          />
-                        ) : (
-                          <div className="w-full h-full rounded-xl bg-amber-100/70 flex items-center justify-center text-amber-900 border border-amber-300/60">
-                            <Package className="w-7 h-7 text-amber-800" />
-                          </div>
-                        )}
-                      </div>
-                      <span className="mt-2 text-xs font-extrabold text-amber-950 bg-amber-50/90 border border-amber-300/80 px-2.5 py-0.5 rounded-full shadow-xs">
-                        {item.packSizeLabel}
-                      </span>
-                    </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCategory("RETAIL")}
+                    className={`w-full text-left py-1.5 px-2 rounded font-medium transition-colors flex items-center justify-between ${
+                      activeCategory === "RETAIL"
+                        ? "bg-amber-100 text-amber-950 font-bold"
+                        : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span>Retail Stores (Honey Bottles)</span>
+                    <span className="text-gray-400 text-[11px]">{retailCount}</span>
+                  </button>
 
-                    {/* Top Status & Role Badges */}
-                    <div className="absolute top-3 left-3">
-                      <span
-                        className={`text-[10.5px] font-extrabold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1 ${
-                          isRetailer
-                            ? "bg-emerald-600 text-white"
-                            : "bg-amber-700 text-white"
+                  <button
+                    type="button"
+                    onClick={() => setActiveCategory("WHOLESALE")}
+                    className={`w-full text-left py-1.5 px-2 rounded font-medium transition-colors flex items-center justify-between ${
+                      activeCategory === "WHOLESALE"
+                        ? "bg-amber-100 text-amber-950 font-bold"
+                        : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span>Wholesale Depots (Bulk Crates)</span>
+                    <span className="text-gray-400 text-[11px]">{wholesaleCount}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Floral Source Filter */}
+              {floraOptions.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold text-gray-900 mb-2">Floral Variety</h4>
+                  <div className="space-y-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFlora("ALL")}
+                      className={`w-full text-left py-1 px-2 rounded font-medium transition-colors ${
+                        selectedFlora === "ALL"
+                          ? "bg-amber-100 text-amber-950 font-bold"
+                          : "text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      All Varieties
+                    </button>
+                    {floraOptions.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setSelectedFlora(f)}
+                        className={`w-full text-left py-1 px-2 rounded font-medium transition-colors flex items-center gap-1.5 ${
+                          selectedFlora === f
+                            ? "bg-amber-100 text-amber-950 font-bold"
+                            : "text-gray-700 hover:bg-gray-50"
                         }`}
                       >
-                        {isRetailer ? <Store className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
-                        <span>{isRetailer ? "Retail Store Bottle" : "Wholesale Bulk Stock"}</span>
-                      </span>
-                    </div>
-
-                    <div className="absolute top-3 right-3">
-                      <span className="text-[10px] font-bold bg-white/95 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>KVIC Certified</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Card Content Body */}
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                    {/* Title & Specifications */}
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-gray-400 font-mono mb-1">
-                        <span>Batch: {item.batchId}</span>
-                        <span className="font-semibold text-gray-600">
-                          Qty: {item.quantity} KG
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-extrabold text-gray-950 line-clamp-1 group-hover:text-amber-700 transition-colors">
-                        {item.honeyType}
-                      </h3>
-
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-1 flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                        <span>{item.location || "National KVIC Honey Registry"}</span>
-                      </p>
-                    </div>
-
-                    {/* Lab Test Verification Strip */}
-                    <div className="p-2.5 bg-gradient-to-r from-emerald-50 to-amber-50/50 border border-emerald-200/80 rounded-xl text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-900 flex items-center gap-1 text-[11px]">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>FSSAI Lab Purity: PASSED</span>
-                        </span>
-                        <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-md">
-                          NMR Pure
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 text-[10.5px] text-gray-600 font-medium">
-                        <span>Moisture: &lt; 18%</span>
-                        <span>•</span>
-                        <span>C4 Sugar: Nil</span>
-                        <span>•</span>
-                        <span>Cold Filtered</span>
-                      </div>
-                    </div>
-
-                    {/* Current Custodian / Seller Info Box */}
-                    <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/70 space-y-2">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
-                            {isRetailer ? "Authorized Retailer" : "Certified Wholesaler"}
-                          </span>
-                          <h4 className="text-xs font-black text-gray-900 leading-tight mt-0.5">
-                            {item.seller.name}
-                          </h4>
-                        </div>
-                        <span className="text-[9.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1 shadow-2xs">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          <span>Verified</span>
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-gray-600 line-clamp-1 flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-amber-700 shrink-0" />
-                        <span>{item.seller.location}</span>
-                      </p>
-
-                      {/* Direct Contact Buttons */}
-                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-amber-200/50">
-                        {item.seller.phone ? (
-                          <a
-                            href={`tel:${cleanPhone}`}
-                            className="py-1.5 px-2 bg-white hover:bg-amber-100/80 text-amber-900 font-bold text-[11px] rounded-lg border border-amber-300 transition-all flex items-center justify-center gap-1 shadow-2xs"
-                            title={`Call ${item.seller.name}`}
-                          >
-                            <Phone className="w-3 h-3 text-amber-700" />
-                            <span>Call Seller</span>
-                          </a>
-                        ) : (
-                          <span className="py-1.5 px-2 bg-gray-100 text-gray-400 font-semibold text-[11px] rounded-lg text-center">
-                            No Phone Listed
-                          </span>
-                        )}
-
-                        {whatsappNumber ? (
-                          <a
-                            href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-                              `Hello ${item.seller.name}, I found your KVIC certified honey batch ${item.batchId} (${item.honeyType}) on HoneyChain Marketplace. I would like to inquire about purchasing.`
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg transition-all flex items-center justify-center gap-1 shadow-2xs"
-                            title="Chat on WhatsApp"
-                          >
-                            <MessageSquare className="w-3 h-3" />
-                            <span>WhatsApp</span>
-                          </a>
-                        ) : item.seller.email ? (
-                          <a
-                            href={`mailto:${item.seller.email}?subject=${encodeURIComponent(
-                              `Inquiry for Honey Batch ${item.batchId}`
-                            )}`}
-                            className="py-1.5 px-2 bg-white hover:bg-amber-100/80 text-amber-900 font-bold text-[11px] rounded-lg border border-amber-300 transition-all flex items-center justify-center gap-1"
-                          >
-                            <Mail className="w-3 h-3 text-amber-700" />
-                            <span>Email</span>
-                          </a>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Bottom Traceability Link */}
-                    <div className="pt-2">
-                      <Link
-                        href={`/trace/${item.batchId}`}
-                        className="w-full py-2 px-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 group/btn"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Verify Farm Origin & Passport</span>
-                        <ArrowRight className="w-3 h-3 group-hover/btn:translate-x-1 transition-transform" />
-                      </Link>
-                    </div>
+                        <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                        <span className="truncate">{f}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+              )}
 
-        <div className="mt-14 p-6 rounded-2xl bg-gradient-to-r from-amber-100/80 via-amber-50 to-emerald-50/80 border border-amber-200/90 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-left">
-            <div className="w-12 h-12 rounded-xl bg-amber-200/60 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0 shadow-2xs">
-              <Building2 className="w-6 h-6 text-amber-900" />
+              {/* Purity & Quality Standards */}
+              <div className="pt-2 border-t border-gray-100">
+                <h4 className="text-xs font-bold text-gray-900 mb-2">Purity Testing</h4>
+                <div className="space-y-1 text-xs text-gray-600">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Zero C4 Sugar (Nil)</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Moisture &lt; 20%</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Cold Micro-Filtered</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>NMR Lab Purity Passed</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile "Apply / View Products" button */}
+              <div className="lg:hidden pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileFilterOpen(false)}
+                  className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-gray-950 font-bold text-xs rounded-lg transition-colors shadow-2xs"
+                >
+                  View {filteredBatches.length} Products
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Product Grid Area */}
+          <div className="flex-1">
+            {/* Results Header & Sort Controls */}
+            <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-2xs mb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div>
+                <span className="text-xs text-gray-500">
+                  Showing <strong className="text-gray-950">{filteredBatches.length}</strong> available products
+                </span>
+                {searchQuery && (
+                  <span className="ml-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                    Keyword: &ldquo;{searchQuery}&rdquo;
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 self-end sm:self-auto">
+                <label htmlFor="sort-select" className="text-xs font-semibold text-gray-600">Sort by:</label>
+                <div className="relative">
+                  <select
+                    id="sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="appearance-none bg-gray-50 border border-gray-300 text-xs font-medium text-gray-800 py-1.5 pl-3 pr-8 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer"
+                  >
+                    <option value="NEWEST">Newest Harvest</option>
+                    <option value="QTY_DESC">Quantity: High to Low</option>
+                    <option value="QTY_ASC">Quantity: Low to High</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+            </div>
+
+            {/* Empty State */}
+            {filteredBatches.length === 0 ? (
+              <div className="text-center py-16 px-4 bg-white rounded-xl border border-dashed border-gray-300">
+                <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-amber-100 flex items-center justify-center text-amber-800">
+                  <Search className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-gray-900">No matching honey products found</h3>
+                <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
+                  No verified batches currently match your query. Raw comb honey in harvest stage is excluded for food safety.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory("ALL");
+                    setSelectedFlora("ALL");
+                    setSearchQuery("");
+                  }}
+                  className="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-gray-950 font-bold text-xs rounded-lg transition-colors"
+                >
+                  Reset All Filters
+                </button>
+              </div>
+            ) : (
+              /* Product Cards Grid: Strictly using database data with honey photos */
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                {filteredBatches.map((item) => {
+                  const isRetailer = item.seller.role === "RETAILER";
+                  const cleanPhone = item.seller.phone?.replace(/[^0-9+]/g, "") || "";
+                  const whatsappNumber = cleanPhone.replace("+", "");
+
+                  const productImage =
+                    item.imageUrl ||
+                    (item.packagingType === "WHOLESALE_BULK"
+                      ? "/products/wholesale-lot.jpg"
+                      : item.honeyType.toLowerCase().includes("forest")
+                      ? "/products/wild-forest.jpg"
+                      : item.honeyType.toLowerCase().includes("mustard")
+                      ? "/products/mustard.jpg"
+                      : item.honeyType.toLowerCase().includes("acacia")
+                      ? "/products/acacia.jpg"
+                      : "/products/multiflora.jpg");
+
+                  const whatsappMessage = `Hello ${item.seller.name}, I found your KVIC certified honey batch ${item.batchId} (${item.honeyType}) on HoneyChain Marketplace. I would like to inquire about purchasing.`;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-xl border border-gray-200 hover:border-amber-400 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden group p-4"
+                    >
+                      <div>
+                        {/* Top Badges */}
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span
+                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded tracking-wide uppercase flex items-center gap-1 ${
+                              isRetailer
+                                ? "bg-emerald-600 text-white"
+                                : "bg-amber-700 text-white"
+                            }`}
+                          >
+                            {isRetailer ? <Store className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                            <span>{isRetailer ? "Retail Store Bottle" : "Wholesale Bulk Stock"}</span>
+                          </span>
+
+                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>KVIC Certified</span>
+                          </span>
+                        </div>
+
+                        {/* Product Image Container */}
+                        <div className="relative w-full h-56 bg-gray-50 rounded-lg overflow-hidden flex items-center justify-center p-3 border border-gray-100 group-hover:bg-amber-50/20 transition-colors">
+                          <Image
+                            src={productImage}
+                            alt={item.honeyType}
+                            fill
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                            className="object-contain p-2 group-hover:scale-105 transition-transform duration-300"
+                            priority
+                          />
+
+                          {/* Pack Size Chip */}
+                          <div className="absolute bottom-2 left-2 bg-white/95 backdrop-blur-xs border border-gray-200 text-gray-800 text-[10px] font-bold px-2 py-0.5 rounded shadow-2xs">
+                            {item.packSizeLabel}
+                          </div>
+                        </div>
+
+                        {/* Product Details Block */}
+                        <div className="mt-3 space-y-2">
+                          {/* Batch ID Tag */}
+                          <div className="flex items-center justify-between text-[11px] text-gray-400 font-mono">
+                            <span>Batch: {item.batchId}</span>
+                            <span className="text-gray-600 font-bold">Qty: {item.quantity} KG</span>
+                          </div>
+
+                          {/* Title / Honey Type */}
+                          <h3 className="text-base font-extrabold text-gray-950 line-clamp-1 leading-snug group-hover:text-amber-800 transition-colors">
+                            {item.honeyType}
+                          </h3>
+
+                          {/* Location */}
+                          <p className="text-xs text-gray-500 line-clamp-1 flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                            <span>{item.location || "National KVIC Honey Registry"}</span>
+                          </p>
+
+                          {/* Lab Verification Strip from Database */}
+                          <div className="p-2.5 bg-gradient-to-r from-emerald-50 to-amber-50/50 border border-emerald-200/80 rounded-lg text-xs space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-emerald-900 flex items-center gap-1 text-[11px]">
+                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>FSSAI Lab Purity: PASSED</span>
+                              </span>
+                              <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                NMR Pure
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-[10.5px] text-gray-600 font-medium">
+                              <span>Moisture: {item.qualityMetric?.moisture ? `${item.qualityMetric.moisture}%` : "< 18%"}</span>
+                              <span>•</span>
+                              <span>C4 Sugar: Nil</span>
+                              <span>•</span>
+                              <span>Cold Filtered</span>
+                            </div>
+                          </div>
+
+                          {/* Current Custodian / Seller Info Box */}
+                          <div className="p-3 bg-amber-50/60 rounded-lg border border-amber-200/70 space-y-1.5">
+                            <div className="flex items-start justify-between">
+                              <div>
+                                <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
+                                  {isRetailer ? "Authorized Retailer" : "Certified Wholesaler"}
+                                </span>
+                                <h4 className="text-xs font-black text-gray-900 leading-tight mt-0.5">
+                                  {item.seller.name}
+                                </h4>
+                              </div>
+                              <span className="text-[9.5px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full shrink-0 flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Verified</span>
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-gray-600 line-clamp-1 flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-amber-700 shrink-0" />
+                              <span>{item.seller.location}</span>
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons: Pure WhatsApp & Direct Call logic */}
+                      <div className="mt-4 pt-3 border-t border-gray-100 space-y-2">
+                        {/* WhatsApp Buy / Order Button */}
+                        {whatsappNumber ? (
+                          <a
+                            href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full py-2.5 px-3 bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-2 shadow-xs"
+                            title="Chat on WhatsApp"
+                          >
+                            <MessageSquare className="w-4 h-4 fill-white" />
+                            <span>WhatsApp</span>
+                          </a>
+                        ) : null}
+
+                        {/* Call Store & Trace Grid */}
+                        <div className="grid grid-cols-2 gap-2">
+                          {item.seller.phone ? (
+                            <a
+                              href={`tel:${cleanPhone}`}
+                              className="py-1.5 px-2 bg-gray-50 hover:bg-gray-100 text-gray-800 font-bold text-[11px] rounded-lg border border-gray-300 transition-colors flex items-center justify-center gap-1"
+                              title={`Call ${item.seller.name}`}
+                            >
+                              <Phone className="w-3.5 h-3.5 text-gray-700" />
+                              <span>Call Seller</span>
+                            </a>
+                          ) : (
+                            <span className="py-1.5 px-2 bg-gray-100 text-gray-400 font-semibold text-[11px] rounded-lg text-center">
+                              No Phone
+                            </span>
+                          )}
+
+                          <Link
+                            href={`/trace/${item.batchId}`}
+                            className="py-1.5 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-[11px] rounded-lg transition-colors flex items-center justify-center gap-1 shadow-2xs"
+                            title="Verify Digital Passport"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Verify Trace</span>
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 5. KVIC Regulatory Compliance Notice */}
+        <div className="mt-12 bg-white rounded-xl border border-gray-200 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xs">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-800 shrink-0">
+              <Building2 className="w-5 h-5 text-amber-800" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-amber-950">
+              <h4 className="text-xs font-black text-gray-900">
                 KVIC Honey Mission Regulatory Standard (SIH PS ID: 26021)
               </h4>
-              <p className="text-xs text-amber-900/80 mt-0.5 max-w-2xl leading-relaxed">
+              <p className="text-[11px] text-gray-600 mt-0.5 max-w-2xl leading-relaxed">
                 Raw honey harvested directly from beekeeper hives is strictly prohibited from direct consumer sale until it completes standardized moisture reduction, cold filtration, and ISO/FSSAI accredited laboratory certification. Only authorized Wholesalers and Retailers are licensed for retail distribution.
               </p>
             </div>
           </div>
+
           <Link
             href="/"
-            className="shrink-0 px-4 py-2 bg-amber-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-sm"
+            className="shrink-0 px-3.5 py-1.5 bg-[#131921] hover:bg-gray-800 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs"
           >
             <span>Verify Honey on Home</span>
-            <ExternalLink className="w-3 h-3" />
+            <ExternalLink className="w-3 h-3 text-amber-400" />
           </Link>
         </div>
       </main>
