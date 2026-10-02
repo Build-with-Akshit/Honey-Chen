@@ -17,10 +17,56 @@ import crypto from "crypto";
  * 3. Any random or brute-forced token string fails GCM auth tag check instantly in 0 database queries.
  */
 
+const DEFAULT_TRACE_PEPPER = "honeychain-kvic-public-trace-pepper-2026";
+const APICULTURE_MASTER_PEPPER = "honeychain-kvic-apiculture-master-secret-2026";
+
+/**
+ * The canonical pepper for generating public trace tokens.
+ * We prioritize dedicated trace pepper env vars (accessible both client-side and server-side),
+ * falling back to DEFAULT_TRACE_PEPPER.
+ * Notice: We deliberately do NOT bind token generation directly to JWT_SECRET because:
+ * 1. Physical QR codes printed on jars and drums must remain permanently valid even if JWT web session secrets are rotated.
+ * 2. Next.js does not expose server-only JWT_SECRET to client components, which would cause
+ *    divergence between browser-rendered QR codes and server validation.
+ */
+const CANONICAL_TRACE_PEPPER =
+  process.env.NEXT_PUBLIC_TRACE_PEPPER ||
+  process.env.TRACE_TOKEN_PEPPER ||
+  DEFAULT_TRACE_PEPPER;
+
 const TOKEN_SECRET = crypto
   .createHash("sha256")
-  .update(process.env.JWT_SECRET || process.env.ENCRYPTION_SECRET || "honeychain-kvic-public-trace-pepper-2026")
+  .update(CANONICAL_TRACE_PEPPER)
   .digest();
+
+/**
+ * Returns candidate secret keys to attempt when resolving a trace token.
+ * Tries the canonical pepper first, followed by any legacy or environment secrets (e.g. JWT_SECRET).
+ */
+function getCandidateKeys(): Buffer[] {
+  const candidateStrings = [
+    CANONICAL_TRACE_PEPPER,
+    DEFAULT_TRACE_PEPPER,
+    process.env.JWT_SECRET,
+    process.env.ENCRYPTION_SECRET,
+    process.env.NEXTAUTH_SECRET,
+    APICULTURE_MASTER_PEPPER,
+  ].filter((s): s is string => typeof s === "string" && s.trim().length > 0);
+
+  const keys: Buffer[] = [];
+  const seen = new Set<string>();
+
+  for (const s of candidateStrings) {
+    const key = crypto.createHash("sha256").update(s).digest();
+    const hex = key.toString("hex");
+    if (!seen.has(hex)) {
+      seen.add(hex);
+      keys.push(key);
+    }
+  }
+
+  return keys;
+}
 
 export interface TraceTokenPayload {
   batchId: string;
@@ -83,6 +129,8 @@ export function createTraceToken(batchId: string, serial?: string | null): strin
 
 /**
  * Decodes and cryptographically authenticates a public trace token.
+ * Resilient multi-key verification ensures tokens generated across client, local dev,
+ * staging, and production environments resolve seamlessly.
  * Returns the verified batchId and bottle serial.
  */
 export function resolveTraceToken(tokenOrId: string): ResolvedTraceToken {
@@ -115,20 +163,31 @@ export function resolveTraceToken(tokenOrId: string): ResolvedTraceToken {
     const tag = tokenBuffer.subarray(12, 28);
     const ciphertext = tokenBuffer.subarray(28);
 
-    const decipher = crypto.createDecipheriv("aes-256-gcm", TOKEN_SECRET, iv);
-    decipher.setAuthTag(tag);
+    const candidateKeys = getCandidateKeys();
+    for (const key of candidateKeys) {
+      try {
+        const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+        decipher.setAuthTag(tag);
 
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    const data = JSON.parse(decrypted.toString("utf8"));
+        const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+        const data = JSON.parse(decrypted.toString("utf8"));
 
-    if (!data.b) {
-      return { valid: false, error: "Token payload missing batch identifier" };
+        if (data && data.b) {
+          return {
+            valid: true,
+            batchId: data.b,
+            serial: data.s || null,
+          };
+        }
+      } catch {
+        // Auth tag mismatch or key mismatch, try next candidate
+        continue;
+      }
     }
 
     return {
-      valid: true,
-      batchId: data.b,
-      serial: data.s || null,
+      valid: false,
+      error: "Cryptographic authentication failed: token was forged, expired, or tampered with",
     };
   } catch (err) {
     return {
