@@ -332,15 +332,6 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                       <span>Audit Ledger</span>
                       <ExternalLink size={12} />
                     </Link>
-                    <Link
-                      href={`/trace/${encodeURIComponent(batchId)}`}
-                      target="_blank"
-                      className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                      title="View full blockchain trace & audit report"
-                    >
-                      <span>Public Trace</span>
-                      <ExternalLink size={12} />
-                    </Link>
                   </div>
                 </div>
 

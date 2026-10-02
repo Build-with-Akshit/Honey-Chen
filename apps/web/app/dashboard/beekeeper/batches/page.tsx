@@ -557,17 +557,6 @@ export default function BeekeeperBatchesPage() {
                         <span>Audit Ledger</span>
                         <ExternalLink size={12} />
                       </Link>
-
-                      {/* Public Trace Link */}
-                      <Link
-                        href={`/trace/${batch.traceToken || batch.batchId || batch.id}`}
-                        target="_blank"
-                        className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                        title="Preview how this raw batch appears in the public trace ledger"
-                      >
-                        <span>Public Trace</span>
-                        <ExternalLink size={12} />
-                      </Link>
                     </div>
                   </div>
 
@@ -688,11 +677,11 @@ export default function BeekeeperBatchesPage() {
                       Done
                     </button>
                     <Link
-                      href={`/trace/${transferSuccess.batchId}`}
+                      href={`/verify/${transferSuccess.batchId}`}
                       target="_blank"
-                      className="inline-flex items-center justify-center gap-1 text-[11px] text-amber-700 hover:text-amber-900 font-medium"
+                      className="inline-flex items-center justify-center gap-1 text-[11px] text-purple-700 hover:text-purple-900 font-medium"
                     >
-                      <span>View trace</span>
+                      <span>View audit ledger</span>
                       <ExternalLink size={11} />
                     </Link>
                   </div>
@@ -1056,15 +1045,7 @@ export default function BeekeeperBatchesPage() {
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
-              <Link
-                href={`/trace/${drumTagModal.batch.traceToken || drumTagModal.batch.batchId || drumTagModal.batch.id}`}
-                target="_blank"
-                className="text-xs text-amber-700 hover:text-amber-900 font-semibold inline-flex items-center gap-1"
-              >
-                <span>Public Trace</span>
-                <ExternalLink size={12} />
-              </Link>
+            <div className="p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2">
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {

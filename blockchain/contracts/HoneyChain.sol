@@ -100,6 +100,13 @@ contract HoneyChain is AccessControl {
         string lastLocation;        // GPS coordinates / location of latest scan
     }
 
+    /// @dev On-chain custody record for an individual bottle
+    struct BottleCustody {
+        address currentOwner;       // Current custodian of this bottle
+        uint256 transferCount;      // Number of times ownership changed
+        uint256 lastTransferTime;   // Timestamp of last custody change
+    }
+
     // ─── State ───────────────────────────────────────────────────────────
     mapping(string => HoneyBatch) private batches;
     mapping(string => SupplyChainEvent[]) private supplyChainHistory;
@@ -107,6 +114,9 @@ contract HoneyChain is AccessControl {
     mapping(string => mapping(string => BottleScanRecord)) public bottleScans;
     mapping(string => bool) private batchExists;
     mapping(address => string) public participantNames;
+
+    /// @dev Bottle-level custody: batchId => bottleSerial => BottleCustody
+    mapping(string => mapping(string => BottleCustody)) public bottleCustody;
 
     uint256 public totalBatches;
 
@@ -200,6 +210,15 @@ contract HoneyChain is AccessControl {
         uint256 timestamp
     );
 
+    /// @dev Emitted when one or more serialized bottles are transferred to a new custodian
+    event BottlesTransferred(
+        address indexed from,
+        address indexed to,
+        uint256 bottleCount,
+        bytes32 transferDataHash,
+        uint256 timestamp
+    );
+
     // ─── Custom Errors ───────────────────────────────────────────────────
     error BatchAlreadyExists(string batchId);
     error BatchNotFound(string batchId);
@@ -224,6 +243,8 @@ contract HoneyChain is AccessControl {
     error InvalidStageProgression(BatchStatus currentStatus, SupplyChainStage requestedStage);
     error InvalidRecipient();
     error TransferStillPending(string batchId);
+    error BottleTransferLengthMismatch();
+    error NotBottleOwner(string batchId, string bottleSerial, address caller);
 
     // ─── Modifiers ───────────────────────────────────────────────────────
 
@@ -409,6 +430,16 @@ contract HoneyChain is AccessControl {
             processor: msg.sender,
             isPackaged: true
         });
+
+        // Initialize on-chain bottle custody: all bottles start owned by the processor
+        for (uint256 i = 0; i < totalUnits; i++) {
+            string memory serial = _uintToSerialPadded(i + 1);
+            bottleCustody[batchId][serial] = BottleCustody({
+                currentOwner: msg.sender,
+                transferCount: 0,
+                lastTransferTime: block.timestamp
+            });
+        }
 
         // FIX: Status → Packaged (was incorrectly set to Processing before)
         batch.status = BatchStatus.Packaged;
@@ -822,6 +853,98 @@ contract HoneyChain is AccessControl {
      */
     function doesBatchExist(string calldata batchId) external view returns (bool) {
         return batchExists[batchId];
+    }
+
+    // ─── Bottle-Level Custody Transfer ───────────────────────────────────
+
+    /**
+     * @dev Transfer custody of multiple bottles (from potentially different batches)
+     *      to a new owner in a SINGLE transaction.
+     *      Validates each bottle's current on-chain owner matches msg.sender.
+     * @param batchIds Array of parent batch IDs (one per bottle)
+     * @param bottleSerials Array of bottle serial numbers (parallel to batchIds)
+     * @param recipient Address of the new custodian
+     * @param transferDataHash Hash of off-chain transfer metadata (notes, invoice, etc.)
+     */
+    function transferBottles(
+        string[] calldata batchIds,
+        string[] calldata bottleSerials,
+        address recipient,
+        bytes32 transferDataHash
+    ) external {
+        if (batchIds.length != bottleSerials.length) revert BottleTransferLengthMismatch();
+        if (batchIds.length == 0) revert InvalidQuantity();
+        if (recipient == address(0)) revert InvalidRecipient();
+
+        // Recipient must be a registered participant
+        if (
+            !hasRole(BEEKEEPER_ROLE, recipient) &&
+            !hasRole(PROCESSOR_ROLE, recipient) &&
+            !hasRole(LAB_ROLE, recipient) &&
+            !hasRole(DISTRIBUTOR_ROLE, recipient) &&
+            !hasRole(RETAILER_ROLE, recipient) &&
+            !hasRole(DEFAULT_ADMIN_ROLE, recipient)
+        ) {
+            revert NotRegisteredParticipant(recipient);
+        }
+
+        for (uint256 i = 0; i < batchIds.length; i++) {
+            string calldata bId = batchIds[i];
+            string calldata serial = bottleSerials[i];
+
+            if (!batchExists[bId]) revert BatchNotFound(bId);
+            if (!packagingRecords[bId].isPackaged) revert BatchNotPackaged(bId);
+
+            BottleCustody storage custody = bottleCustody[bId][serial];
+            // Bottle must have been initialized (owner != address(0))
+            // and caller must be the current owner
+            if (custody.currentOwner != msg.sender) {
+                revert NotBottleOwner(bId, serial, msg.sender);
+            }
+
+            // Transfer custody on-chain
+            custody.currentOwner = recipient;
+            custody.transferCount += 1;
+            custody.lastTransferTime = block.timestamp;
+        }
+
+        emit BottlesTransferred(
+            msg.sender,
+            recipient,
+            batchIds.length,
+            transferDataHash,
+            block.timestamp
+        );
+    }
+
+    /**
+     * @dev Get bottle custody info (current owner, transfer count, last transfer time)
+     */
+    function getBottleCustody(
+        string calldata batchId,
+        string calldata bottleSerial
+    ) external view returns (
+        address currentOwner,
+        uint256 transferCount,
+        uint256 lastTransferTime
+    ) {
+        BottleCustody storage custody = bottleCustody[batchId][bottleSerial];
+        return (custody.currentOwner, custody.transferCount, custody.lastTransferTime);
+    }
+
+    // ─── Internal Helpers ────────────────────────────────────────────────
+
+    /**
+     * @dev Converts a uint to a zero-padded 4-digit serial string (e.g. 1 → "0001")
+     */
+    function _uintToSerialPadded(uint256 value) internal pure returns (string memory) {
+        if (value == 0) return "0000";
+        bytes memory digits = new bytes(4);
+        for (uint256 i = 4; i > 0; i--) {
+            digits[i - 1] = bytes1(uint8(48 + (value % 10)));
+            value /= 10;
+        }
+        return string(digits);
     }
 
 }

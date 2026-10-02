@@ -68,7 +68,7 @@ export async function GET(
             message:
               "To prevent counterfeit sticker cloning and sequential scraping, consumer provenance requires scanning the authentic physical QR code on the bottle.",
             verifyUrl: `/verify/${rawParam}`,
-            secureTokenUrl: `/trace/${generatedSecureToken}`,
+            secureTokenUrl: `/trace/bottle/${generatedSecureToken}`,
             generatedToken: generatedSecureToken,
           },
           { status: 403 }

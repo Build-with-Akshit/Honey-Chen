@@ -87,23 +87,57 @@ export async function POST(
 
     const finalTxHash = clientTxHash;
 
-    // Persist bottle units to database
+    // Persist bottle units to database with custody tracking
     // Delete previous bottles if repackaging to avoid unique constraint conflict on [batchId, serial]
     if (effectiveBottles && Array.isArray(effectiveBottles) && effectiveBottles.length > 0) {
+      // Clean up any previous packaging attempt
+      await prisma.bottleCustodyEvent.deleteMany({
+        where: { bottle: { batchId: batch.id } },
+      });
       await prisma.bottleUnit.deleteMany({
         where: { batchId: batch.id },
       });
 
-      await prisma.bottleUnit.createMany({
-        data: effectiveBottles.map((b: { serial: string; secret?: string }) => ({
+      // Generate cryptographic trace tokens for each bottle (non-guessable)
+      const { randomBytes } = await import("crypto");
+
+      const bottleData = effectiveBottles.map((b: { serial: string; secret?: string }) => {
+        const serial = b.serial.padStart(4, "0");
+        const traceToken = randomBytes(32).toString("hex"); // 64-char hex, impossible to predict
+        return {
           batchId: batch.id,
-          serial: b.serial.padStart(4, "0"),
+          serial,
           secret: b.secret || "",
           status: "MINTED",
           scannedCount: 0,
-        })),
+          currentOwnerId: user!.id, // Processor who packaged owns all bottles initially
+          traceToken,
+        };
       });
+
+      await prisma.bottleUnit.createMany({ data: bottleData });
+
+      // Create initial PACKAGED custody events for all bottles
+      const createdBottles = await prisma.bottleUnit.findMany({
+        where: { batchId: batch.id },
+        select: { id: true, serial: true },
+      });
+
+      if (createdBottles.length > 0) {
+        await prisma.bottleCustodyEvent.createMany({
+          data: createdBottles.map((bottle) => ({
+            bottleId: bottle.id,
+            fromUserId: null, // No previous owner — just minted
+            toUserId: user!.id,
+            action: "PACKAGED",
+            txHash: finalTxHash,
+            notes: `Bottle #${bottle.serial} packaged from batch ${batch.batchId}`,
+            timestamp: new Date(),
+          })),
+        });
+      }
     }
+
 
     // Log the PACKED supply chain event in Supabase
     await prisma.supplyChainEvent.create({

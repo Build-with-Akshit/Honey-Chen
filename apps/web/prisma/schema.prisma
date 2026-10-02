@@ -27,6 +27,11 @@ model User {
   aiChats      AiEncryptedChat[]
   aiSessions   AiChatSession[]
 
+  // Bottle-level custody relations
+  ownedBottles       BottleUnit[]          @relation("BottleOwner")
+  bottleCustodyFrom  BottleCustodyEvent[]  @relation("CustodyFrom")
+  bottleCustodyTo    BottleCustodyEvent[]  @relation("CustodyTo")
+
   @@map("users")
 }
 
@@ -243,18 +248,48 @@ model BottleUnit {
   batchId       Int       @map("batch_id")
   serial        String    @map("serial") @db.VarChar(20) // e.g. "0001" within the batch
   secret        String?   @default("") @map("secret") @db.VarChar(16) // legacy column kept optional
-  status        String    @default("MINTED") @db.VarChar(10) // MINTED | SOLD | FLAGGED
+  status        String    @default("MINTED") @db.VarChar(20) // MINTED | IN_CUSTODY | SOLD | FLAGGED
   scannedCount  Int       @default(0) @map("scanned_count")
   lastScannedAt DateTime? @map("last_scanned_at")
   merkleProof   Json?     @map("merkle_proof")  // Stored Merkle audit path for on-chain verification
   leafHash      String?   @map("leaf_hash") @db.VarChar(66) // keccak256 leaf for this bottle
   createdAt     DateTime  @default(now()) @map("created_at")
 
-  batch HoneyBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  // Bottle-level custody tracking
+  currentOwnerId Int?     @map("current_owner_id")
+  currentOwner   User?    @relation("BottleOwner", fields: [currentOwnerId], references: [id])
+
+  // Cryptographic non-guessable trace token for QR-scan-only access
+  traceToken     String?  @unique @map("trace_token") @db.VarChar(64)
+
+  batch          HoneyBatch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  custodyEvents  BottleCustodyEvent[]
 
   @@unique([batchId, serial], map: "uq_bottle_batch_serial")
   @@index([secret], map: "idx_bottle_units_secret")
+  @@index([currentOwnerId], map: "idx_bottle_units_owner")
+  @@index([traceToken], map: "idx_bottle_units_trace_token")
   @@map("bottle_units")
+}
+
+/// Tracks every custody change for an individual bottle across the supply chain
+model BottleCustodyEvent {
+  id         Int      @id @default(autoincrement())
+  bottleId   Int      @map("bottle_id")
+  fromUserId Int?     @map("from_user_id")
+  toUserId   Int      @map("to_user_id")
+  action     String   @db.VarChar(20) // PACKAGED | TRANSFERRED | SOLD | FLAGGED
+  txHash     String?  @map("tx_hash") @db.VarChar(66)
+  notes      String?
+  timestamp  DateTime @default(now())
+
+  bottle   BottleUnit @relation(fields: [bottleId], references: [id], onDelete: Cascade)
+  fromUser User?      @relation("CustodyFrom", fields: [fromUserId], references: [id])
+  toUser   User       @relation("CustodyTo", fields: [toUserId], references: [id])
+
+  @@index([bottleId], map: "idx_bottle_custody_bottle")
+  @@index([toUserId], map: "idx_bottle_custody_to_user")
+  @@map("bottle_custody_events")
 }
 
 /// Directed Acyclic Graph (DAG) node representing a single supply-chain event.

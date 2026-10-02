@@ -93,6 +93,11 @@
   },
   {
     "inputs": [],
+    "name": "BottleTransferLengthMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "InvalidBatchId",
     "type": "error"
   },
@@ -206,6 +211,27 @@
       }
     ],
     "name": "NotBatchOwner",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "bottleSerial",
+        "type": "string"
+      },
+      {
+        "internalType": "address",
+        "name": "caller",
+        "type": "address"
+      }
+    ],
+    "name": "NotBottleOwner",
     "type": "error"
   },
   {
@@ -441,6 +467,43 @@
       }
     ],
     "name": "BottleScanned",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "from",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "to",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "bottleCount",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "transferDataHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "timestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "BottlesTransferred",
     "type": "event"
   },
   {
@@ -876,6 +939,40 @@
         "type": "string"
       }
     ],
+    "name": "bottleCustody",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "currentOwner",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "transferCount",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "lastTransferTime",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "",
+        "type": "string"
+      }
+    ],
     "name": "bottleScans",
     "outputs": [
       {
@@ -1106,6 +1203,40 @@
         "internalType": "struct HoneyChain.SupplyChainEvent[]",
         "name": "",
         "type": "tuple[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string",
+        "name": "batchId",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "bottleSerial",
+        "type": "string"
+      }
+    ],
+    "name": "getBottleCustody",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "currentOwner",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "transferCount",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "lastTransferTime",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -1566,6 +1697,34 @@
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "string[]",
+        "name": "batchIds",
+        "type": "string[]"
+      },
+      {
+        "internalType": "string[]",
+        "name": "bottleSerials",
+        "type": "string[]"
+      },
+      {
+        "internalType": "address",
+        "name": "recipient",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "transferDataHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "transferBottles",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {

@@ -37,6 +37,8 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
+  QrCode,
+  ArrowRight,
 } from "lucide-react";
 
 // ── Batch Status Helpers ──
@@ -997,10 +999,10 @@ function BottlingStudioModal({
         ) : (
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             {displayJars.map((jar: any, idx: number) => {
-              const jarToken = jar.traceToken || batch.traceToken;
-              const jarUrl = jarToken
-                ? `${origin}/trace/${jarToken}${jar.serial ? `?j=${jar.serial}` : ""}`
-                : `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
+              const token = jar.traceToken || batch.traceToken;
+              const jarUrl = token
+                ? `${origin}/trace/bottle/${token}`
+                : `${origin}/trace/bottle/${batch.batchId}?j=${jar.serial}`;
               return (
                 <div
                   key={jar.serial || idx}
@@ -1196,7 +1198,7 @@ export function BatchTable({
               </span>
             </div>
 
-            {/* Action Toolbar: Accept Intake -> Reject -> Verify QR -> Public Trace */}
+            {/* Action Toolbar: Accept Intake -> Reject -> Verify QR */}
             {showActions && (
               <div className="flex flex-wrap items-center gap-2 mb-2.5">
                 {/* 1. Accept Intake & Reject (when pending transfer for me) */}
@@ -1334,17 +1336,6 @@ export function BatchTable({
                   title="View uncollapsed cryptographic audit ledger"
                 >
                   <span>Audit Ledger</span>
-                  <ExternalLink size={12} />
-                </Link>
-
-                {/* Public Trace Link */}
-                <Link
-                  href={`/trace/${batch.traceToken || encodeURIComponent(batch.batchId || batch.id)}`}
-                  target="_blank"
-                  className="px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                  title="View consumer provenance journey"
-                >
-                  <span>Public Trace</span>
                   <ExternalLink size={12} />
                 </Link>
               </div>
@@ -1516,17 +1507,6 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
                 <span>🛡️</span>
                 <span>Audit Ledger</span>
               </button>
-              <button
-                onClick={() => {
-                  const target = processed.find((b) => b.batchId === selectedBatchId);
-                  if (selectedBatchId) window.open(`/trace/${target?.traceToken || encodeURIComponent(selectedBatchId)}`, "_blank");
-                }}
-                className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                title="View Consumer Provenance Trace"
-              >
-                <span>🔍</span>
-                <span>Public Trace</span>
-              </button>
             </div>
           </div>
         )}
@@ -1570,6 +1550,50 @@ function PackagedInventoryPage({
   const [bottlingModalBatch, setBottlingModalBatch] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<"in_facility" | "dispatched" | "all">("in_facility");
 
+  // Bottle-level inventory and live custody data from /api/bottles/inventory
+  const [bottleInventory, setBottleInventory] = useState<any[]>([]);
+  const [recipients, setRecipients] = useState<any[]>([]);
+  const [loadingInventory, setLoadingInventory] = useState<boolean>(true);
+
+  // Selected bottles for multi-unit or single transfer
+  const [selectedBottleIds, setSelectedBottleIds] = useState<number[]>([]);
+
+  // Transfer Modal State
+  const [transferModalOpen, setTransferModalOpen] = useState<boolean>(false);
+  const [bottlesToTransfer, setBottlesToTransfer] = useState<any[]>([]);
+  const [selectedRecipientId, setSelectedRecipientId] = useState<number | null>(null);
+  const [transferType, setTransferType] = useState<"CUSTODY" | "SALE">("CUSTODY");
+  const [transferNotes, setTransferNotes] = useState<string>("");
+  const [isTransferring, setIsTransferring] = useState<boolean>(false);
+  const [transferStep, setTransferStep] = useState<"SELECT" | "CONFIRM">("SELECT");
+
+  // Single Bottle QR Preview Modal
+  const [qrModalBottle, setQrModalBottle] = useState<any | null>(null);
+
+  // Fetch live bottle inventory from database
+  const loadBottleInventory = async () => {
+    try {
+      setLoadingInventory(true);
+      const res = await fetch("/api/bottles/inventory", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setBottleInventory(data.bottlesInCustody || []);
+        setRecipients(data.recipients || []);
+        if (data.recipients && data.recipients.length > 0 && !selectedRecipientId) {
+          setSelectedRecipientId(data.recipients[0].id);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load bottle inventory:", err);
+    } finally {
+      setLoadingInventory(false);
+    }
+  };
+
+  useEffect(() => {
+    loadBottleInventory();
+  }, []);
+
   // In-facility packaged batches owned by this processor, ready for dispatch
   const readyBatches = batches.filter((b) =>
     (b.status === "PACKED" || b.status === "PACKAGED" || (Array.isArray(b.bottleUnits) && b.bottleUnits.length > 0)) &&
@@ -1597,6 +1621,107 @@ function PackagedInventoryPage({
   const totalBottlesInStock = readyBatches.reduce((acc, b) => acc + (b.bottleUnits?.length || 0), 0);
   const totalVolumeInStockKg = readyBatches.reduce((acc, b) => acc + Number(b.quantityKg || b.quantity || 0), 0);
 
+  // Helper to toggle bottle selection
+  const toggleBottleSelection = (bottleId: number) => {
+    setSelectedBottleIds((prev) =>
+      prev.includes(bottleId) ? prev.filter((id) => id !== bottleId) : [...prev, bottleId]
+    );
+  };
+
+  // Helper to select all in-facility bottles for a specific batch
+  const toggleSelectBatchBottles = (batchBottles: any[]) => {
+    const availableIds = batchBottles
+      .filter((b) => !b.currentOwnerId || b.currentOwnerId === user.id)
+      .map((b) => b.id);
+    const allSelected = availableIds.every((id) => selectedBottleIds.includes(id));
+
+    if (allSelected) {
+      setSelectedBottleIds((prev) => prev.filter((id) => !availableIds.includes(id)));
+    } else {
+      setSelectedBottleIds((prev) => Array.from(new Set([...prev, ...availableIds])));
+    }
+  };
+
+  // Open transfer modal for specific bottles
+  const openTransferModalForBottles = (targetBottles: any[]) => {
+    setBottlesToTransfer(targetBottles);
+    setTransferStep("SELECT");
+    setTransferNotes("");
+    if (recipients.length > 0 && !selectedRecipientId) {
+      setSelectedRecipientId(recipients[0].id);
+    }
+    setTransferModalOpen(true);
+  };
+
+  // Execute Bottle Transfer
+  const handleExecuteTransfer = async () => {
+    if (!selectedRecipientId || bottlesToTransfer.length === 0) return;
+
+    const recipient = recipients.find((r) => r.id === selectedRecipientId);
+    if (!recipient) return;
+
+    setIsTransferring(true);
+    let onChainTxHash: string | null = null;
+
+    try {
+      // 1. If MetaMask is connected and recipient has wallet, attempt on-chain transfer
+      if (typeof window !== "undefined" && (window as any).ethereum && recipient.walletAddress) {
+        try {
+          const { getContractWithSigner } = await import("@/lib/blockchain");
+          const contract = await getContractWithSigner();
+
+          const batchIds = bottlesToTransfer.map((b) => b.batch?.batchId || b.batchId);
+          const serials = bottlesToTransfer.map((b) => b.serial);
+          const dataHash = "0x" + "0".repeat(64); // Transfer manifest hash
+
+          const tx = await contract.transferBottles(
+            batchIds,
+            serials,
+            recipient.walletAddress.toLowerCase(),
+            dataHash
+          );
+          await tx.wait();
+          onChainTxHash = tx.hash;
+        } catch (bcErr: any) {
+          console.warn("[BottleTransfer] On-chain notice:", bcErr?.message || bcErr);
+        }
+      }
+
+      // 2. Call backend transfer API
+      const res = await fetch("/api/bottles/transfer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bottleIds: bottlesToTransfer.map((b) => b.id),
+          toUserId: selectedRecipientId,
+          notes: transferNotes || `Custody transferred to ${recipient.name} (${transferType})`,
+          txHash: onChainTxHash,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to transfer bottles.");
+      }
+
+      const result = await res.json();
+      alert(`✅ ${result.message || `Transferred ${bottlesToTransfer.length} bottle(s) to ${recipient.name} successfully!`}`);
+
+      // Clear selections & reload
+      setSelectedBottleIds((prev) => prev.filter((id) => !bottlesToTransfer.map((b) => b.id).includes(id)));
+      setTransferModalOpen(false);
+      await loadBottleInventory();
+      onRefresh();
+    } catch (err: any) {
+      console.error("Transfer error:", err);
+      alert(`❌ Transfer failed: ${err.message}`);
+    } finally {
+      setIsTransferring(false);
+    }
+  };
+
+  const selectedRecipient = recipients.find((r) => r.id === selectedRecipientId);
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -1611,11 +1736,14 @@ function PackagedInventoryPage({
               </span>
             </div>
             <p className="text-gray-500 text-xs">
-              Retail honey bottles serialized with anti-counterfeit QR seals and anchored on the Sepolia blockchain. Manage stock, print stickers, and initiate custody transfer to certified distributors.
+              Retail honey bottles serialized with anti-counterfeit QR seals and anchored on the Sepolia blockchain. Manage stock, print stickers, and initiate flexible bottle-wise custody transfer to certified distributors.
             </p>
           </div>
           <button
-            onClick={onRefresh}
+            onClick={() => {
+              loadBottleInventory();
+              onRefresh();
+            }}
             className="self-start sm:self-auto px-3 py-1.5 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1707,51 +1835,73 @@ function PackagedInventoryPage({
           )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {displayedBatches.map((batch) => {
-            const bottles = batch.bottleUnits || [];
-            const bottleCount = bottles.length;
-            const isDispatched = !readyBatches.some((b) => b.batchId === batch.batchId);
+            // Find live bottles from bottleInventory state, falling back to batch.bottleUnits
+            const bottles =
+              batch.bottleUnits && batch.bottleUnits.length > 0
+                ? batch.bottleUnits.map((bu: any) => {
+                    const live = bottleInventory.find((b) => b.id === bu.id);
+                    return live || bu;
+                  })
+                : [];
+
+            const totalUnits = bottles.length;
+            const inFacilityBottles = bottles.filter((b: any) => !b.currentOwnerId || b.currentOwnerId === user.id);
+            const dispatchedBottles = bottles.filter((b: any) => b.currentOwnerId && b.currentOwnerId !== user.id);
+
+            const batchSelectedIds = bottles.filter((b: any) => selectedBottleIds.includes(b.id)).map((b: any) => b.id);
+            const allBatchSelected = inFacilityBottles.length > 0 && inFacilityBottles.every((b: any) => selectedBottleIds.includes(b.id));
+
+            const firstBottle = bottles[0];
+            const sampleTraceToken = firstBottle?.traceToken || batch.traceToken;
 
             return (
               <div
                 key={batch.id || batch.batchId}
-                className="bg-white rounded-2xl border border-emerald-100 shadow-xs hover:border-emerald-300 transition-all p-5"
+                className="bg-white rounded-2xl border border-emerald-200/90 shadow-sm hover:border-emerald-300 transition-all p-5 sm:p-6 space-y-4"
               >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-                  <div className="space-y-1">
+                {/* Batch Top Info */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-gray-100">
+                  <div className="space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-extrabold text-sm text-gray-900 bg-gray-100 px-2 py-0.5 rounded-lg border border-gray-200">
+                      <span className="font-mono font-extrabold text-sm text-gray-900 bg-gray-100 px-2.5 py-0.5 rounded-lg border border-gray-200">
                         {batch.batchId}
                       </span>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                        {batch.honeyType || "Multiflora Honey"}
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                        {batch.honeyType || "Wild Himalayan Multifloral"}
                       </span>
-                      {isDispatched ? (
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 flex items-center gap-1">
-                          <Truck className="w-3 h-3" />
-                          <span>Dispatched to Distributor</span>
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>Finished Goods (In Stock)</span>
-                        </span>
-                      )}
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>Finished Goods (In Stock)</span>
+                      </span>
                     </div>
-                    <p className="text-xs text-gray-500">
-                      Origin: <span className="font-medium text-gray-700">{batch.location || "Apiary Location"}</span> • Harvest Date: <span className="font-medium text-gray-700">{batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString() : "—"}</span>
+                    <p className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap">
+                      <span>Origin:</span>
+                      <span className="font-semibold text-gray-700">{batch.location || batch.originLocation || "Ramnagar Forest Apiary Cluster, Nainital"}</span>
+                      <span>•</span>
+                      <span>Harvest:</span>
+                      <span className="font-semibold text-gray-700">{batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString() : "—"}</span>
                     </p>
                   </div>
 
-                  {/* Packaging Specification Chips */}
+                  {/* Distribution Metrics */}
                   <div className="flex items-center gap-3 text-xs flex-wrap">
                     <div className="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
                       <span className="text-[10px] font-semibold text-emerald-700 block uppercase">Bottle Yield</span>
                       <span className="font-bold text-emerald-950">
-                        {bottleCount > 0 ? `${bottleCount} Serialized Bottles` : `${batch.quantityKg || batch.quantity} KG`}
+                        {totalUnits} Serialized Bottles
                       </span>
                     </div>
+
+                    <div className="bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+                      <span className="text-[10px] font-semibold text-amber-700 block uppercase">Distribution</span>
+                      <span className="font-bold text-amber-950">
+                        {inFacilityBottles.length}/{totalUnits} In Facility
+                        {dispatchedBottles.length > 0 && ` • ${dispatchedBottles.length} Dispatched`}
+                      </span>
+                    </div>
+
                     {batch.merkleRoot && (
                       <div className="bg-purple-50 border border-purple-200 px-3 py-1.5 rounded-xl" title={batch.merkleRoot}>
                         <span className="text-[10px] font-semibold text-purple-700 block uppercase">Merkle Root</span>
@@ -1763,34 +1913,127 @@ function PackagedInventoryPage({
                   </div>
                 </div>
 
-                {/* Serialized Bottles Strip */}
-                {bottles.length > 0 && (
-                  <div className="py-3 border-b border-gray-100">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-                      Serialized Unit Inventory ({bottles.length} Units Sealed)
-                    </span>
-                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
-                      {bottles.map((b: any, idx: number) => (
-                        <div
-                          key={b.serial || idx}
-                          className="px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-center shrink-0 hover:bg-amber-50 hover:border-amber-300 transition-colors"
+                {/* ── BOTTLE INVENTORY UNIT TABLE / GRID (INDIVIDUAL UNIT TRACKING) ── */}
+                <div className="bg-stone-50/70 rounded-2xl border border-gray-200/80 p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-200/60">
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-800 select-none">
+                        <input
+                          type="checkbox"
+                          checked={allBatchSelected}
+                          onChange={() => toggleSelectBatchBottles(bottles)}
+                          disabled={inFacilityBottles.length === 0}
+                          className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 border-gray-300 cursor-pointer disabled:opacity-50"
+                        />
+                        <span>Select Bottles</span>
+                      </label>
+                      <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md">
+                        Selected: {batchSelectedIds.length}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {batchSelectedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const selectedUnits = bottles.filter((b: any) => batchSelectedIds.includes(b.id));
+                            openTransferModalForBottles(selectedUnits);
+                          }}
+                          className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                         >
-                          <span className="text-[10px] font-mono font-bold text-gray-800 block">
-                            #{b.serial}
-                          </span>
-                          <span className="text-[9px] text-emerald-700 font-semibold block">
-                            ✓ {b.status || "MINTED"}
-                          </span>
-                        </div>
-                      ))}
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>Transfer Selected ({batchSelectedIds.length})</span>
+                        </button>
+                      )}
                     </div>
                   </div>
-                )}
 
-                {/* Action Buttons Row */}
-                <div className="pt-3 flex flex-wrap items-center justify-between gap-3">
+                  {/* Bottle Units Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+                    {bottles.map((b: any) => {
+                      const isSelected = selectedBottleIds.includes(b.id);
+                      const isInFacility = !b.currentOwnerId || b.currentOwnerId === user.id;
+                      const ownerName = b.currentOwner?.name || (isInFacility ? "Facility" : "Distributor");
+
+                      return (
+                        <div
+                          key={b.id || b.serial}
+                          className={`p-3 rounded-xl border transition-all text-xs space-y-2 select-none ${
+                            isSelected
+                              ? "bg-amber-50/90 border-amber-400 shadow-2xs"
+                              : isInFacility
+                              ? "bg-white border-gray-200 hover:border-amber-300"
+                              : "bg-gray-100/70 border-gray-200 opacity-80"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <label className="flex items-center gap-2 cursor-pointer font-bold text-gray-900">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleBottleSelection(b.id)}
+                                disabled={!isInFacility}
+                                className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500 border-gray-300 cursor-pointer disabled:opacity-40"
+                              />
+                              <span className="font-mono text-sm text-stone-900">#{b.serial}</span>
+                            </label>
+
+                            <span
+                              className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
+                                isInFacility
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-blue-100 text-blue-800"
+                              }`}
+                            >
+                              {isInFacility ? "In Facility" : "Dispatched"}
+                            </span>
+                          </div>
+
+                          <div className="text-[10px] text-gray-500 space-y-0.5">
+                            <div className="flex items-center justify-between">
+                              <span>Status:</span>
+                              <span className="font-semibold text-emerald-700">✓ {b.status || "MINTED"}</span>
+                            </div>
+                            <div className="flex items-center justify-between truncate">
+                              <span>Custodian:</span>
+                              <span className="font-semibold text-gray-700 truncate max-w-[100px]">{ownerName}</span>
+                            </div>
+                          </div>
+
+                          {/* Quick Actions for this bottle */}
+                          <div className="pt-1.5 flex items-center justify-between gap-1 border-t border-gray-100 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setQrModalBottle({ ...b, batchId: batch.batchId })}
+                              className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 font-bold transition-all flex items-center gap-1 cursor-pointer"
+                              title="View individual bottle QR seal"
+                            >
+                              <QrCode className="w-3 h-3 text-amber-600" />
+                              <span>View</span>
+                            </button>
+
+                            {isInFacility && (
+                              <button
+                                type="button"
+                                onClick={() => openTransferModalForBottles([{ ...b, batch }])}
+                                className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold transition-all flex items-center gap-1 cursor-pointer"
+                                title="Transfer this unit"
+                              >
+                                <Truck className="w-3 h-3 text-amber-700" />
+                                <span>Transfer</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Batch Footer Action Buttons */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* View Bottles & Print Button */}
                     <button
                       type="button"
                       onClick={() => setBottlingModalBatch(batch)}
@@ -1801,14 +2044,20 @@ function PackagedInventoryPage({
                       <span>View Bottles & Print Labels</span>
                     </button>
 
-                    {/* Dispatch to Distributor (Only if in facility) */}
-                    {!isDispatched && (
-                      <TransferButton
-                        batch={batch}
-                        user={user}
-                        onDone={onRefresh}
-                        label="Dispatch to Distributor 📤"
-                      />
+                    {inFacilityBottles.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = batchSelectedIds.length > 0
+                            ? bottles.filter((b: any) => batchSelectedIds.includes(b.id))
+                            : inFacilityBottles;
+                          openTransferModalForBottles(target);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Truck className="w-3.5 h-3.5" />
+                        <span>Transfer Bottles ({batchSelectedIds.length > 0 ? batchSelectedIds.length : inFacilityBottles.length})</span>
+                      </button>
                     )}
                   </div>
 
@@ -1821,19 +2070,298 @@ function PackagedInventoryPage({
                       <span>🛡️</span>
                       <span>Audit Ledger</span>
                     </button>
-                    <button
-                      onClick={() => window.open(`/trace/${encodeURIComponent(batch.batchId)}`, "_blank")}
-                      className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
-                      title="View consumer provenance trace"
-                    >
-                      <span>🔍</span>
-                      <span>Public Trace</span>
-                    </button>
+
+                    {sampleTraceToken && (
+                      <button
+                        onClick={() => window.open(`/trace/bottle/${sampleTraceToken}`, "_blank")}
+                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                        title="Open individual bottle trace passport"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Public Trace</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── TRANSFER BOTTLES MODAL (FLUID BOTTLE-WISE CUSTODY TRANSFER) ── */}
+      {transferModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl border border-gray-100">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                  <Truck className="w-5 h-5 text-amber-600" />
+                  <span>Transfer Bottles</span>
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Flexible individual bottle custody movement on Sepolia blockchain
+                </p>
+              </div>
+              <button
+                onClick={() => setTransferModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {transferStep === "SELECT" ? (
+              <div className="space-y-4">
+                {/* Recipient Selection */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-gray-700 block">
+                    Recipient (Distributor / Wholesaler / Retailer)
+                  </label>
+                  <select
+                    value={selectedRecipientId || ""}
+                    onChange={(e) => setSelectedRecipientId(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs font-semibold focus:outline-none focus:border-amber-500 bg-white"
+                  >
+                    {recipients.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} — {r.role} ({r.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Selected Units Preview */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-gray-700">Select Units</span>
+                    <span className="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                      {bottlesToTransfer.length} bottles selected
+                    </span>
+                  </div>
+                  <div className="max-h-32 overflow-y-auto p-2.5 bg-gray-50 rounded-xl border border-gray-200 flex flex-wrap gap-1.5">
+                    {bottlesToTransfer.map((b) => (
+                      <span
+                        key={b.id || b.serial}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-gray-200 font-mono text-[11px] font-bold text-gray-800 shadow-2xs"
+                      >
+                        <span>✓ #{b.serial}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Transfer Type */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-700 block">Transfer Type</label>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <label
+                      className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-all ${
+                        transferType === "CUSTODY"
+                          ? "bg-amber-50/80 border-amber-400 text-amber-950 font-bold"
+                          : "bg-white border-gray-200 text-gray-700"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="transferType"
+                        checked={transferType === "CUSTODY"}
+                        onChange={() => setTransferType("CUSTODY")}
+                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                      />
+                      <div>
+                        <span className="block font-bold">Custody Transfer</span>
+                        <span className="text-[10px] text-gray-500 block font-normal">
+                          Logistics & distributor custody
+                        </span>
+                      </div>
+                    </label>
+
+                    <label
+                      className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-all ${
+                        transferType === "SALE"
+                          ? "bg-amber-50/80 border-amber-400 text-amber-950 font-bold"
+                          : "bg-white border-gray-200 text-gray-700"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="transferType"
+                        checked={transferType === "SALE"}
+                        onChange={() => setTransferType("SALE")}
+                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                      />
+                      <div>
+                        <span className="block font-bold">Sale / Distribution</span>
+                        <span className="text-[10px] text-gray-500 block font-normal">
+                          Commercial sale to merchant
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Blockchain Info */}
+                <div className="p-3 bg-stone-50 rounded-xl border border-gray-200 text-xs space-y-1">
+                  <div className="flex items-center justify-between text-gray-600">
+                    <span>Blockchain Network:</span>
+                    <span className="font-mono font-bold text-gray-900">Sepolia</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-600">
+                    <span>Estimated Gas:</span>
+                    <span className="font-mono text-emerald-700 font-semibold">1 Transaction (Bulk Batched)</span>
+                  </div>
+                </div>
+
+                {/* Notes Input */}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-700 block">Transfer Notes (Optional)</label>
+                  <input
+                    type="text"
+                    value={transferNotes}
+                    onChange={(e) => setTransferNotes(e.target.value)}
+                    placeholder="e.g. Dispatched via refrigerated delivery van #DL-4C-9021"
+                    className="w-full px-3 py-2 rounded-xl border border-gray-300 text-xs focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTransferModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTransferStep("CONFIRM")}
+                    disabled={!selectedRecipientId}
+                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <span>Review Transfer</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Step 2: Confirm & Sign */
+              <div className="space-y-4">
+                <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-amber-200/60 pb-2">
+                    <span className="text-amber-800 font-bold uppercase tracking-wider text-[10px]">
+                      Transfer Summary
+                    </span>
+                    <span className="font-bold text-amber-950 font-mono">
+                      {bottlesToTransfer.length} Bottles
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div>
+                      <span className="text-gray-500 text-[10px] block">From (Current Custodian):</span>
+                      <span className="font-bold text-gray-900 block">{user.name} (ABC Honey Processor)</span>
+                    </div>
+
+                    <div>
+                      <span className="text-gray-500 text-[10px] block">To (New Custodian):</span>
+                      <span className="font-bold text-emerald-800 block">
+                        {selectedRecipient?.name} ({selectedRecipient?.role})
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-gray-500 text-[10px] block">Batch Provenance:</span>
+                      <span className="font-bold text-gray-700 block">Original batch remains intact on-chain</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTransferStep("SELECT")}
+                    disabled={isTransferring}
+                    className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExecuteTransfer}
+                    disabled={isTransferring}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-700 hover:to-emerald-600 text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isTransferring ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Signing & Recording on Sepolia...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Confirm & Sign Transfer</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── SINGLE BOTTLE QR PREVIEW MODAL ── */}
+      {qrModalBottle && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-gray-100">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <span className="font-bold text-xs text-gray-900">
+                Bottle #{qrModalBottle.serial} QR Seal
+              </span>
+              <button
+                onClick={() => setQrModalBottle(null)}
+                className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 inline-block mx-auto">
+              <QRCodeSVG
+                value={`${typeof window !== "undefined" ? window.location.origin : ""}/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
+                size={160}
+                level="M"
+              />
+            </div>
+
+            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs space-y-1">
+              <span className="text-[10px] text-amber-800 font-bold uppercase block">
+                Cryptographic Trace Token
+              </span>
+              <span className="font-mono text-xs font-bold text-amber-950 block truncate">
+                {qrModalBottle.traceToken || "Generated at Packaging"}
+              </span>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => {
+                  window.open(`/trace/bottle/${qrModalBottle.traceToken}`, "_blank");
+                }}
+                className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs"
+              >
+                Open Provenance ↗
+              </button>
+              <button
+                onClick={() => setQrModalBottle(null)}
+                className="py-2 px-4 rounded-xl border border-gray-300 font-bold text-xs text-gray-700 hover:bg-gray-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1843,7 +2371,10 @@ function PackagedInventoryPage({
           batch={bottlingModalBatch}
           user={user}
           onClose={() => setBottlingModalBatch(null)}
-          onDone={onRefresh}
+          onDone={() => {
+            loadBottleInventory();
+            onRefresh();
+          }}
         />
       )}
     </div>

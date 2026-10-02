@@ -31,11 +31,6 @@ const nextConfig: NextConfig = {
         permanent: false,
       },
       {
-        source: "/trace",
-        destination: "/",
-        permanent: false,
-      },
-      {
         source: "/api/trace",
         destination: "/",
         permanent: false,

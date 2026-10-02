@@ -434,6 +434,31 @@ export async function recordBottleScanOnChain(
 }
 
 /**
+ * Query on-chain custody for an individual bottle
+ */
+export async function getBottleCustodyOnChain(
+  batchId: string,
+  bottleSerial: string
+): Promise<{
+  currentOwner: string;
+  transferCount: number;
+  lastTransferTime: number;
+} | null> {
+  try {
+    const contract = getContract();
+    const res = await contract.getBottleCustody(batchId, bottleSerial);
+    return {
+      currentOwner: res[0],
+      transferCount: Number(res[1]),
+      lastTransferTime: Number(res[2]),
+    };
+  } catch (error) {
+    console.error("[Blockchain] getBottleCustody error:", error);
+    return null;
+  }
+}
+
+/**
  * Decodes raw blockchain / ethers.js / RPC errors into clean, human-readable explanations.
  * Specifically parses custom errors such as AccessControlUnauthorizedAccount and BatchAlreadyExists.
  */
