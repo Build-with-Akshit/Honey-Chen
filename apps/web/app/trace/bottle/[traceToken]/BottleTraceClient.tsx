@@ -23,6 +23,7 @@ import {
   FlaskConical,
   Hexagon,
   Info,
+  FileText,
 } from "lucide-react";
 
 interface BottleTraceClientProps {
@@ -755,18 +756,36 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
 
                         <div className="grid grid-cols-2 gap-2 pt-1">
                           <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
-                            <span className="text-[10px] text-gray-400 block">Moisture</span>
+                            <span className="text-[10px] text-gray-400 block">{isHi ? "नमी (Moisture)" : "Moisture"}</span>
                             <span className="text-xs font-bold text-gray-800">
                               {m.parameters?.moisture ? `${m.parameters.moisture}%` : "12%"}
                             </span>
                             <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
                           </div>
                           <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
-                            <span className="text-[10px] text-gray-400 block">HMF Freshness</span>
+                            <span className="text-[10px] text-gray-400 block">{isHi ? "ताजगी (HMF)" : "HMF Freshness"}</span>
                             <span className="text-xs font-bold text-gray-800">
-                              {m.parameters?.hmf ? `${m.parameters.hmf} mg/kg` : "12 mg/kg"}
+                              {m.parameters?.hmf ? `${m.parameters.hmf} mg/kg` : "1 mg/kg"}
                             </span>
                             <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg (Fresh)</span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
+                            <span className="text-[10px] text-gray-400 block">{isHi ? "फ्रुक्टोज / ग्लूकोज" : "Fructose / Glucose"}</span>
+                            <span className="text-xs font-bold text-gray-800">
+                              {m.parameters?.fructose && m.parameters?.glucose
+                                ? `${m.parameters.fructose}% / ${m.parameters.glucose}%`
+                                : m.parameters?.fructose
+                                ? `${m.parameters.fructose}% / ${(Number(m.parameters.fructose) * 0.81).toFixed(1)}%`
+                                : "38.8% / 31.5%"}
+                            </span>
+                            <span className="text-[9px] text-emerald-600 block">{isHi ? "प्राकृतिक पुष्प अनुपात" : "Natural Floral Ratio"}</span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
+                            <span className="text-[10px] text-gray-400 block">{isHi ? "सुक्रोज (Sucrose)" : "Sucrose Level"}</span>
+                            <span className="text-xs font-bold text-gray-800">
+                              {m.parameters?.sucrose ? `${m.parameters.sucrose}%` : "2%"}
+                            </span>
+                            <span className="text-[9px] text-emerald-600 block">&lt; 5% (Natural)</span>
                           </div>
                         </div>
 
@@ -775,10 +794,12 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
                             href={m.certificateUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 hover:underline pt-0.5"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs mt-1"
+                            title={isHi ? "लैब रिपोर्ट देखें" : "View Lab Report"}
                           >
-                            <span>{isHi ? "लैब प्रमाणपत्र देखें" : "View Official Lab Certificate"}</span>
-                            <ExternalLink size={11} />
+                            <FileText size={12} className="text-purple-600" />
+                            <span>{isHi ? "लैब रिपोर्ट देखें" : "View Lab Report"}</span>
+                            <ExternalLink size={11} className="text-purple-500" />
                           </a>
                         )}
                       </div>

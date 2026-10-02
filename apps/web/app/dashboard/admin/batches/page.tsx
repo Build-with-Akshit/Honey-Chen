@@ -24,6 +24,7 @@ import {
   Hexagon,
   ShieldCheck,
   User,
+  FileText,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -368,10 +369,12 @@ export default function AdminBatchesPage() {
                                         href={batch.qualityTest.reportUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-2"
+                                        className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5 mt-2"
+                                        title="View Lab Report (IPFS)"
                                       >
-                                        <ExternalLink size={11} />
-                                        View Certified Lab Certificate (IPFS)
+                                        <FileText size={12} className="text-purple-600" />
+                                        <span>View Lab Report (IPFS)</span>
+                                        <ExternalLink size={11} className="text-purple-500" />
                                       </a>
                                     )}
                                   </div>

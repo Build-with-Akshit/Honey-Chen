@@ -25,6 +25,7 @@ import {
   Clock,
   Lock,
   RotateCw,
+  FileText,
 } from "lucide-react";
 
 interface ConsumerTraceClientProps {
@@ -763,10 +764,12 @@ export default function ConsumerTraceClient({
                             href={m.certificateUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 hover:underline pt-0.5"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs mt-1"
+                            title={isHi ? "लैब रिपोर्ट देखें" : "View Lab Report"}
                           >
-                            <span>{isHi ? "लैब प्रमाणपत्र देखें" : "View Official Lab Certificate"}</span>
-                            <ExternalLink size={11} />
+                            <FileText size={12} className="text-purple-600" />
+                            <span>{isHi ? "लैब रिपोर्ट देखें" : "View Lab Report"}</span>
+                            <ExternalLink size={11} className="text-purple-500" />
                           </a>
                         )}
                       </div>

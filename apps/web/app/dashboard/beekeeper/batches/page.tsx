@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useWallet } from "@/hooks/useWallet";
 import { MetaMaskIcon } from "@/components/icons/MetaMaskIcon";
-import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check, CheckCircle2, AlertCircle, ArrowRight, Building2 } from "lucide-react";
+import { ExternalLink, Printer, QrCode, Tag, X, Copy, Check, CheckCircle2, AlertCircle, ArrowRight, Building2, FileText } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { getDisplayStatus } from "@/app/dashboard/supply-chain/[...slug]/page";
 import BeeLoader from "@/components/ui/BeeLoader";
@@ -510,10 +510,12 @@ export default function BeekeeperBatchesPage() {
                           }
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors"
-                          title="View Lab Certificate on Pinata IPFS"
+                          className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                          title="View Lab Report on Pinata IPFS"
                         >
-                          Certificate 📝
+                          <FileText className="w-3.5 h-3.5 text-purple-600" />
+                          <span>View Lab Report</span>
+                          <ExternalLink size={11} className="text-purple-500" />
                         </a>
                       )}
                       {batch.status === "CREATED" || batch.status === "HARVESTED" ? (

@@ -129,7 +129,7 @@ export default function QRScannerWidget({
     if (onScanSuccess) {
       onScanSuccess(batchId);
     } else {
-      router.push(`/trace/${encodeURIComponent(batchId)}${queryParams}`);
+      router.push(`/trace/bottle/${encodeURIComponent(batchId)}${queryParams}`);
     }
   };
 

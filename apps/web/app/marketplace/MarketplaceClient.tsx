@@ -711,7 +711,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
                           )}
 
                           <Link
-                            href={`/trace/${item.batchId}`}
+                            href={`/trace/bottle/${item.batchId}`}
                             className="py-1.5 px-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-[11px] rounded-lg transition-colors flex items-center justify-center gap-1 shadow-2xs"
                             title="Verify Digital Passport"
                           >

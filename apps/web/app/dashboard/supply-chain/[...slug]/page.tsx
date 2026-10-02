@@ -1193,6 +1193,17 @@ export function BatchTable({
                   </button>
                 </div>
 
+                {/* Lab Certified Pill - Placed between Batch ID and On-Chain Verified */}
+                {isLabPassed && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium shrink-0"
+                    title="Sample quality test passed and certified by accredited laboratory"
+                  >
+                    <Check className="w-3 h-3 text-emerald-600 stroke-[2.5]" />
+                    <span>Lab Certified</span>
+                  </span>
+                )}
+
                 {/* On-Chain Verified Pill */}
                 {batch.blockchainTx && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium shrink-0">
@@ -1252,33 +1263,27 @@ export function BatchTable({
                         </button>
                       )}
 
-                      {/* Lab Test Status & Action */}
-                      {isLabPassed ? (
-                        <span
-                          className="px-2.5 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
-                          title="Sample quality test passed and certified by accredited laboratory"
-                        >
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Lab Certified</span>
-                        </span>
-                      ) : isTestRequested ? (
-                        <span
-                          className="px-2.5 py-1 text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
-                          title="Sample sent to laboratory — awaiting test report & blockchain anchoring"
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
-                          <span>Sample Under Testing</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setLabTestBatch(batch)}
-                          className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
-                          title="Send honey sample to accredited lab for KVIC quality testing"
-                        >
-                          <FlaskConical className="w-3.5 h-3.5 text-purple-700" />
-                          <span>Send Sample to Lab</span>
-                        </button>
+                      {/* Lab Test Action (when test not yet passed) */}
+                      {!isLabPassed && (
+                        isTestRequested ? (
+                          <span
+                            className="px-2.5 py-1 text-xs font-semibold text-purple-800 bg-purple-50 border border-purple-300 rounded-lg inline-flex items-center gap-1.5 shadow-2xs"
+                            title="Sample sent to laboratory — awaiting test report & blockchain anchoring"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
+                            <span>Sample Under Testing</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setLabTestBatch(batch)}
+                            className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                            title="Send honey sample to accredited lab for KVIC quality testing"
+                          >
+                            <FlaskConical className="w-3.5 h-3.5 text-purple-700" />
+                            <span>Send Sample to Lab</span>
+                          </button>
+                        )
                       )}
 
                       {/* Bottling Studio: ONLY when sample lab test passed AND factory processing complete! */}
@@ -1330,11 +1335,12 @@ export function BatchTable({
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
-                    title="View Lab Certificate on Pinata IPFS"
+                    className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                    title="View Lab Report on IPFS"
                   >
-                    <span>📝</span>
-                    <span>Certificate</span>
+                    <FileText className="w-3.5 h-3.5 text-purple-600" />
+                    <span>View Lab Report</span>
+                    <ExternalLink size={11} className="text-purple-500" />
                   </a>
                 )}
 

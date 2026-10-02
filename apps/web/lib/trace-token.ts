@@ -36,6 +36,23 @@ export interface ResolvedTraceToken {
   error?: string;
 }
 
+function toBase64Url(buf: Buffer): string {
+  return buf
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function fromBase64Url(str: string): Buffer {
+  let base64 = str.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = (4 - (base64.length % 4)) % 4;
+  if (pad) {
+    base64 += "=".repeat(pad);
+  }
+  return Buffer.from(base64, "base64");
+}
+
 /**
  * Generates an unguessable, authenticated public trace token for a batch and optional bottle serial.
  * Format: t_<base64url(iv + authTag + ciphertext)>
@@ -61,7 +78,7 @@ export function createTraceToken(batchId: string, serial?: string | null): strin
   const tag = cipher.getAuthTag();
 
   const tokenBuffer = Buffer.concat([iv, tag, ciphertext]);
-  return `t_${tokenBuffer.toString("base64url")}`;
+  return `t_${toBase64Url(tokenBuffer)}`;
 }
 
 /**
@@ -87,7 +104,7 @@ export function resolveTraceToken(tokenOrId: string): ResolvedTraceToken {
 
   try {
     const rawBase64 = trimmed.slice(2);
-    const tokenBuffer = Buffer.from(rawBase64, "base64url");
+    const tokenBuffer = fromBase64Url(rawBase64);
 
     // Standard AES-GCM format: 12-byte IV + 16-byte auth tag + ciphertext
     if (tokenBuffer.length < 28) {

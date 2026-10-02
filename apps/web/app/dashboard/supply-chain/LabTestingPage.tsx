@@ -222,8 +222,8 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
                   <input type="number" step="0.1" value={moisture} onChange={e => setMoisture(e.target.value)} className="w-full border rounded p-2 text-sm" placeholder="< 20%" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">HFM / Adulteration (%)</label>
-                  <input type="number" step="0.1" value={hfmContent} onChange={e => setHfmContent(e.target.value)} className="w-full border rounded p-2 text-sm" placeholder="0.0" />
+                  <label className="block text-xs font-semibold mb-1">HMF (mg/kg)</label>
+                  <input type="number" step="0.1" value={hfmContent} onChange={e => setHfmContent(e.target.value)} className="w-full border rounded p-2 text-sm" placeholder="< 80" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Sucrose (%)</label>
@@ -231,7 +231,11 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Fructose (%)</label>
-                  <input type="number" step="0.1" value={fructose} onChange={e => setFructose(e.target.value)} className="w-full border rounded p-2 text-sm" />
+                  <input type="number" step="0.1" value={fructose} onChange={e => setFructose(e.target.value)} className="w-full border rounded p-2 text-sm" placeholder="e.g. 38.5" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Glucose (%)</label>
+                  <input type="number" step="0.1" value={glucose} onChange={e => setGlucose(e.target.value)} className="w-full border rounded p-2 text-sm" placeholder="e.g. 31.2" />
                 </div>
               </div>
               

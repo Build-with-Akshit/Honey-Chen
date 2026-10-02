@@ -68,7 +68,7 @@ export default function Home() {
     } else if (id.includes("/verify/")) {
       id = id.split("/verify/")[1].split("?")[0].split("#")[0];
     }
-    router.push(`/trace/${encodeURIComponent(id)}`);
+    router.push(`/trace/bottle/${encodeURIComponent(id)}`);
   };
 
   const header = (
@@ -430,7 +430,7 @@ export default function Home() {
                   } else if (id.includes("/verify/")) {
                     id = id.split("/verify/")[1].split("?")[0].split("#")[0];
                   }
-                  router.push(`/trace/${encodeURIComponent(id)}`);
+                  router.push(`/trace/bottle/${encodeURIComponent(id)}`);
                 }}
               />
             </div>
