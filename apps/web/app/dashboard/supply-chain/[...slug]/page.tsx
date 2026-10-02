@@ -40,6 +40,7 @@ import {
   Info,
   QrCode,
   ArrowRight,
+  Printer,
 } from "lucide-react";
 
 // ── Batch Status Helpers ──
@@ -1629,6 +1630,148 @@ function PackagedInventoryPage({
   // Single Bottle QR Preview Modal
   const [qrModalBottle, setQrModalBottle] = useState<any | null>(null);
 
+  // Print single bottle authenticity QR seal
+  const handlePrintSingleBottle = () => {
+    if (typeof window === "undefined" || !qrModalBottle) return;
+    const qrContainer = document.getElementById("single-bottle-qr-target");
+    const qrSvgHtml = qrContainer ? qrContainer.innerHTML : "";
+    const traceToken = qrModalBottle.traceToken || qrModalBottle.id;
+    const batchId = qrModalBottle.batchId || "HC-BATCH";
+    const serial = qrModalBottle.serial || 1;
+
+    let iframe = document.getElementById("bottle-qr-print-frame") as HTMLIFrameElement | null;
+    if (iframe) {
+      document.body.removeChild(iframe);
+    }
+    iframe = document.createElement("iframe");
+    iframe.id = "bottle-qr-print-frame";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) return;
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Bottle #${serial} QR Seal</title>
+          <style>
+            @page {
+              size: auto;
+              margin: 4mm;
+            }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              margin: 0;
+              padding: 12px;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              background: #ffffff;
+              color: #1c1917;
+            }
+            .label-card {
+              border: 2px dashed #b45309;
+              border-radius: 14px;
+              padding: 14px 16px;
+              max-width: 250px;
+              width: 100%;
+              text-align: center;
+              background: #fffbeb;
+              box-sizing: border-box;
+            }
+            .brand-name {
+              font-size: 13px;
+              font-weight: 900;
+              color: #78350f;
+              letter-spacing: 0.5px;
+              text-transform: uppercase;
+              margin-bottom: 2px;
+            }
+            .sub-title {
+              font-size: 9px;
+              font-weight: 700;
+              color: #92400e;
+              margin-bottom: 8px;
+            }
+            .qr-wrapper {
+              background: #ffffff;
+              padding: 8px;
+              border-radius: 10px;
+              display: inline-block;
+              border: 1px solid #fde68a;
+              margin-bottom: 8px;
+            }
+            .qr-wrapper svg {
+              display: block;
+              width: 150px;
+              height: 150px;
+            }
+            .meta-row {
+              font-size: 10px;
+              font-weight: 800;
+              color: #451a03;
+              margin-bottom: 4px;
+            }
+            .token-box {
+              font-family: monospace;
+              font-size: 8px;
+              font-weight: 700;
+              color: #78350f;
+              background: #fef3c7;
+              padding: 3px 6px;
+              border-radius: 4px;
+              word-break: break-all;
+              margin-bottom: 6px;
+            }
+            .cert-badge {
+              font-size: 9px;
+              font-weight: 800;
+              color: #065f46;
+              background: #d1fae5;
+              border: 1px solid #a7f3d0;
+              padding: 2px 8px;
+              border-radius: 12px;
+              display: inline-block;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="label-card">
+            <div class="brand-name">HoneyChain™ Authenticity Seal</div>
+            <div class="sub-title">KVIC National Beekeeping Registry</div>
+            <div class="qr-wrapper">
+              ${qrSvgHtml}
+            </div>
+            <div class="meta-row">
+              Batch: ${batchId} • Bottle #${serial}
+            </div>
+            <div class="token-box">
+              ${traceToken}
+            </div>
+            <div class="cert-badge">
+              ✓ 100% Certified Pure Honey
+            </div>
+          </div>
+        </body>
+      </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+      iframe?.contentWindow?.focus();
+      iframe?.contentWindow?.print();
+    }, 250);
+  };
+
   // Fetch live bottle inventory from database
   const loadBottleInventory = async () => {
     try {
@@ -2362,7 +2505,10 @@ function PackagedInventoryPage({
               </button>
             </div>
 
-            <div className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 inline-block mx-auto">
+            <div
+              id="single-bottle-qr-target"
+              className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 inline-block mx-auto"
+            >
               <QRCodeSVG
                 value={`${typeof window !== "undefined" ? window.location.origin : ""}/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
                 size={160}
@@ -2381,16 +2527,28 @@ function PackagedInventoryPage({
 
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => {
-                  window.open(`/trace/bottle/${qrModalBottle.traceToken}`, "_blank");
-                }}
-                className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs"
+                type="button"
+                onClick={handlePrintSingleBottle}
+                className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                title="Print bottle QR sticker seal"
               >
-                Open Provenance ↗
+                <Printer size={14} />
+                <span>Print QR</span>
               </button>
+              <a
+                href={`/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="py-2 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                title="Open bottle digital provenance passport in new tab"
+              >
+                <span>Passport</span>
+                <ExternalLink size={11} />
+              </a>
               <button
+                type="button"
                 onClick={() => setQrModalBottle(null)}
-                className="py-2 px-4 rounded-xl border border-gray-300 font-bold text-xs text-gray-700 hover:bg-gray-50"
+                className="py-2 px-4 rounded-xl border border-gray-300 font-bold text-xs text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
               >
                 Close
               </button>
