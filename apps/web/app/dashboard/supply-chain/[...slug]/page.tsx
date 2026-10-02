@@ -948,25 +948,32 @@ function BottlingStudioModal({
         <div className="p-5 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold text-gray-700">Retail Bottle Size:</span>
-            <div className="flex gap-2">
-              {[
-                { label: "250g (0.25 KG)", val: "0.25" },
-                { label: "500g (0.50 KG)", val: "0.5" },
-                { label: "1000g (1.00 KG)", val: "1.0" },
-              ].map((opt) => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => setJarSize(opt.val)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${jarSize === opt.val
-                    ? "bg-amber-600 text-white shadow-xs"
-                    : "bg-white border border-gray-200 text-gray-700 hover:border-amber-300"
-                    }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            {isAlreadyPacked ? (
+              <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200 flex items-center gap-1.5 shadow-2xs">
+                <Lock size={12} className="text-amber-700" />
+                <span>Locked Specification: {Number(jarSize) * 1000}g Retail Bottle</span>
+              </span>
+            ) : (
+              <div className="flex gap-2">
+                {[
+                  { label: "250g (0.25 KG)", val: "0.25" },
+                  { label: "500g (0.50 KG)", val: "0.5" },
+                  { label: "1000g (1.00 KG)", val: "1.0" },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setJarSize(opt.val)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${jarSize === opt.val
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "bg-white border border-gray-200 text-gray-700 hover:border-amber-300"
+                      }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-3 text-xs flex-wrap">
@@ -980,15 +987,17 @@ function BottlingStudioModal({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleAnchorMerkleTree}
-              disabled={anchoring || calculatedCount === 0 || !!anchorTx}
-              className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>{anchoring ? "⏳" : anchorTx ? "✅" : "⛓️"}</span>
-              <span>{anchoring ? "Signing in MetaMask..." : anchorTx ? "Anchored on Blockchain" : "Anchor Merkle Tree"}</span>
-            </button>
+            {!isAlreadyPacked && (
+              <button
+                type="button"
+                onClick={handleAnchorMerkleTree}
+                disabled={anchoring || calculatedCount === 0 || !!anchorTx}
+                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>{anchoring ? "⏳" : anchorTx ? "✅" : "⛓️"}</span>
+                <span>{anchoring ? "Signing in MetaMask..." : anchorTx ? "Anchored on Blockchain" : "Anchor Merkle Tree"}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1606,6 +1615,387 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
   );
 }
 
+// ── Serialized QR Code Reprint Modal for Packaged Finished Bottles ──
+function ReprintQRModal({
+  batch,
+  bottles,
+  onClose,
+}: {
+  batch: any;
+  bottles: any[];
+  onClose: () => void;
+}) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+
+  // Handle printing sticker sheet for all selected bottles
+  const handlePrintAllStickers = () => {
+    if (typeof window === "undefined" || !bottles.length) return;
+
+    let iframe = document.getElementById("reprint-qr-print-frame") as HTMLIFrameElement | null;
+    if (iframe) {
+      document.body.removeChild(iframe);
+    }
+    iframe = document.createElement("iframe");
+    iframe.id = "reprint-qr-print-frame";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) return;
+
+    const cardsHtml = bottles
+      .map((b: any, idx: number) => {
+        const serial = String(b.serial || idx + 1).padStart(4, "0");
+        const traceToken = b.traceToken || createTraceToken(batch.batchId, serial);
+        const qrTarget = document.getElementById(`reprint-modal-qr-${serial}`);
+        const qrSvg = qrTarget ? qrTarget.innerHTML : "";
+
+        return `
+          <div class="sticker-card">
+            <div class="header">
+              <span class="brand">HONEYCHAIN™</span>
+              <span class="badge">KVIC VERIFIED</span>
+            </div>
+            <div class="title">${batch.honeyType || "Wild Multiflora Honey"}</div>
+            <div class="qr-box">
+              ${qrSvg}
+            </div>
+            <div class="passport">
+              <strong>${batch.batchId}-B${serial}</strong>
+            </div>
+            <div class="token">${traceToken.slice(0, 24)}...</div>
+            <div class="footer">
+              <span>Scan for Consumer Provenance</span>
+              <span class="check">✓ Sepolia Anchored</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>HoneyChain QR Stickers - Batch ${batch.batchId}</title>
+          <style>
+            @page {
+              size: auto;
+              margin: 8mm;
+            }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              margin: 0;
+              padding: 10px;
+              background: #fff;
+              color: #111827;
+            }
+            .grid {
+              display: grid;
+              grid-template-columns: repeat(2, 1fr);
+              gap: 12px;
+            }
+            @media print {
+              .grid {
+                grid-template-columns: repeat(2, 1fr);
+                page-break-inside: avoid;
+              }
+            }
+            .sticker-card {
+              border: 1.5px dashed #d97706;
+              border-radius: 12px;
+              padding: 12px 14px;
+              background: #fffdf5;
+              text-align: center;
+              box-sizing: border-box;
+              break-inside: avoid;
+            }
+            .header {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 4px;
+            }
+            .brand {
+              font-size: 11px;
+              font-weight: 900;
+              color: #b45309;
+              letter-spacing: 0.5px;
+            }
+            .badge {
+              font-size: 8px;
+              font-weight: 800;
+              background: #d1fae5;
+              color: #065f46;
+              border: 1px solid #a7f3d0;
+              padding: 1px 6px;
+              border-radius: 10px;
+            }
+            .title {
+              font-size: 10px;
+              font-weight: 700;
+              color: #78350f;
+              margin-bottom: 6px;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .qr-box {
+              background: #fff;
+              padding: 6px;
+              border-radius: 8px;
+              display: inline-block;
+              border: 1px solid #fde68a;
+              margin-bottom: 6px;
+            }
+            .qr-box svg {
+              display: block;
+              width: 110px;
+              height: 110px;
+              margin: 0 auto;
+            }
+            .passport {
+              font-family: monospace;
+              font-size: 11px;
+              font-weight: 800;
+              color: #451a03;
+              margin-bottom: 2px;
+            }
+            .token {
+              font-family: monospace;
+              font-size: 7.5px;
+              color: #92400e;
+              background: #fef3c7;
+              padding: 2px 4px;
+              border-radius: 4px;
+              margin-bottom: 6px;
+              word-break: break-all;
+            }
+            .footer {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              font-size: 8px;
+              color: #78350f;
+              border-top: 1px solid #fef3c7;
+              padding-top: 4px;
+              font-weight: 600;
+            }
+            .check {
+              color: #059669;
+              font-weight: 800;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="grid">
+            ${cardsHtml}
+          </div>
+        </body>
+      </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+      iframe?.contentWindow?.focus();
+      iframe?.contentWindow?.print();
+    }, 250);
+  };
+
+  // Handle printing single bottle sticker
+  const handlePrintSingle = (b: any, idx: number) => {
+    if (typeof window === "undefined") return;
+    const serial = String(b.serial || idx + 1).padStart(4, "0");
+    const traceToken = b.traceToken || createTraceToken(batch.batchId, serial);
+    const qrTarget = document.getElementById(`reprint-modal-qr-${serial}`);
+    const qrSvg = qrTarget ? qrTarget.innerHTML : "";
+
+    let iframe = document.getElementById("reprint-single-print-frame") as HTMLIFrameElement | null;
+    if (iframe) {
+      document.body.removeChild(iframe);
+    }
+    iframe = document.createElement("iframe");
+    iframe.id = "reprint-single-print-frame";
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) return;
+
+    doc.open();
+    doc.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Bottle #${serial} QR Seal</title>
+          <style>
+            @page { size: auto; margin: 4mm; }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+              margin: 0; padding: 12px;
+              display: flex; flex-direction: column; align-items: center; justify-content: center;
+              background: #fff; color: #1c1917;
+            }
+            .label-card {
+              border: 2px dashed #b45309; border-radius: 14px; padding: 14px 16px;
+              max-width: 250px; width: 100%; text-align: center; background: #fffbeb;
+            }
+            .brand-name { font-size: 13px; font-weight: 900; color: #78350f; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 2px; }
+            .sub-title { font-size: 9px; font-weight: 700; color: #92400e; margin-bottom: 8px; }
+            .qr-wrapper { background: #fff; padding: 8px; border-radius: 10px; display: inline-block; border: 1px solid #fde68a; margin-bottom: 8px; }
+            .qr-wrapper svg { display: block; width: 150px; height: 150px; }
+            .meta-row { font-size: 10px; font-weight: 800; color: #451a03; margin-bottom: 4px; }
+            .token-box { font-family: monospace; font-size: 8px; font-weight: 700; color: #78350f; background: #fef3c7; padding: 3px 6px; border-radius: 4px; word-break: break-all; margin-bottom: 6px; }
+            .cert-badge { font-size: 9px; font-weight: 800; color: #065f46; background: #d1fae5; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 12px; display: inline-block; }
+          </style>
+        </head>
+        <body>
+          <div class="label-card">
+            <div class="brand-name">HoneyChain™ Authenticity Seal</div>
+            <div class="sub-title">KVIC National Beekeeping Registry</div>
+            <div class="qr-wrapper">${qrSvg}</div>
+            <div class="meta-row">Batch: ${batch.batchId} • Bottle #${serial}</div>
+            <div class="token-box">${traceToken}</div>
+            <div class="cert-badge">✓ 100% Certified Pure Honey</div>
+          </div>
+        </body>
+      </html>
+    `);
+    doc.close();
+
+    setTimeout(() => {
+      iframe?.contentWindow?.focus();
+      iframe?.contentWindow?.print();
+    }, 250);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 overflow-y-auto p-3 sm:p-4 flex items-center justify-center animate-in fade-in duration-150"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full my-auto max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 border border-gray-100">
+        {/* Header */}
+        <div className="p-5 sm:p-6 border-b border-amber-100 bg-gradient-to-r from-amber-50 via-orange-50/50 to-amber-50/30 flex items-center justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xl">🖨️</span>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900">
+                Reprint Serialized QR Bottle Labels
+              </h2>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                <span>✓</span>
+                <span>Sepolia Merkle Anchored</span>
+              </span>
+            </div>
+            <p className="text-xs text-gray-600">
+              Batch: <span className="font-mono font-bold text-amber-900">{batch.batchId}</span> • Flora: <span className="font-semibold text-gray-800">{batch.honeyType || "Multiflora"}</span> • <span className="font-bold text-amber-800">{bottles.length}</span> bottle seal(s) ready to print
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrintAllStickers}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              title="Print all selected bottle labels on sticker sheet"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Sticker Sheet ({bottles.length})</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-white rounded-full transition-colors cursor-pointer border border-transparent hover:border-gray-200"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Blockchain Cryptographic Assurance Notice */}
+        <div className="bg-purple-50/70 border-b border-purple-100 px-6 py-2.5 text-xs text-purple-950 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+            <span className="text-[11px]">
+              <strong>Cryptographic Integrity Locked:</strong> Merkle Root <span className="font-mono font-bold text-purple-900">{batch.merkleRoot ? `${batch.merkleRoot.slice(0, 14)}...${batch.merkleRoot.slice(-10)}` : "Verified On-Chain"}</span>
+            </span>
+          </div>
+          <span className="text-[10px] font-bold text-purple-800 bg-purple-100/80 px-2 py-0.5 rounded-md border border-purple-200">
+            Hard Ceiling Enforced
+          </span>
+        </div>
+
+        {/* Selected Bottles QR Grid */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 bg-stone-50/50">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {bottles.map((b: any, idx: number) => {
+              const serial = String(b.serial || idx + 1).padStart(4, "0");
+              const token = b.traceToken || createTraceToken(batch.batchId, serial);
+              const qrUrl = `${origin}/trace/bottle/${token}`;
+
+              return (
+                <div
+                  key={b.id || serial}
+                  className="p-4 rounded-2xl border border-amber-200/90 bg-white hover:border-amber-400 transition-all flex flex-col items-center text-center space-y-2.5 shadow-2xs"
+                >
+                  <div className="flex items-center justify-between w-full text-[11px] font-bold border-b border-gray-100 pb-1.5">
+                    <span className="text-amber-950 font-mono text-xs">Bottle #{serial}</span>
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      ✓ Minted
+                    </span>
+                  </div>
+
+                  <div
+                    id={`reprint-modal-qr-${serial}`}
+                    className="p-2.5 bg-white rounded-xl shadow-2xs border border-gray-100"
+                  >
+                    <QRCodeSVG value={qrUrl} size={115} level="M" />
+                  </div>
+
+                  <div className="w-full bg-amber-50/80 rounded-xl p-2 text-center border border-amber-200/80 space-y-0.5">
+                    <span className="text-[9px] uppercase font-bold text-amber-800 block tracking-wide">
+                      Serialized Unit Passport
+                    </span>
+                    <span className="font-mono font-bold text-xs text-amber-950 block">
+                      {batch.batchId}-B{serial}
+                    </span>
+                    <span className="font-mono text-[9px] text-amber-700 block truncate">
+                      {token}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handlePrintSingle(b, idx)}
+                    className="w-full py-1.5 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-[0.98] text-amber-950 font-bold text-xs transition-all flex items-center justify-center gap-1.5 border border-amber-300 cursor-pointer"
+                    title="Print single QR label"
+                  >
+                    <Printer className="w-3 h-3 text-amber-800" />
+                    <span>Print Label</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Packaged Finished Goods & Dispatch Page for Processors ──
 function PackagedInventoryPage({
   batches,
@@ -1616,7 +2006,7 @@ function PackagedInventoryPage({
   user: any;
   onRefresh: () => void;
 }) {
-  const [bottlingModalBatch, setBottlingModalBatch] = useState<any | null>(null);
+  const [reprintModalData, setReprintModalData] = useState<{ batch: any; bottles: any[] } | null>(null);
   const [activeTab, setActiveTab] = useState<"in_facility" | "dispatched" | "all">("in_facility");
 
   // Bottle-level inventory and live custody data from /api/bottles/inventory
@@ -2147,17 +2537,32 @@ function PackagedInventoryPage({
 
                     <div className="flex items-center gap-2">
                       {batchSelectedIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const selectedUnits = bottles.filter((b: any) => batchSelectedIds.includes(b.id));
-                            openTransferModalForBottles(selectedUnits);
-                          }}
-                          className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Truck className="w-3.5 h-3.5" />
-                          <span>Transfer Selected ({batchSelectedIds.length})</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const selectedUnits = bottles.filter((b: any) => batchSelectedIds.includes(b.id));
+                              setReprintModalData({ batch, bottles: selectedUnits });
+                            }}
+                            className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                            title="Reprint QR seals for selected bottles"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Reprint QR ({batchSelectedIds.length})</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const selectedUnits = bottles.filter((b: any) => batchSelectedIds.includes(b.id));
+                              openTransferModalForBottles(selectedUnits);
+                            }}
+                            className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>Transfer Selected ({batchSelectedIds.length})</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -2249,12 +2654,21 @@ function PackagedInventoryPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setBottlingModalBatch(batch)}
+                      onClick={() => {
+                        const target = batchSelectedIds.length > 0
+                          ? bottles.filter((b: any) => batchSelectedIds.includes(b.id))
+                          : bottles;
+                        setReprintModalData({ batch, bottles: target });
+                      }}
                       className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                      title="View all serialized QR bottle cards and print sticker sheets"
+                      title="Reprint serialized QR stickers for selected bottles"
                     >
-                      <span>🍯</span>
-                      <span>View Bottles & Print Labels</span>
+                      <Printer className="w-3.5 h-3.5 text-amber-700" />
+                      <span>
+                        {batchSelectedIds.length > 0
+                          ? `Reprint Selected QR (${batchSelectedIds.length})`
+                          : `Reprint QR Labels (${bottles.length})`}
+                      </span>
                     </button>
 
                     {inFacilityBottles.length > 0 && (
@@ -2547,16 +2961,12 @@ function PackagedInventoryPage({
         </div>
       )}
 
-      {/* Bottling & Labels Modal */}
-      {bottlingModalBatch && (
-        <BottlingStudioModal
-          batch={bottlingModalBatch}
-          user={user}
-          onClose={() => setBottlingModalBatch(null)}
-          onDone={() => {
-            loadBottleInventory();
-            onRefresh();
-          }}
+      {/* Serialized QR Code Reprint Modal for Selected Bottles */}
+      {reprintModalData && (
+        <ReprintQRModal
+          batch={reprintModalData.batch}
+          bottles={reprintModalData.bottles}
+          onClose={() => setReprintModalData(null)}
         />
       )}
     </div>
