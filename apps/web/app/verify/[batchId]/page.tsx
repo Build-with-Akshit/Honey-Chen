@@ -50,27 +50,20 @@ export default function StakeholderVerifyPage() {
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // 0ms instant display from session cache
+  // Clear any legacy stale session cache to guarantee real-time synchronization
   useEffect(() => {
     if (typeof window !== "undefined" && batchId) {
       const cacheKey = `honeychain_audit_${batchId}_${jarSerial || "batch"}`;
-      const cached = sessionStorage.getItem(cacheKey);
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (parsed && parsed.authorized) {
-            setData(parsed);
-            setLoading(false);
-          }
-        } catch {}
-      }
+      try {
+        sessionStorage.removeItem(cacheKey);
+      } catch {}
     }
   }, [batchId, jarSerial]);
 
-  const fetchAuditData = useCallback(async (isBackground = false) => {
+  const fetchAuditData = useCallback(async () => {
     if (!batchId) return;
     try {
-      if (!isBackground) setLoading(true);
+      setLoading(true);
       setErrorStatus(null);
       setErrorMessage("");
 
@@ -106,13 +99,6 @@ export default function StakeholderVerifyPage() {
 
       const json = await res.json();
       setData(json);
-
-      if (typeof window !== "undefined" && batchId && json.authorized) {
-        const cacheKey = `honeychain_audit_${batchId}_${jarSerial || "batch"}`;
-        try {
-          sessionStorage.setItem(cacheKey, JSON.stringify(json));
-        } catch {}
-      }
     } catch (err: any) {
       console.error("Audit load error:", err);
       setErrorStatus(500);
@@ -123,19 +109,12 @@ export default function StakeholderVerifyPage() {
   }, [batchId, jarSerial]);
 
   useEffect(() => {
-    // Start fetching immediately with background mode if cache already present
-    fetchAuditData(Boolean(data));
+    fetchAuditData();
   }, [fetchAuditData]);
 
   const handleRefresh = async () => {
-    if (typeof window !== "undefined" && batchId) {
-      const cacheKey = `honeychain_audit_${batchId}_${jarSerial || "batch"}`;
-      try {
-        sessionStorage.removeItem(cacheKey);
-      } catch {}
-    }
     setIsRefreshing(true);
-    await fetchAuditData(false);
+    await fetchAuditData();
     setIsRefreshing(false);
   };
 

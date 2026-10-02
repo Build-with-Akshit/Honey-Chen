@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import DrumTraceClient from "./DrumTraceClient";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +13,18 @@ export default async function TracePage(props: TracePageProps) {
   const searchParams = await props.searchParams;
   const rawParam = decodeURIComponent(batchId || "").trim();
 
-  const queryParam = searchParams?.j || searchParams?.serial;
-  const qs = queryParam ? `?j=${encodeURIComponent(String(queryParam))}` : "";
+  // If a 64-character hex retail bottle trace token is hit on /trace/, route to /trace/bottle/
+  if (/^[0-9a-fA-F]{64}$/.test(rawParam)) {
+    redirect(`/trace/bottle/${encodeURIComponent(rawParam)}`);
+  }
 
-  // Synchronize and route every trace request directly to the modern Bottle Provenance Passport
-  redirect(`/trace/bottle/${encodeURIComponent(rawParam)}${qs}`);
+  const queryParam = searchParams?.j || searchParams?.serial;
+
+  return (
+    <DrumTraceClient
+      token={rawParam}
+      jarSerial={typeof queryParam === "string" ? queryParam : null}
+    />
+  );
 }
 

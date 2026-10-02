@@ -41,6 +41,7 @@ import {
   QrCode,
   ArrowRight,
   Printer,
+  Lock,
 } from "lucide-react";
 
 // ── Batch Status Helpers ──
@@ -856,6 +857,14 @@ function BottlingStudioModal({
         batch.jarUnits = displayBottles;
         batch.status = "PACKED";
         batch.blockchainTx = tx.hash;
+      }
+
+      // Invalidate any cached audit views to guarantee instant freshness
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.removeItem(`honeychain_audit_${batch.batchId}_batch`);
+          sessionStorage.removeItem("honeychain_supply_batches");
+        } catch {}
       }
 
       // Refresh parent batch list
@@ -2210,22 +2219,12 @@ function PackagedInventoryPage({
                             <button
                               type="button"
                               onClick={() => setQrModalBottle({ ...b, batchId: batch.batchId, traceToken: b.traceToken })}
-                              className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 font-bold transition-all flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold transition-all flex items-center gap-1 cursor-pointer"
                               title="View individual bottle QR seal"
                             >
                               <QrCode className="w-3 h-3 text-amber-600" />
-                              <span>QR</span>
+                              <span>QR Seal</span>
                             </button>
-
-                            <Link
-                              href={`/trace/bottle/${b.traceToken}`}
-                              target="_blank"
-                              className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold transition-all flex items-center gap-1 cursor-pointer text-[11px]"
-                              title="Open individual bottle trace passport"
-                            >
-                              <ExternalLink className="w-3 h-3 text-blue-700" />
-                              <span>Trace</span>
-                            </Link>
 
                             {isInFacility && (
                               <button
@@ -2276,25 +2275,16 @@ function PackagedInventoryPage({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => window.open(`/verify/${encodeURIComponent(batch.batchId)}`, "_blank")}
-                      className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                    <a
+                      href={`/verify/${encodeURIComponent(batch.batchId)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5"
                       title="View uncollapsed cryptographic audit ledger"
                     >
-                      <span>🛡️</span>
                       <span>Audit Ledger</span>
-                    </button>
-
-                    {sampleTraceToken && (
-                      <button
-                        onClick={() => window.open(`/trace/bottle/${sampleTraceToken}`, "_blank")}
-                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
-                        title="Open individual bottle trace passport"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Public Trace</span>
-                      </button>
-                    )}
+                      <ExternalLink size={11} className="text-purple-500" />
+                    </a>
                   </div>
                 </div>
               </div>
@@ -2525,6 +2515,16 @@ function PackagedInventoryPage({
               </span>
             </div>
 
+            <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 text-center space-y-1">
+              <span className="text-[11px] font-bold text-amber-900 flex items-center justify-center gap-1">
+                <Lock size={12} className="text-amber-700" />
+                <span>Physical QR Scan Required</span>
+              </span>
+              <p className="text-[10px] text-amber-800/80 leading-relaxed">
+                Direct dashboard access is disabled for tamper security. Scan this QR seal with a smartphone camera to view the consumer provenance passport.
+              </p>
+            </div>
+
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
@@ -2533,18 +2533,8 @@ function PackagedInventoryPage({
                 title="Print bottle QR sticker seal"
               >
                 <Printer size={14} />
-                <span>Print QR</span>
+                <span>Print QR Seal</span>
               </button>
-              <a
-                href={`/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="py-2 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
-                title="Open bottle digital provenance passport in new tab"
-              >
-                <span>Passport</span>
-                <ExternalLink size={11} />
-              </a>
               <button
                 type="button"
                 onClick={() => setQrModalBottle(null)}

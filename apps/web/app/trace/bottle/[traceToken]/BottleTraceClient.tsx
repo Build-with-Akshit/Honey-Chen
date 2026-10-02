@@ -52,12 +52,21 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        setError(
-          errJson.error ||
-          (isHi
-            ? "इस बोतल का सत्यापन रिकॉर्ड नहीं मिला। कृपया असली क्यूआर कोड स्कैन करें।"
-            : "Bottle authenticity record not found. Please scan a genuine HoneyChain QR seal.")
-        );
+        if (errJson.isDrumTag) {
+          setError(
+            isHi
+              ? "यह क्यूआर कोड औद्योगिक बल्क ड्रम (मदर बैच) का है, किसी खुदरा बोतल का नहीं।"
+              : "This QR code belongs to an industrial bulk drum container (Mother Batch), not a retail bottle QR seal."
+          );
+          setData({ isDrumTag: true, drumUrl: errJson.drumUrl || `/trace/${encodeURIComponent(traceToken)}` });
+        } else {
+          setError(
+            errJson.error ||
+            (isHi
+              ? "इस बोतल का सत्यापन रिकॉर्ड नहीं मिला। कृपया असली क्यूआर कोड स्कैन करें।"
+              : "Bottle authenticity record not found. Please scan a genuine HoneyChain QR seal.")
+          );
+        }
         setLoading(false);
         return;
       }
@@ -73,8 +82,12 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
   }, [traceToken, isHi]);
 
   useEffect(() => {
-    fetchBottleTrace();
-  }, [fetchBottleTrace]);
+    if (typeof window !== "undefined" && traceToken && traceToken.startsWith("t_")) {
+      window.location.replace(`/trace/${encodeURIComponent(traceToken)}`);
+    } else {
+      fetchBottleTrace();
+    }
+  }, [traceToken, fetchBottleTrace]);
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "";
@@ -95,8 +108,43 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
     return <BeeLoader message={isHi ? "बोतल का एन्क्रिप्टेड पासपोर्ट सत्यापित हो रहा है..." : "Authenticating Digital Provenance..."} />;
   }
 
+  // ── Drum Tag Detected Notice ──
+  if (data?.isDrumTag) {
+    return (
+      <div className="min-h-screen bg-[#faf8f5] flex flex-col items-center justify-center p-4 text-center">
+        <div className="w-full max-w-md bg-white border-2 border-amber-300 rounded-3xl p-6 sm:p-8 space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center mx-auto text-2xl">
+            🛢️
+          </div>
+          <h2 className="text-xl font-bold text-gray-900 font-[family-name:var(--font-outfit)]">
+            {isHi ? "औद्योगिक बल्क ड्रम टैग" : "Industrial Bulk Drum Tag"}
+          </h2>
+          <p className="text-xs text-gray-600 max-w-xs mx-auto leading-relaxed">
+            {isHi
+              ? "आपने एक बल्क कंटेनर टैग स्कैन किया है। खुदरा बोतल की प्रामाणिकता जांचने के लिए कृपया बोतल के ढक्कन पर लगा सील क्यूआर कोड स्कैन करें।"
+              : "You scanned an industrial bulk container tag (Mother Batch). For retail bottle authenticity, scan the tamper-evident QR seal on the bottle cap."}
+          </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              href={data.drumUrl || `/trace/${encodeURIComponent(traceToken)}`}
+              className="py-2.5 px-5 rounded-xl bg-amber-600 text-white font-bold text-xs hover:bg-amber-700 transition-all shadow-xs"
+            >
+              {isHi ? "बल्क ड्रम रिकॉर्ड देखें ➔" : "View Bulk Drum Container Trace ➔"}
+            </Link>
+            <Link
+              href="/"
+              className="py-2 px-4 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-50 transition-all"
+            >
+              {isHi ? "मुख्य पृष्ठ" : "Return to Home"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // ── Record Not Found Error ──
-  if (error || !data) {
+  if (error || !data || !data.bottle) {
     return (
       <div className="min-h-screen bg-[#faf8f5] flex flex-col items-center justify-center p-4 text-center">
         <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 space-y-4 shadow-sm">

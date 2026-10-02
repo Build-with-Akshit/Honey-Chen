@@ -63,18 +63,19 @@ export async function GET(
             },
           },
           hive: {
-            include: {
-              cluster: true,
-              sensorReadings: {
-                orderBy: { timestamp: "desc" },
-                take: 1,
-              },
+            select: {
+              id: true,
+              hiveCode: true,
+              location: true,
             },
           },
           hives: {
             include: {
               hive: {
-                include: { cluster: true },
+                select: {
+                  id: true,
+                  hiveCode: true,
+                },
               },
             },
           },
@@ -114,19 +115,10 @@ export async function GET(
               currentOwner: {
                 select: { id: true, name: true, role: true, email: true, walletAddress: true },
               },
-              custodyEvents: {
-                orderBy: { timestamp: "desc" },
-                take: 1,
-                include: {
-                  toUser: { select: { id: true, name: true, role: true } },
-                  fromUser: { select: { id: true, name: true, role: true } },
-                },
-              },
             },
           },
-          qrScans: {
-            orderBy: { scannedAt: "desc" },
-            take: 10,
+          _count: {
+            select: { qrScans: true },
           },
         },
       }),
@@ -553,13 +545,13 @@ export async function GET(
         scannedCount: b.scannedCount,
         traceToken: b.traceToken || createTraceToken(decodedBatchId, b.serial),
         currentOwner: b.currentOwner || null,
-        latestEvent: b.custodyEvents?.[0] || null,
+        latestEvent: null,
       })),
       uncollapsedLifecycle,
       onChainHistory,
       qualityTests: qualityTestsAudit,
-      scansCount: dbBatch?.qrScans?.length || 0,
-      recentScans: dbBatch?.qrScans?.slice(0, 10),
+      scansCount: (dbBatch as any)?._count?.qrScans ?? (dbBatch as any)?.qrScans?.length ?? 0,
+      recentScans: [],
     };
 
     return NextResponse.json(responsePayload);
