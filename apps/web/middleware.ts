@@ -4,8 +4,10 @@ import type { NextRequest } from "next/server";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Intercept root index requests to /verify, /api/verify, /api/trace and redirect them to home
+  // Intercept root index requests to /trace, /verify, /api/verify, /api/trace and redirect them to home
   if (
+    pathname === "/trace" ||
+    pathname === "/trace/" ||
     pathname === "/verify" ||
     pathname === "/verify/" ||
     pathname === "/api/verify" ||
@@ -22,6 +24,8 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/trace",
+    "/trace/",
     "/verify",
     "/verify/",
     "/api/verify",

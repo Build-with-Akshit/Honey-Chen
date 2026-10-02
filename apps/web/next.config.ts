@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/trace",
+        destination: "/",
+        permanent: false,
+      },
+      {
         source: "/verify",
         destination: "/",
         permanent: false,

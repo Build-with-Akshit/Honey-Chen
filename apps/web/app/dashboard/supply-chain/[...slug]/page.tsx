@@ -1157,7 +1157,12 @@ export function BatchTable({
           batch.status === "TESTED";
 
         // 3. Bottling Studio eligible ONLY when: intake accepted, lab test passed, and processing completed!
-        const isBottlingEligible = !isPendingForMe && isLabPassed && isProcessingCompleted;
+        const isAlreadyPackaged =
+          batch.status === "PACKED" ||
+          batch.status === "PACKAGED" ||
+          batch.isPackaged === true ||
+          (Array.isArray(batch.bottleUnits) && batch.bottleUnits.length > 0);
+        const isBottlingEligible = !isPendingForMe && isLabPassed && isProcessingCompleted && !isAlreadyPackaged;
 
         return (
           <div
@@ -1284,17 +1289,17 @@ export function BatchTable({
                         </button>
                       )}
 
-                      {/* Dispatch to Distributor (once bottled) */}
-                      {isBottlingEligible &&
-                        batch.bottleUnits &&
-                        batch.bottleUnits.length > 0 && (
-                          <TransferButton
-                            batch={batch}
-                            user={user}
-                            onDone={onRefresh}
-                            label="Dispatch to Distributor 📤"
-                          />
-                        )}
+                      {/* If already packaged, link to Packaged Inventory */}
+                      {isAlreadyPackaged && (
+                        <Link
+                          href="/dashboard/supply-chain/packaged"
+                          className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                          title="Manage individual bottles in Packaged Inventory & Dispatch"
+                        >
+                          <span>📦</span>
+                          <span>Packaged Stock ➔</span>
+                        </Link>
+                      )}
                     </>
                   )}
 
@@ -1432,20 +1437,31 @@ export function BatchTable({
 
 // ── Processed Batches with QR Generator ──
 function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; user: any; onRefresh: () => void }) {
-  const processed = batches.filter((b) =>
-    ["TESTED", "QUALITY_TESTED", "PACKED", "PACKAGED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status) &&
-    !isPendingForUser(b, user.id) &&
-    isOwner(b, user.id)
-  );
+  // Sirf wo batches jo Lab Test Pass ho chuke hain LEKIN abhi tak pack nahi hue!
+  const readyToBottle = batches.filter((b) => {
+    const isLabPassed =
+      b.status === "TESTED" ||
+      b.status === "QUALITY_TESTED" ||
+      (Array.isArray(b.qualityTests) && b.qualityTests.some((t: any) => t.result === "PASS" || t.passed === true));
 
-  const [selectedBatchId, setSelectedBatchId] = useState<string>(processed[0]?.batchId || "");
+    const isPackaged =
+      b.status === "PACKED" ||
+      b.status === "PACKAGED" ||
+      b.isPackaged === true ||
+      (Array.isArray(b.bottleUnits) && b.bottleUnits.length > 0) ||
+      b.packagingInfo != null;
+
+    return isLabPassed && !isPackaged && !isPendingForUser(b, user.id) && isOwner(b, user.id);
+  });
+
+  const [selectedBatchId, setSelectedBatchId] = useState<string>(readyToBottle[0]?.batchId || "");
   const [bottlingModalBatch, setBottlingModalBatch] = useState<any | null>(null);
 
   useEffect(() => {
-    if ((!selectedBatchId || !processed.some((b) => b.batchId === selectedBatchId)) && processed.length > 0) {
-      setSelectedBatchId(processed[0].batchId);
+    if ((!selectedBatchId || !readyToBottle.some((b) => b.batchId === selectedBatchId)) && readyToBottle.length > 0) {
+      setSelectedBatchId(readyToBottle[0].batchId);
     }
-  }, [processed, selectedBatchId]);
+  }, [readyToBottle, selectedBatchId]);
 
   return (
     <div className="space-y-6">
@@ -1458,11 +1474,23 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
           Select a quality-tested bulk batch from your facility to package into retail honey bottles (250g, 500g, 1kg), preview serialized QR codes, and print serialized bottle label sheets.
         </p>
 
-        {processed.length === 0 ? (
-          <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-xl text-center">
-            <p className="text-xs text-amber-800 font-medium">
-              No processed batches available for QR generation yet. Batches will appear here once Quality Tested by the Lab.
-            </p>
+        {readyToBottle.length === 0 ? (
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-amber-50/40 border border-emerald-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-bold shrink-0">
+                ✓
+              </span>
+              <p className="text-xs sm:text-sm font-medium text-emerald-950">
+                All quality-tested batches have been packaged into retail bottles.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/supply-chain/packaged"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
+            >
+              <span>View finished stock in Packaged Inventory</span>
+              <span className="text-sm">➔</span>
+            </Link>
           </div>
         ) : (
           <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
@@ -1472,7 +1500,7 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
                 onChange={(e) => setSelectedBatchId(e.target.value)}
                 className="w-full bg-amber-50/40 border border-amber-200 text-gray-800 rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all cursor-pointer appearance-none pr-10"
               >
-                {processed.map((b) => (
+                {readyToBottle.map((b) => (
                   <option key={b.id || b.batchId} value={b.batchId}>
                     {b.batchId} — {b.honeyType || "Honey"} ({b.quantityKg || (b.quantity ? b.quantity.toString() : "0")} KG) • {b.location || "Origin"}
                   </option>
@@ -1489,7 +1517,7 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
               <button
                 type="button"
                 onClick={() => {
-                  const target = processed.find((b) => b.batchId === selectedBatchId);
+                  const target = readyToBottle.find((b) => b.batchId === selectedBatchId);
                   if (target) setBottlingModalBatch(target);
                 }}
                 className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
@@ -1514,15 +1542,35 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-          <h3 className="font-semibold text-gray-700 text-sm">✅ Processed & Completed Batches</h3>
-          <span className="text-xs text-gray-400">{processed.length} batches</span>
+          <h3 className="font-semibold text-gray-700 text-sm">🍯 Batches Ready for Bottling & Packaging</h3>
+          <span className="text-xs text-gray-400">
+            {readyToBottle.length} {readyToBottle.length === 1 ? "batch" : "batches"}
+          </span>
         </div>
-        <BatchTable
-          batches={processed}
-          user={user}
-          emptyMessage="No processed batches yet. Batches will appear here after quality testing."
-          onRefresh={onRefresh}
-        />
+        {readyToBottle.length === 0 ? (
+          <div className="p-8 text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto text-xl border border-emerald-200">
+              📦
+            </div>
+            <h4 className="text-sm font-bold text-gray-900">All Quality-Tested Batches Packaged</h4>
+            <p className="text-xs text-gray-500 max-w-md mx-auto">
+              All quality-tested bulk honey batches have been packaged into retail bottles. Finished stock with individual serialized bottles is managed under Packaged Inventory.
+            </p>
+            <Link
+              href="/dashboard/supply-chain/packaged"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+            >
+              <span>View finished stock in Packaged Inventory ➔</span>
+            </Link>
+          </div>
+        ) : (
+          <BatchTable
+            batches={readyToBottle}
+            user={user}
+            emptyMessage="No batches waiting for bottling."
+            onRefresh={onRefresh}
+          />
+        )}
       </div>
 
       {bottlingModalBatch && (
