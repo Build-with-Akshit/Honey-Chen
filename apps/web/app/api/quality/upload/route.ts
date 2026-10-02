@@ -1,12 +1,19 @@
 import { NextResponse } from "next/server";
 
-const PINATA_API_KEY = process.env.PINATA_API_KEY;
-const PINATA_SECRET_API_KEY = process.env.PINATA_SECRET_API_KEY;
+export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    const PINATA_API_KEY = process.env.PINATA_API_KEY?.trim();
+    const PINATA_SECRET_API_KEY = process.env.PINATA_SECRET_API_KEY?.trim();
+
     if (!PINATA_API_KEY || !PINATA_SECRET_API_KEY) {
-      return NextResponse.json({ error: "Pinata credentials missing in .env" }, { status: 500 });
+      return NextResponse.json(
+        { 
+          error: "Pinata credentials missing in .env" 
+        }, 
+        { status: 500 }
+      );
     }
 
     const formData = await req.formData();

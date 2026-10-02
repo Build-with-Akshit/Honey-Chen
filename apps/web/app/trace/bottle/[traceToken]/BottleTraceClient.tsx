@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import AppIcon from "@/components/icons/AppIcon";
 import BeeLoader from "@/components/ui/BeeLoader";
 import { useLanguage } from "@/context/LanguageContext";
-import { speakSpeechText } from "@/lib/speech";
 import {
   ShieldCheck,
   ExternalLink,
@@ -17,14 +16,10 @@ import {
   CheckCircle2,
   XCircle,
   HelpCircle,
-  Volume2,
-  VolumeX,
   Check,
   Clock,
   Lock,
-  RotateCw,
   Cpu,
-  Share2,
   FlaskConical,
   Hexagon,
   Info,
@@ -37,32 +32,12 @@ interface BottleTraceClientProps {
 export default function BottleTraceClient({ traceToken }: BottleTraceClientProps) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [speaking, setSpeaking] = useState(false);
   const [showSecurityExplainer, setShowSecurityExplainer] = useState(false);
   const [showMerkleProof, setShowMerkleProof] = useState(false);
-  const [isCopied, setIsCopied] = useState(false);
-  const cancelSpeechRef = useRef<(() => void) | null>(null);
 
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
   const isHi = language === "hi";
-
-  const stopSpeech = useCallback(() => {
-    if (cancelSpeechRef.current) {
-      cancelSpeechRef.current();
-      cancelSpeechRef.current = null;
-    } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    setSpeaking(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopSpeech();
-    };
-  }, [stopSpeech]);
 
   const fetchBottleTrace = useCallback(async (isSilent = false) => {
     if (!traceToken) return;
@@ -93,26 +68,12 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
       setError(isHi ? "सत्यापन लोड करने में असमर्थ। कृपया पुनः प्रयास करें।" : "Failed to load bottle verification passport.");
     } finally {
       setLoading(false);
-      setIsRefreshing(false);
     }
   }, [traceToken, isHi]);
 
   useEffect(() => {
     fetchBottleTrace();
   }, [fetchBottleTrace]);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await fetchBottleTrace(true);
-  };
-
-  const copyUrl = () => {
-    if (typeof window !== "undefined") {
-      navigator.clipboard.writeText(window.location.href);
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
-    }
-  };
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "";
@@ -128,42 +89,6 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
       return dateStr;
     }
   };
-
-  const handleSpeak = useCallback(async () => {
-    if (speaking) {
-      stopSpeech();
-      return;
-    }
-    if (!data) return;
-
-    const honeyName = data.batch?.honeyType || (isHi ? "प्राकृतिक शहद" : "Pure Honey");
-    const beekeeperName = data.batch?.beekeeper?.name || (isHi ? "पंजीकृत पालक" : "Registered Beekeeper");
-    const origin = data.batch?.originLocation || (isHi ? "उत्तराखंड" : "India");
-    const serial = data.bottle?.serial || "0001";
-    const batchId = data.batch?.batchId || "";
-
-    let script = "";
-    if (isHi) {
-      script = `हनीचेन बोतल सत्यापन सफल! यह बोतल क्रमांक ${serial}, ${beekeeperName} द्वारा ${origin} में निकाले गए शुद्ध ${honeyName} से सीलबंद है। यह प्रयोगशाला में 100% शुद्ध प्रमाणित है और इसका मूल बैच ${batchId} सेपोलिया ब्लॉकचेन पर सुरक्षित है।`;
-    } else {
-      script = `HoneyChain bottle verification successful! This is bottle unit number ${serial}, filled with authentic ${honeyName} harvested by ${beekeeperName} at ${origin}. It has passed certified laboratory purity testing and its cryptographic seal is anchored on Sepolia under batch ${batchId}.`;
-    }
-
-    const cancelFn = await speakSpeechText({
-      text: script,
-      language: isHi ? "hi" : "en",
-      onStart: () => setSpeaking(true),
-      onEnd: () => {
-        setSpeaking(false);
-        cancelSpeechRef.current = null;
-      },
-      onError: () => {
-        setSpeaking(false);
-        cancelSpeechRef.current = null;
-      },
-    });
-    cancelSpeechRef.current = cancelFn;
-  }, [speaking, isHi, data, stopSpeech]);
 
   if (loading && !data) {
     return <BeeLoader message={isHi ? "बोतल का एन्क्रिप्टेड पासपोर्ट सत्यापित हो रहा है..." : "Authenticating Digital Provenance..."} />;
