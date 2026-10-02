@@ -12,7 +12,6 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  ChevronRight,
   MapPin,
   Calendar,
   CheckCircle2,
@@ -328,46 +327,6 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
               KVIC
             </span>
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Audio Voice Assistant */}
-            <button
-              onClick={handleSpeak}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${speaking ? "bg-rose-100 text-rose-700 animate-pulse" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-                }`}
-              title={isHi ? "ऑडियो सुनें" : "Listen to Provenance"}
-            >
-              {speaking ? <VolumeX size={14} /> : <Volume2 size={14} />}
-              <span className="text-[11px] hidden sm:inline">{speaking ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}</span>
-            </button>
-
-            {/* Real-time Refresh */}
-            <button
-              onClick={handleRefresh}
-              disabled={isRefreshing || loading}
-              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1"
-              title={isHi ? "ताज़ा करें" : "Refresh"}
-            >
-              <RotateCw size={13} className={isRefreshing ? "animate-spin text-amber-700" : ""} />
-            </button>
-
-            {/* Share / Copy link */}
-            <button
-              onClick={copyUrl}
-              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-all cursor-pointer"
-              title={isHi ? "शेयर करें" : "Share"}
-            >
-              {isCopied ? <Check size={13} className="text-emerald-600" /> : <Share2 size={13} />}
-            </button>
-
-            {/* Language Switcher */}
-            <button
-              onClick={() => setLanguage(isHi ? "en" : "hi")}
-              className="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-[11px] font-bold transition-colors cursor-pointer border border-gray-200"
-            >
-              {isHi ? "English" : "हिंदी"}
-            </button>
-          </div>
         </div>
       </header>
 
@@ -403,7 +362,9 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
               <div className="text-left">
                 <div className="flex items-center gap-0.5 text-[11px] font-black text-emerald-950 uppercase tracking-wide">
                   <span>{isHi ? "उत्पाद सत्यापित" : "PRODUCT VERIFIED"}</span>
-                  <ChevronRight size={11} className="stroke-[3]" />
+                  <svg className="w-2.5 h-2.5 stroke-[3] inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
                 </div>
                 <span className="text-[9px] text-emerald-800/80 font-semibold block leading-tight">
                   {isHi ? "सभी सुरक्षा परीक्षण उत्तीर्ण" : "Authenticity checks passed"}
