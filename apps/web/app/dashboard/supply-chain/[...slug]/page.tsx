@@ -697,11 +697,24 @@ function AcceptRejectButtons({ batch, user, onDone }: { batch: any; user: any; o
 }
 
 // ── Bottling & Jar Packaging Modal for Processors ──
-function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => void }) {
+function BottlingStudioModal({
+  batch,
+  onClose,
+  user,
+  onDone,
+}: {
+  batch: any;
+  onClose: () => void;
+  user?: any;
+  onDone?: () => void;
+}) {
   const [jarSize, setJarSize] = useState("0.5");
   const [anchoring, setAnchoring] = useState(false);
-  const [anchorTx, setAnchorTx] = useState<string | null>(null);
-  const [merkleRoot, setMerkleRoot] = useState<string | null>(null);
+  // Determine if packaging was already completed by checking if serialized bottle units
+  // exist in the database — a data-driven check rather than hardcoded status strings.
+  const isAlreadyPacked = Array.isArray(batch?.bottleUnits) && batch.bottleUnits.length > 0;
+  const [anchorTx, setAnchorTx] = useState<string | null>(isAlreadyPacked ? (batch?.blockchainTx || null) : null);
+  const [merkleRoot, setMerkleRoot] = useState<string | null>(isAlreadyPacked ? (batch?.merkleRoot || null) : null);
   const [anchorError, setAnchorError] = useState<string | null>(null);
 
   const bottlingModalRef = useRef<HTMLDivElement>(null);
@@ -750,11 +763,28 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
 
   const handleAnchorMerkleTree = async () => {
+    if (calculatedCount === 0) return;
     setAnchoring(true);
     setAnchorError(null);
     try {
+      if (typeof window === "undefined" || !(window as any).ethereum) {
+        throw new Error("MetaMask is required to anchor the packaging Merkle tree on Sepolia.");
+      }
+
+      const { ethers, BrowserProvider } = await import("ethers");
+      const { getContractWithSigner, invalidateOnChainBatchCache } = await import("@/lib/blockchain");
       const { buildBottleMerkleTree } = await import("@/lib/merkle");
-      const { ethers } = await import("ethers");
+
+      // Verify connected MetaMask account matches the logged in processor
+      const browserProvider = new BrowserProvider((window as any).ethereum);
+      const signer = await browserProvider.getSigner();
+      const connectedWallet = await signer.getAddress();
+
+      if (user?.walletAddress && connectedWallet.toLowerCase() !== user.walletAddress.toLowerCase()) {
+        throw new Error(
+          `Wallet Mismatch!\n\nYou are logged in as ${user.name || "Processor"} (${user.walletAddress}), but MetaMask is connected to ${connectedWallet}.\n\nPlease switch accounts in MetaMask to your registered processor address.`
+        );
+      }
 
       const unitWeightGrams = Math.round(sizeNum * 1000);
       const bottleItems = displayBottles.map((j: any) => ({
@@ -766,35 +796,74 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
       const tree = buildBottleMerkleTree(metadataHash, bottleItems);
       setMerkleRoot(tree.root);
 
-      // 100% Autonomous Blockchain Engine (Zero manual admin, zero gas friction)
+      const packagingDataHash = ethers.keccak256(
+        ethers.toUtf8Bytes(`KVIC-Packaging-${batch.batchId}-${bottleItems.length}-${unitWeightGrams}`)
+      );
+
+      // Connect to HoneyChain smart contract with Processor's MetaMask Signer
+      const contract = await getContractWithSigner();
+
+      // Live user-signed MetaMask transaction on Sepolia
+      const tx = await contract.recordPackaging(
+        batch.batchId,
+        bottleItems.length,
+        unitWeightGrams,
+        tree.root,
+        packagingDataHash
+      );
+
+      // Wait for block confirmation on Sepolia
+      const receipt = await tx.wait(1);
+      if (!receipt || receipt.status !== 1) {
+        throw new Error("Blockchain transaction was reverted on Sepolia.");
+      }
+
+      // Synchronize confirmed on-chain packaging with Supabase & build lineage graph
       const res = await fetch(`/api/batches/${batch.id || batch.batchId}/package`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           jarSize,
+          bottleSize: jarSize,
           totalUnits: bottleItems.length,
           unitWeightGrams,
           merkleRoot: tree.root,
           bottles: displayBottles,
           jars: displayBottles,
+          clientTxHash: tx.hash,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Failed to finalize packaging");
+        throw new Error(data.error || "Failed to update packaging in database");
       }
 
-      setAnchorTx(data.txHash);
+      invalidateOnChainBatchCache(batch.batchId);
+      setAnchorTx(tx.hash);
       if (batch) {
         batch.bottleUnits = displayBottles;
         batch.jarUnits = displayBottles;
-        batch.status = "PROCESSING";
-        batch.blockchainTx = data.txHash;
+        batch.status = "PACKED";
+        batch.blockchainTx = tx.hash;
       }
+
+      // Refresh parent batch list
+      if (onDone) {
+        onDone();
+      }
+
+      // Auto-close modal after brief success display so user lands back on refreshed list
+      setTimeout(() => {
+        onClose();
+      }, 2500);
     } catch (err: any) {
       console.error("Packaging anchor failed:", err);
-      setAnchorError(err?.reason || err?.message || "Autonomous packaging failed");
+      let msg = err?.reason || err?.message || "Failed to anchor Merkle tree";
+      if (err?.code === "ACTION_REJECTED" || err?.message?.includes("user rejected") || err?.message?.includes("rejected action")) {
+        msg = "Transaction rejected by user in MetaMask.";
+      }
+      setAnchorError(msg);
     } finally {
       setAnchoring(false);
     }
@@ -895,11 +964,11 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
             <button
               type="button"
               onClick={handleAnchorMerkleTree}
-              disabled={anchoring || calculatedCount === 0}
+              disabled={anchoring || calculatedCount === 0 || !!anchorTx}
               className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <span>{anchoring ? "⏳" : "⛓️"}</span>
-              <span>{anchoring ? "Anchoring Root..." : "Anchor Merkle Tree"}</span>
+              <span>{anchoring ? "⏳" : anchorTx ? "✅" : "⛓️"}</span>
+              <span>{anchoring ? "Signing in MetaMask..." : anchorTx ? "Anchored on Blockchain" : "Anchor Merkle Tree"}</span>
             </button>
 
             <button
@@ -1361,7 +1430,9 @@ export function BatchTable({
       {bottlingBatch && (
         <BottlingStudioModal
           batch={bottlingBatch}
+          user={user}
           onClose={() => setBottlingBatch(null)}
+          onDone={onRefresh}
         />
       )}
     </div>
@@ -1371,7 +1442,7 @@ export function BatchTable({
 // ── Processed Batches with QR Generator ──
 function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; user: any; onRefresh: () => void }) {
   const processed = batches.filter((b) =>
-    ["TESTED", "QUALITY_TESTED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status) &&
+    ["TESTED", "QUALITY_TESTED", "PACKED", "PACKAGED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(b.status) &&
     !isPendingForUser(b, user.id) &&
     isOwner(b, user.id)
   );
@@ -1477,7 +1548,302 @@ function ProcessedBatchesPage({ batches, user, onRefresh }: { batches: any[]; us
       {bottlingModalBatch && (
         <BottlingStudioModal
           batch={bottlingModalBatch}
+          user={user}
           onClose={() => setBottlingModalBatch(null)}
+          onDone={onRefresh}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Packaged Finished Goods & Dispatch Page for Processors ──
+function PackagedInventoryPage({
+  batches,
+  user,
+  onRefresh,
+}: {
+  batches: any[];
+  user: any;
+  onRefresh: () => void;
+}) {
+  const [bottlingModalBatch, setBottlingModalBatch] = useState<any | null>(null);
+  const [activeTab, setActiveTab] = useState<"in_facility" | "dispatched" | "all">("in_facility");
+
+  // In-facility packaged batches owned by this processor, ready for dispatch
+  const readyBatches = batches.filter((b) =>
+    (b.status === "PACKED" || b.status === "PACKAGED" || (Array.isArray(b.bottleUnits) && b.bottleUnits.length > 0)) &&
+    isOwner(b, user.id) &&
+    !isPendingForUser(b, user.id)
+  );
+
+  // Batches dispatched (transferred) to distributors or beyond
+  const dispatchedBatches = batches.filter((b) => {
+    const events = b.events || [];
+    const hasDispatchedEvent = events.some((e: any) => e.actorId === user.id && (e.stage === "PENDING_TRANSFER" || e.stage === "DISTRIBUTED"));
+    return (
+      (hasDispatchedEvent && (!isOwner(b, user.id) || b.status === "DISTRIBUTED" || b.status === "RETAIL" || b.status === "COMPLETED")) ||
+      (isPendingForUser(b, user.id) === false && events.length >= 2 && events[events.length - 1].stage === "PENDING_TRANSFER" && events[events.length - 2].actorId === user.id)
+    );
+  });
+
+  const displayedBatches =
+    activeTab === "in_facility"
+      ? readyBatches
+      : activeTab === "dispatched"
+      ? dispatchedBatches
+      : [...readyBatches, ...dispatchedBatches];
+
+  const totalBottlesInStock = readyBatches.reduce((acc, b) => acc + (b.bottleUnits?.length || 0), 0);
+  const totalVolumeInStockKg = readyBatches.reduce((acc, b) => acc + Number(b.quantityKg || b.quantity || 0), 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="card bg-white p-6 border border-emerald-200/80 shadow-xs rounded-2xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xl">📦</span>
+              <h2 className="text-lg font-bold text-gray-900">Packaged Finished Goods & Dispatch</h2>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                Facility Finished Stock
+              </span>
+            </div>
+            <p className="text-gray-500 text-xs">
+              Retail honey bottles serialized with anti-counterfeit QR seals and anchored on the Sepolia blockchain. Manage stock, print stickers, and initiate custody transfer to certified distributors.
+            </p>
+          </div>
+          <button
+            onClick={onRefresh}
+            className="self-start sm:self-auto px-3 py-1.5 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-bold rounded-xl border border-gray-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        {/* KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-gray-100">
+          <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">Ready in Facility</span>
+            <span className="text-lg font-extrabold text-emerald-950 font-mono mt-0.5 block">{readyBatches.length} Batches</span>
+          </div>
+          <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">Total Bottled Units</span>
+            <span className="text-lg font-extrabold text-amber-950 font-mono mt-0.5 block">{totalBottlesInStock} Bottles</span>
+          </div>
+          <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">Packaged Weight</span>
+            <span className="text-lg font-extrabold text-blue-950 font-mono mt-0.5 block">{totalVolumeInStockKg.toFixed(1)} KG</span>
+          </div>
+          <div className="bg-purple-50/50 border border-purple-100 rounded-xl p-3">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block">Merkle Tree Security</span>
+            <span className="text-lg font-extrabold text-purple-950 font-mono mt-0.5 block">100% Sepolia</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs Filter */}
+      <div className="flex items-center gap-2 border-b border-gray-200/80 pb-2">
+        <button
+          onClick={() => setActiveTab("in_facility")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "in_facility"
+              ? "bg-emerald-600 text-white shadow-xs"
+              : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
+          }`}
+        >
+          Ready for Dispatch ({readyBatches.length})
+        </button>
+        <button
+          onClick={() => setActiveTab("dispatched")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "dispatched"
+              ? "bg-blue-600 text-white shadow-xs"
+              : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
+          }`}
+        >
+          Dispatched to Distributors ({dispatchedBatches.length})
+        </button>
+        <button
+          onClick={() => setActiveTab("all")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === "all"
+              ? "bg-gray-800 text-white shadow-xs"
+              : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
+          }`}
+        >
+          All Packaged ({readyBatches.length + dispatchedBatches.length})
+        </button>
+      </div>
+
+      {/* Batches List */}
+      {displayedBatches.length === 0 ? (
+        <div className="card bg-white p-12 text-center border border-gray-200/80 rounded-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-3 text-xl border border-emerald-200">
+            📦
+          </div>
+          <h4 className="text-sm font-bold text-gray-900 mb-1">
+            {activeTab === "in_facility"
+              ? "No Packaged Batches in Facility"
+              : activeTab === "dispatched"
+              ? "No Dispatched Batches Yet"
+              : "No Packaged Batches Found"}
+          </h4>
+          <p className="text-xs text-gray-500 max-w-sm mx-auto mb-4">
+            {activeTab === "in_facility"
+              ? "Batches will appear here once you package them into serialized bottles using the Bottling Studio."
+              : "Once you dispatch packaged batches to distributors, their tracking status will appear here."}
+          </p>
+          {activeTab === "in_facility" && (
+            <Link
+              href="/dashboard/supply-chain/processed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
+            >
+              <span>🍯</span>
+              <span>Go to Bottling Studio</span>
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {displayedBatches.map((batch) => {
+            const bottles = batch.bottleUnits || [];
+            const bottleCount = bottles.length;
+            const isDispatched = !readyBatches.some((b) => b.batchId === batch.batchId);
+
+            return (
+              <div
+                key={batch.id || batch.batchId}
+                className="bg-white rounded-2xl border border-emerald-100 shadow-xs hover:border-emerald-300 transition-all p-5"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-extrabold text-sm text-gray-900 bg-gray-100 px-2 py-0.5 rounded-lg border border-gray-200">
+                        {batch.batchId}
+                      </span>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                        {batch.honeyType || "Multiflora Honey"}
+                      </span>
+                      {isDispatched ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 flex items-center gap-1">
+                          <Truck className="w-3 h-3" />
+                          <span>Dispatched to Distributor</span>
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          <span>Finished Goods (In Stock)</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Origin: <span className="font-medium text-gray-700">{batch.location || "Apiary Location"}</span> • Harvest Date: <span className="font-medium text-gray-700">{batch.harvestDate ? new Date(batch.harvestDate).toLocaleDateString() : "—"}</span>
+                    </p>
+                  </div>
+
+                  {/* Packaging Specification Chips */}
+                  <div className="flex items-center gap-3 text-xs flex-wrap">
+                    <div className="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                      <span className="text-[10px] font-semibold text-emerald-700 block uppercase">Bottle Yield</span>
+                      <span className="font-bold text-emerald-950">
+                        {bottleCount > 0 ? `${bottleCount} Serialized Bottles` : `${batch.quantityKg || batch.quantity} KG`}
+                      </span>
+                    </div>
+                    {batch.merkleRoot && (
+                      <div className="bg-purple-50 border border-purple-200 px-3 py-1.5 rounded-xl" title={batch.merkleRoot}>
+                        <span className="text-[10px] font-semibold text-purple-700 block uppercase">Merkle Root</span>
+                        <span className="font-mono font-bold text-purple-900 text-xs">
+                          {batch.merkleRoot.slice(0, 8)}...{batch.merkleRoot.slice(-6)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Serialized Bottles Strip */}
+                {bottles.length > 0 && (
+                  <div className="py-3 border-b border-gray-100">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
+                      Serialized Unit Inventory ({bottles.length} Units Sealed)
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                      {bottles.map((b: any, idx: number) => (
+                        <div
+                          key={b.serial || idx}
+                          className="px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200 text-center shrink-0 hover:bg-amber-50 hover:border-amber-300 transition-colors"
+                        >
+                          <span className="text-[10px] font-mono font-bold text-gray-800 block">
+                            #{b.serial}
+                          </span>
+                          <span className="text-[9px] text-emerald-700 font-semibold block">
+                            ✓ {b.status || "MINTED"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons Row */}
+                <div className="pt-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* View Bottles & Print Button */}
+                    <button
+                      type="button"
+                      onClick={() => setBottlingModalBatch(batch)}
+                      className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                      title="View all serialized QR bottle cards and print sticker sheets"
+                    >
+                      <span>🍯</span>
+                      <span>View Bottles & Print Labels</span>
+                    </button>
+
+                    {/* Dispatch to Distributor (Only if in facility) */}
+                    {!isDispatched && (
+                      <TransferButton
+                        batch={batch}
+                        user={user}
+                        onDone={onRefresh}
+                        label="Dispatch to Distributor 📤"
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => window.open(`/verify/${encodeURIComponent(batch.batchId)}`, "_blank")}
+                      className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                      title="View uncollapsed cryptographic audit ledger"
+                    >
+                      <span>🛡️</span>
+                      <span>Audit Ledger</span>
+                    </button>
+                    <button
+                      onClick={() => window.open(`/trace/${encodeURIComponent(batch.batchId)}`, "_blank")}
+                      className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-semibold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
+                      title="View consumer provenance trace"
+                    >
+                      <span>🔍</span>
+                      <span>Public Trace</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Bottling & Labels Modal */}
+      {bottlingModalBatch && (
+        <BottlingStudioModal
+          batch={bottlingModalBatch}
+          user={user}
+          onClose={() => setBottlingModalBatch(null)}
+          onDone={onRefresh}
         />
       )}
     </div>
@@ -2020,6 +2386,9 @@ export default function SupplyChainDashboard() {
     }
     if (slug === "processed") {
       return <ProcessedBatchesPage batches={batches} user={user} onRefresh={refresh} />;
+    }
+    if (slug === "packaged") {
+      return <PackagedInventoryPage batches={batches} user={user} onRefresh={refresh} />;
     }
   }
 

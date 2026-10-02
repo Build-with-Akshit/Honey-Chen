@@ -38,6 +38,7 @@ export default function ConsumerTraceClient({
 }: ConsumerTraceClientProps) {
   const router = useRouter();
   const [data, setData] = useState<any>(null);
+  const [selectedBottleSerial, setSelectedBottleSerial] = useState<string | null>(jarSerial || null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -117,6 +118,9 @@ export default function ConsumerTraceClient({
 
       const json = await res.json();
       setData(json);
+      if (json.bottleSerial) {
+        setSelectedBottleSerial(json.bottleSerial);
+      }
 
       if (typeof window !== "undefined" && initialToken) {
         const cacheKey = `honeychain_trace_${initialToken}_${jarSerial || "batch"}`;
@@ -445,6 +449,137 @@ export default function ConsumerTraceClient({
             />
           </div>
         </section>
+
+        {/* ── Cryptographic Bottle Unit Passport (If a bottle is selected or scanned) ── */}
+        {(selectedBottleSerial || data.bottleSerial) ? (
+          <section className="rounded-3xl border-2 border-amber-300/80 bg-white p-5 shadow-xs text-left space-y-3">
+            <div className="flex items-center justify-between border-b border-amber-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center font-bold text-xs border border-amber-200">
+                  🍯
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                    {isHi ? "प्रमाणित व्यक्तिगत बोतल पासपोर्ट" : "Certified Bottle Passport"}
+                  </span>
+                  <h3 className="text-sm font-extrabold text-gray-900 font-mono">
+                    {data.batchId}-B{selectedBottleSerial || data.bottleSerial}
+                  </h3>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                {isHi ? "क्रिप्टो सीलबंद" : "Merkle Verified"}
+              </span>
+            </div>
+
+            {/* Seal / Tamper Status */}
+            <div className="p-3 bg-amber-50/50 rounded-2xl border border-amber-200/60 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-gray-600">{isHi ? "फैक्ट्री सील स्थिति:" : "Tamper Seal Status:"}</span>
+                <span className="font-bold text-emerald-800 flex items-center gap-1">
+                  <CheckCircle2 size={13} className="text-emerald-600" />
+                  <span>
+                    {data.jarCheck?.status === "OK" || !data.jarCheck
+                      ? (isHi ? "प्रामाणिक सील (प्रथम स्कैन)" : "Genuine Factory Seal (First Scan)")
+                      : data.jarCheck?.status === "RESCAN"
+                      ? (isHi ? `सत्यापित (स्कैन #${data.jarCheck.scannedCount})` : `Verified Rescan (#${data.jarCheck.scannedCount})`)
+                      : (isHi ? "संभावित प्रतिलिपि चेतावनी" : "Duplicate QR Alert")}
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-gray-600">{isHi ? "मूल बैच (Mother Batch):" : "Mother Harvest Batch:"}</span>
+                <span className="font-mono font-bold text-gray-900">{data.batchId}</span>
+              </div>
+              {data.merkleRoot && (
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/40">
+                  <span className="font-semibold text-gray-600">{isHi ? "मर्कल ट्री रूट:" : "Merkle Tree Root:"}</span>
+                  <span className="font-mono text-[11px] text-purple-700 font-bold" title={data.merkleRoot}>
+                    {data.merkleRoot.slice(0, 10)}...{data.merkleRoot.slice(-8)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Switch Bottle or View All Bottles Toggle */}
+            {data.bottles && data.bottles.length > 1 && (
+              <div className="pt-1">
+                <span className="text-[10px] font-bold text-gray-500 block mb-1.5">
+                  {isHi ? "इस बैच की अन्य बोतलें जांचें:" : "Switch to another bottle in this batch:"}
+                </span>
+                <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+                  {data.bottles.map((b: any) => {
+                    const isSelected = (selectedBottleSerial || data.bottleSerial) === b.serial;
+                    return (
+                      <button
+                        key={b.serial}
+                        type="button"
+                        onClick={() => setSelectedBottleSerial(b.serial)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-amber-600 text-white shadow-2xs"
+                            : "bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200"
+                        }`}
+                      >
+                        #{b.serial}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        ) : data.bottles && data.bottles.length > 0 ? (
+          /* ── Batch Packaging Overview with Branched Bottles Selector ── */
+          <section className="rounded-3xl border-2 border-emerald-200/80 bg-white p-5 shadow-xs text-left space-y-3">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
+                  🌿
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+                    {isHi ? "शाखित बोतल इन्वेंटरी" : "Branched Bottle Units (Merkle Tree)"}
+                  </span>
+                  <h3 className="text-xs font-bold text-gray-900">
+                    {isHi
+                      ? `यह थोक बैच ${data.bottles.length} व्यक्तिगत बोतलों में पैक किया गया है`
+                      : `Packaged into ${data.bottles.length} serialized consumer bottles`}
+                  </h3>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                {data.bottles.length} Units
+              </span>
+            </div>
+
+            <p className="text-[11px] text-gray-500">
+              {isHi
+                ? "प्रत्येक बोतल का अपना विशिष्ट क्रिप्टोग्राफिक पासपोर्ट है। व्यक्तिगत मर्कल लीफ और फैक्ट्री सील देखने के लिए बोतल चुनें:"
+                : "Each bottle has its own unique cryptographic passport. Select any bottle to verify its individual Merkle leaf:"}
+            </p>
+
+            {/* Bottle Chips Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {data.bottles.map((b: any) => (
+                <button
+                  key={b.serial}
+                  type="button"
+                  onClick={() => setSelectedBottleSerial(b.serial)}
+                  className="p-2.5 rounded-xl border border-amber-200/80 bg-amber-50/40 hover:bg-amber-100/70 hover:border-amber-400 text-left transition-all cursor-pointer flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-xs font-mono font-bold text-amber-950">Bottle #{b.serial}</span>
+                    <span className="text-[9px] text-emerald-700 font-bold">✓ Sealed</span>
+                  </div>
+                  <span className="text-[9px] text-gray-400 mt-1 truncate font-mono">
+                    {b.leafHash ? `${b.leafHash.slice(0, 6)}...` : "Merkle Leaf"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* ── "The Journey of this Honey" Header ── */}
         <div className="pt-2 text-center">

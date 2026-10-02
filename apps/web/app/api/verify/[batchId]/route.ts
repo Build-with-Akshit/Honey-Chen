@@ -335,47 +335,65 @@ export async function GET(
         const notesLower = (event.notes || "").toLowerCase();
         const locationLower = (event.location || "").toLowerCase();
 
+        // 1. Custody Transfer Initiation
         if (stageUpper === "PENDING_TRANSFER" || notesLower.includes("transfer initiated")) {
           functionName = "initiateTransfer()";
           displayType = "TRANSFER_INITIATED";
           milestoneTitle = "Custody Transfer Initiated";
-        } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
-          functionName = "acceptTransfer()";
-          displayType = "COLLECTION_ACCEPTED";
-          milestoneTitle = "Collection Center Custody Accepted";
-        } else if (
-          stageUpper === "PROCESSING" ||
-          locationLower.includes("accepted transfer") ||
-          notesLower.includes("accepted") ||
-          (stageUpper === "PROCESSING" && notesLower.includes("transferred"))
-        ) {
-          functionName = "acceptTransfer()";
-          displayType = "TRANSFER_ACCEPTED";
-          milestoneTitle = "Processing Facility Custody Accepted";
-        } else if (stageUpper === "FILTERED" || notesLower.includes("filtration") || notesLower.includes("settling")) {
-          functionName = "Facility SOP (Off-Chain)";
-          displayType = "PROCESSING_FILTERED";
-          milestoneTitle = "Cold Micro-Filtration & Settling Verified";
+        // 2. Custody Transfer Rejection
         } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
           functionName = "rejectTransfer()";
           displayType = "TRANSFER_REJECTED";
           milestoneTitle = "Transfer Rejected";
-        } else if (stageUpper === "TEST_REQUESTED") {
+        // 3. Collection Center Custody Acceptance
+        } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
+          functionName = "acceptTransfer()";
+          displayType = "COLLECTION_ACCEPTED";
+          milestoneTitle = "Collection Center Custody Accepted";
+        // 4. Packaging & Bottling (Merkle Tree Root Anchor) — High priority before generic facility processing
+        } else if (
+          stageUpper === "PACKED" ||
+          stageUpper === "PACKAGING" ||
+          notesLower.includes("package") ||
+          notesLower.includes("bottl") ||
+          notesLower.includes("merkle") ||
+          locationLower.includes("bottling") ||
+          locationLower.includes("packaging")
+        ) {
+          functionName = "recordPackaging()";
+          displayType = "PACKAGING_RECORDED";
+          milestoneTitle = "Unit Bottling & Merkle Tree Anchored";
+        // 5. Quality Testing Sample Dispatch
+        } else if (stageUpper === "TEST_REQUESTED" || notesLower.includes("sample sent") || notesLower.includes("sample dispatched")) {
           functionName = "Sample Custody Dispatch";
           displayType = "TEST_REQUESTED";
           milestoneTitle = "Quality Testing Sample Dispatched";
-        } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED") {
+        // 6. Quality Testing Analysis Passed/Verified
+        } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED" || notesLower.includes("lab quality test")) {
           functionName = "submitQualityTest()";
           displayType = "QUALITY_TEST_SUBMITTED";
           milestoneTitle = "Laboratory Quality Analysis Verified";
-        } else if (stageUpper === "PACKED" || stageUpper === "PACKAGING" || notesLower.includes("bottled") || notesLower.includes("merkle")) {
-          functionName = "recordPackaging()";
-          displayType = "PACKAGING_RECORDED";
-          milestoneTitle = "Unit Packaging & Merkle Tree Anchored";
+        // 7. Cold Micro-Filtration & Settling SOP
+        } else if (stageUpper === "FILTERED" || notesLower.includes("filtration") || notesLower.includes("settling")) {
+          functionName = "Facility SOP (Off-Chain)";
+          displayType = "PROCESSING_FILTERED";
+          milestoneTitle = "Cold Micro-Filtration & Settling Verified";
+        // 8. Processing Facility Custody Acceptance
+        } else if (
+          stageUpper === "PROCESSING" ||
+          locationLower.includes("accepted transfer") ||
+          notesLower.includes("accepted") ||
+          notesLower.includes("transferred")
+        ) {
+          functionName = "acceptTransfer()";
+          displayType = "TRANSFER_ACCEPTED";
+          milestoneTitle = "Processing Facility Custody Accepted";
+        // 9. Distribution Logistics
         } else if (stageUpper === "DISTRIBUTED" || stageUpper === "DISTRIBUTION") {
           functionName = "acceptTransfer()";
           displayType = "DISTRIBUTION";
           milestoneTitle = "Distribution Logistics Custody";
+        // 10. Retail Sale & Settlement
         } else if (stageUpper === "RETAIL" || stageUpper === "SOLD" || stageUpper === "COMPLETED") {
           functionName = "completeRetailSale()";
           displayType = "RETAIL_SALE";

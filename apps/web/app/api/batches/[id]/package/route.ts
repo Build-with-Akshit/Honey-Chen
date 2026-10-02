@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ethers } from "ethers";
-import { getAdminContract, getProvider } from "@/lib/blockchain";
+import { getProvider } from "@/lib/blockchain";
 import {
   createBranchNodes,
   ensureHarvestNode,
@@ -58,72 +58,34 @@ export async function POST(
       );
     }
 
-    let finalTxHash = clientTxHash;
-
-    // If client did not provide an on-chain txHash, attempt server-side on-chain anchor with Admin Contract
-    if (!finalTxHash) {
-      try {
-        if (process.env.ADMIN_PRIVATE_KEY) {
-          const contract = getAdminContract();
-          const exists = await contract.doesBatchExist(batch.batchId);
-
-          const BEEKEEPER_ROLE = ethers.keccak256(ethers.toUtf8Bytes("BEEKEEPER_ROLE"));
-          const PROCESSOR_ROLE = ethers.keccak256(ethers.toUtf8Bytes("PROCESSOR_ROLE"));
-          const adminWallet = new ethers.Wallet(process.env.ADMIN_PRIVATE_KEY, getProvider());
-
-          // Ensure admin has BEEKEEPER_ROLE to createBatch if needed
-          const hasBkRole = await contract.hasRole(BEEKEEPER_ROLE, adminWallet.address);
-          if (!hasBkRole) {
-            try {
-              const rTx = await contract.grantRole(BEEKEEPER_ROLE, adminWallet.address);
-              await rTx.wait(1);
-            } catch (e) {}
-          }
-
-          if (!exists) {
-            // Auto-provision on-chain if missing
-            const qtyGrams = Math.floor(Number(batch.quantity || 120) * 1000);
-            const metaHash = batch.metadataHash || ethers.keccak256(ethers.toUtf8Bytes(batch.batchId));
-            const harvestTs = Math.floor(new Date(batch.harvestDate || Date.now()).getTime() / 1000);
-            const createTx = await contract.createBatch(batch.batchId, metaHash, qtyGrams, harvestTs);
-            await createTx.wait(1);
-          }
-
-          // Ensure admin has PROCESSOR_ROLE to recordPackaging
-          const hasProcRole = await contract.hasRole(PROCESSOR_ROLE, adminWallet.address);
-          if (!hasProcRole) {
-            try {
-              const rTx = await contract.grantRole(PROCESSOR_ROLE, adminWallet.address);
-              await rTx.wait(1);
-            } catch (e) {}
-          }
-
-          // Register packaging on-chain
-          const facilityHash = ethers.keccak256(ethers.toUtf8Bytes(`KVIC-FACILITY-${batch.batchId}`));
-          const pkgTx = await contract.recordPackaging(
-            batch.batchId,
-            totalUnits || effectiveBottles.length,
-            unitWeightGrams || 1000,
-            merkleRoot,
-            facilityHash
-          );
-          await pkgTx.wait(1);
-          finalTxHash = pkgTx.hash;
-        }
-      } catch (chainErr: any) {
-        console.warn("[Package API] Blockchain on-chain anchor fallback:", chainErr?.message || chainErr);
-      }
-    }
-
-    // If still no on-chain txHash, generate a deterministic cryptographic notarization hash
-    if (!finalTxHash) {
-      finalTxHash = ethers.keccak256(
-        ethers.solidityPacked(
-          ["string", "bytes32", "uint256", "uint256"],
-          [batch.batchId, merkleRoot, totalUnits || (effectiveBottles ? effectiveBottles.length : 120), Date.now()]
-        )
+    // Require authentic client MetaMask on-chain transaction hash
+    if (!clientTxHash || !/^0x[0-9a-fA-F]{64}$/.test(clientTxHash)) {
+      return NextResponse.json(
+        {
+          error: "MetaMask transaction hash required. recordPackaging must be directly signed on Sepolia by the authorized processor wallet.",
+          code: "METAMASK_TX_REQUIRED",
+        },
+        { status: 400 }
       );
     }
+
+    // Verify on-chain execution on Sepolia RPC
+    const provider = getProvider();
+    const receipt = await provider.getTransactionReceipt(clientTxHash);
+    if (!receipt) {
+      return NextResponse.json(
+        { error: "Transaction receipt not found on Sepolia yet. Please wait for block confirmation.", code: "TX_NOT_MINED" },
+        { status: 400 }
+      );
+    }
+    if (receipt.status !== 1) {
+      return NextResponse.json(
+        { error: "Transaction was reverted on Sepolia blockchain. Packaging was not anchored.", code: "TX_REVERTED" },
+        { status: 400 }
+      );
+    }
+
+    const finalTxHash = clientTxHash;
 
     // Persist bottle units to database
     // Delete previous bottles if repackaging to avoid unique constraint conflict on [batchId, serial]
@@ -143,13 +105,13 @@ export async function POST(
       });
     }
 
-    // Log the PROCESSING supply chain event in Supabase
+    // Log the PACKED supply chain event in Supabase
     await prisma.supplyChainEvent.create({
       data: {
         batchId: batch.id,
-        stage: "PROCESSING",
+        stage: "PACKED",
         location: "KVIC Honey Bottling & Processing Facility",
-        notes: `Packaged ${totalUnits || (effectiveBottles ? effectiveBottles.length : 120)} bottles (${effectiveBottleSize || 1.0}kg each) with serialized anti-counterfeit QR seals. Merkle Root: ${merkleRoot}`,
+        notes: `Packaged ${requestedUnits} bottles (${effectiveBottleSize || 1.0}kg each) with serialized anti-counterfeit QR seals. Merkle Root: ${merkleRoot}`,
         txHash: finalTxHash,
         actorId: user?.id || batch.beekeeperId || 2,
         timestamp: new Date(),
@@ -160,7 +122,7 @@ export async function POST(
     const updatedBatch = await prisma.honeyBatch.update({
       where: { id: batch.id },
       data: {
-        status: "PROCESSING",
+        status: "PACKED",
         blockchainTx: finalTxHash,
       },
       include: {

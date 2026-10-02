@@ -37,6 +37,7 @@ import {
   Users,
   Activity,
   Package,
+  Boxes,
   Factory,
   FlaskConical,
   CheckCircle2,
@@ -96,7 +97,8 @@ const NAV_ITEMS: Record<
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },
     { label: "Incoming Raw Honey", labelKey: "nav.incomingRaw", path: "/dashboard/supply-chain/incoming", icon: Package },
     { label: "Processing Queue", labelKey: "nav.processingQueue", path: "/dashboard/supply-chain/processing", icon: Factory },
-    { label: "Processed Batches", labelKey: "nav.processedBatches", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
+    { label: "Bottling Studio", labelKey: "nav.bottlingStudio", path: "/dashboard/supply-chain/processed", icon: CheckCircle2 },
+    { label: "Packaged Inventory & Dispatch", labelKey: "nav.packagedInventory", path: "/dashboard/supply-chain/packaged", icon: Boxes },
   ],
   LAB: [
     { label: "Overview", labelKey: "nav.overview", path: "/dashboard/supply-chain", icon: LayoutDashboard },

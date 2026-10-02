@@ -102,6 +102,9 @@ export async function GET(
           include: { lab: true },
           orderBy: { testedAt: "desc" },
         },
+        bottleUnits: {
+          orderBy: { serial: "asc" },
+        },
       },
     });
 
@@ -737,6 +740,19 @@ export async function GET(
       currentStageSummary: `Stage ${completedCount} of ${totalCount} • ${currentActiveMilestone ? `Currently: ${currentActiveMilestone.title}` : "Lifecycle Completed"}`,
       batchId: targetBatchId,
       bottleSerial: targetBottleSerial,
+      bottles: (dbBatch?.bottleUnits || []).map((b) => ({
+        serial: b.serial,
+        status: b.status,
+        scannedCount: b.scannedCount,
+        leafHash: b.leafHash,
+        lastScannedAt: b.lastScannedAt,
+      })),
+      totalBottlesCount: dbBatch?.bottleUnits?.length || packagingInfo?.totalUnits || 0,
+      merkleRoot:
+        (onChainBatch as any)?.merkleRoot ||
+        packagingInfo?.merkleRoot ||
+        dbBatch?.events?.find((e) => e.stage === "PACKED")?.notes?.match(/Merkle Root:\s*(0x[a-fA-F0-9]{64})/)?.[1] ||
+        null,
       isEncryptedToken,
       honeyType: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || "Pure Flora Honey",
       quantityKg: dbBatch?.quantity ? Number(dbBatch.quantity) : null,
