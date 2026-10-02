@@ -337,73 +337,144 @@ export async function GET(
     });
 
     // Milestone 2..N: Map all explicit downstream supply chain events without collapsing!
-    (dbBatch?.events || []).forEach((event) => {
-      // Exclude duplicate root harvest event sharing the batch's creation txHash or stage HARVEST
-      const isRootHarvest =
-        event.stage === "HARVEST" ||
-        event.stage === "CREATED" ||
-        event.stage === "HARVESTED" ||
-        (event.txHash && dbBatch?.blockchainTx && event.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase());
-
-      if (isRootHarvest) return;
-
-      let functionName = "logMilestone()";
-      let displayType = event.stage;
-
+    const nonHarvestDbEvents = (dbBatch?.events || []).filter((event) => {
+      // Exclude duplicate root harvest event sharing the batch's creation txHash, stage HARVEST/CREATED, or harvestEvent ID
+      if (harvestEvent && event.id === harvestEvent.id) return false;
       const stageUpper = (event.stage || "").toUpperCase();
-      const notesLower = (event.notes || "").toLowerCase();
-      const locationLower = (event.location || "").toLowerCase();
-
-      if (stageUpper === "PENDING_TRANSFER" || notesLower.includes("transfer initiated")) {
-        functionName = "initiateTransfer()";
-        displayType = "TRANSFER_INITIATED";
-      } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
-        functionName = "acceptTransfer()";
-        displayType = "COLLECTION_ACCEPTED";
-      } else if (
-        stageUpper === "PROCESSING" ||
-        locationLower.includes("accepted transfer") ||
-        notesLower.includes("accepted") ||
-        (stageUpper === "PROCESSING" && notesLower.includes("transferred"))
-      ) {
-        functionName = "acceptTransfer()";
-        displayType = "TRANSFER_ACCEPTED";
-      } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
-        functionName = "rejectTransfer()";
-        displayType = "TRANSFER_REJECTED";
-      } else if (stageUpper === "TEST_REQUESTED") {
-        functionName = "requestQualityTest()";
-        displayType = "TEST_REQUESTED";
-      } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED") {
-        functionName = "submitQualityTest()";
-        displayType = "QUALITY_TEST_SUBMITTED";
-      } else if (stageUpper === "PACKED" || stageUpper === "PACKAGING" || notesLower.includes("bottled") || notesLower.includes("merkle")) {
-        functionName = "recordPackaging()";
-        displayType = "PACKAGING_RECORDED";
-      } else if (stageUpper === "DISTRIBUTED" || stageUpper === "DISTRIBUTION") {
-        functionName = "initiateTransfer()";
-        displayType = "DISTRIBUTION";
-      } else if (stageUpper === "RETAIL" || stageUpper === "SOLD" || stageUpper === "COMPLETED") {
-        functionName = "completeRetailSale()";
-        displayType = "RETAIL_SALE";
+      if (stageUpper === "HARVEST" || stageUpper === "CREATED" || stageUpper === "HARVESTED") return false;
+      if (event.txHash && dbBatch?.blockchainTx && event.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase()) {
+        return false;
       }
-
-      uncollapsedLifecycle.push({
-        step: uncollapsedLifecycle.length + 1,
-        type: displayType,
-        functionName,
-        title: event.stage.replace(/_/g, " "),
-        stage: event.stage,
-        actorName: event.actor?.name || "Authorized Node",
-        actorRole: event.actor?.role || "STAKEHOLDER",
-        actorWallet: event.actor?.walletAddress || null,
-        timestamp: event.timestamp,
-        txHash: event.txHash || null,
-        location: event.location || "Facility Node",
-        notes: event.notes || "",
-        status: "COMPLETED",
-      });
+      return true;
     });
+
+    if (nonHarvestDbEvents.length > 0) {
+      nonHarvestDbEvents.forEach((event) => {
+        let functionName = "logSupplyChainMilestone()";
+        let displayType = event.stage;
+        let milestoneTitle = event.stage.replace(/_/g, " ");
+
+        const stageUpper = (event.stage || "").toUpperCase();
+        const notesLower = (event.notes || "").toLowerCase();
+        const locationLower = (event.location || "").toLowerCase();
+
+        if (stageUpper === "PENDING_TRANSFER" || notesLower.includes("transfer initiated")) {
+          functionName = "initiateTransfer()";
+          displayType = "TRANSFER_INITIATED";
+          milestoneTitle = "Custody Transfer Initiated";
+        } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
+          functionName = "acceptTransfer()";
+          displayType = "COLLECTION_ACCEPTED";
+          milestoneTitle = "Collection Center Custody Accepted";
+        } else if (
+          stageUpper === "PROCESSING" ||
+          locationLower.includes("accepted transfer") ||
+          notesLower.includes("accepted") ||
+          (stageUpper === "PROCESSING" && notesLower.includes("transferred"))
+        ) {
+          functionName = "acceptTransfer()";
+          displayType = "TRANSFER_ACCEPTED";
+          milestoneTitle = "Processing Facility Custody Accepted";
+        } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
+          functionName = "rejectTransfer()";
+          displayType = "TRANSFER_REJECTED";
+          milestoneTitle = "Transfer Rejected";
+        } else if (stageUpper === "TEST_REQUESTED") {
+          functionName = "initiateTransfer()";
+          displayType = "TEST_REQUESTED";
+          milestoneTitle = "Quality Testing Sample Dispatched";
+        } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED") {
+          functionName = "submitQualityTest()";
+          displayType = "QUALITY_TEST_SUBMITTED";
+          milestoneTitle = "Laboratory Quality Analysis Verified";
+        } else if (stageUpper === "PACKED" || stageUpper === "PACKAGING" || notesLower.includes("bottled") || notesLower.includes("merkle")) {
+          functionName = "recordPackaging()";
+          displayType = "PACKAGING_RECORDED";
+          milestoneTitle = "Unit Packaging & Merkle Tree Anchored";
+        } else if (stageUpper === "DISTRIBUTED" || stageUpper === "DISTRIBUTION") {
+          functionName = "acceptTransfer()";
+          displayType = "DISTRIBUTION";
+          milestoneTitle = "Distribution Logistics Custody";
+        } else if (stageUpper === "RETAIL" || stageUpper === "SOLD" || stageUpper === "COMPLETED") {
+          functionName = "completeRetailSale()";
+          displayType = "RETAIL_SALE";
+          milestoneTitle = "Retail Consumer Settlement";
+        }
+
+        uncollapsedLifecycle.push({
+          step: uncollapsedLifecycle.length + 1,
+          type: displayType,
+          functionName,
+          title: milestoneTitle,
+          stage: event.stage,
+          actorName: event.actor?.name || "Authorized Node",
+          actorRole: event.actor?.role || "STAKEHOLDER",
+          actorWallet: event.actor?.walletAddress || null,
+          timestamp: event.timestamp,
+          txHash: event.txHash || null,
+          location: event.location || "Facility Node",
+          notes: event.notes || "",
+          status: "COMPLETED",
+        });
+      });
+    } else if (onChainHistory && onChainHistory.length > 1) {
+      // Fallback: If DB events are absent (e.g. after DB reset), render on-chain smart contract history
+      onChainHistory.slice(1).forEach((onEvt: any) => {
+        const stageNum = Number(onEvt.stage);
+        let functionName = "acceptTransfer()";
+        let displayType = "ON_CHAIN_EVENT";
+        let milestoneTitle = "Supply Chain Milestone";
+
+        switch (stageNum) {
+          case 1:
+            functionName = "acceptTransfer()";
+            displayType = "COLLECTION_ACCEPTED";
+            milestoneTitle = "Collection Center Custody Settled";
+            break;
+          case 2:
+            functionName = "acceptTransfer()";
+            displayType = "PROCESSING_ACCEPTED";
+            milestoneTitle = "Processing Facility Custody Settled";
+            break;
+          case 3:
+            functionName = "submitQualityTest()";
+            displayType = "QUALITY_TEST_SUBMITTED";
+            milestoneTitle = "On-Chain Quality Verification";
+            break;
+          case 4:
+            functionName = "recordPackaging()";
+            displayType = "PACKAGING_RECORDED";
+            milestoneTitle = "Packaging & Merkle Root Settled";
+            break;
+          case 5:
+            functionName = "acceptTransfer()";
+            displayType = "DISTRIBUTION_SETTLED";
+            milestoneTitle = "Distribution Logistics Settled";
+            break;
+          case 6:
+            functionName = "completeRetailSale()";
+            displayType = "RETAIL_SALE";
+            milestoneTitle = "Retail Sale Settled";
+            break;
+        }
+
+        uncollapsedLifecycle.push({
+          step: uncollapsedLifecycle.length + 1,
+          type: displayType,
+          functionName,
+          title: milestoneTitle,
+          stage: displayType,
+          actorName: "Smart Contract Verified Node",
+          actorRole: "ON_CHAIN_SIGNER",
+          actorWallet: onEvt.actor || null,
+          timestamp: onEvt.timestamp ? new Date(onEvt.timestamp * 1000).toISOString() : new Date().toISOString(),
+          txHash: null,
+          location: "Sepolia Blockchain Ledger",
+          notes: `Cryptographic state settled on-chain at block timestamp ${onEvt.timestamp || ""}.`,
+          status: "COMPLETED",
+        });
+      });
+    }
 
     // 8. Quality Tests Detailed Records
     const qualityTestsAudit = (dbBatch?.qualityTests || []).map((t) => ({
