@@ -494,7 +494,7 @@ export default function StakeholderVerifyPage() {
               </h2>
             </div>
             <span className="text-xs font-mono text-stone-600 bg-stone-100 px-3 py-1 rounded-lg border border-stone-200">
-              {uncollapsedLifecycle.length} Events Logged
+              {uncollapsedLifecycle.length} {uncollapsedLifecycle.length === 1 ? "Event" : "Events"} Logged
             </span>
           </div>
 

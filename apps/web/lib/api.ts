@@ -39,6 +39,22 @@ function notifyDataChanged() {
 export const honeyApi = {
   getStatus: () => fetchApi<any>("/status"),
   getClusters: () => fetchApi<any[]>("/clusters"),
+  getHiveMetadata: (clusterId?: number) =>
+    fetchApi<{
+      success: boolean;
+      data: {
+        clusterId: number;
+        clusterName: string;
+        district: string;
+        state: string;
+        agroClimaticZone: string;
+        sectors: string[];
+        floralSources: string[];
+        beeSpecies: Array<{ value: string; label: string }>;
+        frameSpecs: string[];
+      };
+      source: string;
+    }>(`/hives/metadata${clusterId ? `?clusterId=${clusterId}` : ""}`),
   getHives: () => fetchApi<any[]>(`/hives?t=${Date.now()}`),
   getHive: (id: string) => fetchApi<any>(`/hives/${id}`),
   getHiveTelemetry: (hiveCode: string, limit = 30, range?: string) => {

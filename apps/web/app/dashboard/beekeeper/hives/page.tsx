@@ -28,41 +28,12 @@ interface ApiCluster {
   defaultLng?: number;
   totalHives?: number;
   totalBeekeepers?: number;
+  agroClimaticZone?: string;
+  sectors?: string[];
+  floralSources?: string[];
+  beeSpecies?: Array<{ value: string; label: string }>;
+  frameSpecs?: string[];
 }
-
-// Structured Farm / Orchard Node Sectors (Eliminating arbitrary junk text)
-const APIARY_SECTORS = [
-  "Orchard Sector Node #1",
-  "Orchard Sector Node #2",
-  "Mustard Field North Sector",
-  "Canal Side Apiary Station",
-  "Forest Edge Organic Node",
-  "Central Apiary Base Station #3",
-];
-
-// Botanical Sources (matching kaddu.png reference)
-const FLORAL_SOURCES = [
-  "Mustard Flower (Sarson)",
-  "Kashmir Acacia / Robina",
-  "Shimla Apple Blossom",
-  "Muzaffarpur Litchi",
-  "Wild Himalayan Multiflora",
-  "Eucalyptus Flora",
-];
-
-// Bee Species aligned with KVIC Honey Mission & ZEN Research
-const BEE_SPECIES = [
-  { value: "Apis cerana indica", label: "Apis cerana indica (Indian Native Honey Bee — KVIC Standard)" },
-  { value: "Apis mellifera", label: "Apis mellifera (Italian Bee — High Commercial Yield)" },
-  { value: "Tetragonula iridipennis", label: "Tetragonula iridipennis (Stingless Bee / Dammer — High Medicinal GI)" },
-];
-
-// Frame Capacity specifications
-const FRAME_SPECS = [
-  "8-Frame Langstroth Brood Box (KVIC Honey Mission Standard)",
-  "10-Frame Commercial Honey Super Box",
-  "4-Frame Swarm / Nuc Colony Box",
-];
 
 const HIVE_CODE_REGEX = /^HC-HIVE-\d{2,4}$/;
 
@@ -109,13 +80,22 @@ export default function BeekeeperHivesPage() {
   const [clusters, setClusters] = useState<ApiCluster[]>([]);
   const [clustersLoading, setClustersLoading] = useState(true);
 
+  // Dynamic Apiary Sectors, Flora and Bee Species (Live from PostgreSQL / KVIC Master Cloud Registry)
+  const [availableSectors, setAvailableSectors] = useState<string[]>([]);
+  const [availableFlora, setAvailableFlora] = useState<string[]>([]);
+  const [availableSpecies, setAvailableSpecies] = useState<Array<{ value: string; label: string }>>([]);
+  const [availableFrameSpecs, setAvailableFrameSpecs] = useState<string[]>([]);
+  const [activeAgroZone, setActiveAgroZone] = useState<string>("");
+
   // Form State
   const [newHiveCode, setNewHiveCode] = useState("");
   const [selectedClusterId, setSelectedClusterId] = useState<number>(1);
-  const [selectedSector, setSelectedSector] = useState<string>(APIARY_SECTORS[0]);
-  const [newFlower, setNewFlower] = useState<string>(FLORAL_SOURCES[0]);
-  const [newColonyType, setNewColonyType] = useState<string>(BEE_SPECIES[0].value);
-  const [newFrameSpec, setNewFrameSpec] = useState<string>(FRAME_SPECS[0]);
+  const [selectedSector, setSelectedSector] = useState<string>("");
+  const [isCustomSector, setIsCustomSector] = useState(false);
+  const [customSectorName, setCustomSectorName] = useState("");
+  const [newFlower, setNewFlower] = useState<string>("");
+  const [newColonyType, setNewColonyType] = useState<string>("");
+  const [newFrameSpec, setNewFrameSpec] = useState<string>("");
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -156,6 +136,60 @@ export default function BeekeeperHivesPage() {
       .finally(() => setLoading(false));
   };
 
+  const syncClusterAgroMetadata = (targetClusterId: number, clusterList = clusters) => {
+    const cluster = clusterList.find((c) => c.id === Number(targetClusterId)) || (clusterList.length > 0 ? clusterList[0] : null);
+
+    if (cluster) {
+      if (cluster.sectors?.length) {
+        setAvailableSectors(cluster.sectors);
+        setSelectedSector((prev) => (prev && cluster.sectors?.includes(prev) ? prev : cluster.sectors![0]));
+      }
+      if (cluster.floralSources?.length) {
+        setAvailableFlora(cluster.floralSources);
+        setNewFlower((prev) => (prev && cluster.floralSources?.includes(prev) ? prev : cluster.floralSources![0]));
+      }
+      if (cluster.beeSpecies?.length) {
+        setAvailableSpecies(cluster.beeSpecies);
+        setNewColonyType((prev) => (prev && cluster.beeSpecies?.some((s) => s.value === prev) ? prev : cluster.beeSpecies![0].value));
+      }
+      if (cluster.frameSpecs?.length) {
+        setAvailableFrameSpecs(cluster.frameSpecs);
+        setNewFrameSpec((prev) => (prev && cluster.frameSpecs?.includes(prev) ? prev : cluster.frameSpecs![0]));
+      }
+      if (cluster.agroClimaticZone) {
+        setActiveAgroZone(cluster.agroClimaticZone);
+      }
+    }
+
+    honeyApi
+      .getHiveMetadata(targetClusterId)
+      .then((res) => {
+        if (res?.data) {
+          const meta = res.data;
+          if (meta.sectors?.length) {
+            setAvailableSectors(meta.sectors);
+            setSelectedSector((prev) => (prev && meta.sectors.includes(prev) ? prev : meta.sectors[0]));
+          }
+          if (meta.floralSources?.length) {
+            setAvailableFlora(meta.floralSources);
+            setNewFlower((prev) => (prev && meta.floralSources.includes(prev) ? prev : meta.floralSources[0]));
+          }
+          if (meta.beeSpecies?.length) {
+            setAvailableSpecies(meta.beeSpecies);
+            setNewColonyType((prev) => (prev && meta.beeSpecies.some((s) => s.value === prev) ? prev : meta.beeSpecies[0].value));
+          }
+          if (meta.frameSpecs?.length) {
+            setAvailableFrameSpecs(meta.frameSpecs);
+            setNewFrameSpec((prev) => (prev && meta.frameSpecs.includes(prev) ? prev : meta.frameSpecs[0]));
+          }
+          if (meta.agroClimaticZone) {
+            setActiveAgroZone(meta.agroClimaticZone);
+          }
+        }
+      })
+      .catch((err) => console.warn("Live metadata sync fallback:", err));
+  };
+
   const loadClusters = () => {
     honeyApi
       .getClusters()
@@ -165,6 +199,7 @@ export default function BeekeeperHivesPage() {
           try {
             localStorage.setItem("honeychain_cache_clusters", JSON.stringify(data));
           } catch (e) { }
+          syncClusterAgroMetadata(selectedClusterId || data[0].id, data);
         }
       })
       .catch((err) => console.error("Failed to load clusters:", err))
@@ -281,12 +316,11 @@ export default function BeekeeperHivesPage() {
     const initCluster = clusters.length > 0 ? clusters[0] : null;
     const initClusterId = initCluster ? initCluster.id : 1;
     setSelectedClusterId(initClusterId);
-
-    setSelectedSector(APIARY_SECTORS[0]);
-    setNewFlower(FLORAL_SOURCES[0]);
-    setNewColonyType(BEE_SPECIES[0].value);
-    setNewFrameSpec(FRAME_SPECS[0]);
+    setIsCustomSector(false);
+    setCustomSectorName("");
     setFormError("");
+
+    syncClusterAgroMetadata(initClusterId, clusters);
 
     const fallbackLat = initCluster?.latitude ?? initCluster?.defaultLat ?? 28.9931;
     const fallbackLng = initCluster?.longitude ?? initCluster?.defaultLng ?? 77.0151;
@@ -308,6 +342,10 @@ export default function BeekeeperHivesPage() {
 
   const handleClusterSelect = (clusterIdNum: number) => {
     setSelectedClusterId(clusterIdNum);
+    setIsCustomSector(false);
+    setCustomSectorName("");
+    syncClusterAgroMetadata(clusterIdNum, clusters);
+
     // If not locked to live GPS, update the fallback coordinates to match the newly selected cluster from the DB!
     if (!isLiveGps) {
       const selected = clusters.find((c) => c.id === clusterIdNum);
@@ -341,7 +379,10 @@ export default function BeekeeperHivesPage() {
     setSubmitting(true);
     const cluster = clusters.find((c) => c.id === Number(selectedClusterId)) || (clusters.length > 0 ? clusters[0] : null);
     const clusterName = cluster ? `${cluster.name}, ${cluster.district} (${cluster.state})` : "Apiary Field";
-    const fullLocation = `${clusterName} • ${selectedSector}`;
+    const resolvedSector = isCustomSector && customSectorName.trim()
+      ? customSectorName.trim()
+      : selectedSector || "Central Apiary Node";
+    const fullLocation = `${clusterName} • ${resolvedSector}`;
 
     const lat = gpsCoords?.lat ?? cluster?.latitude ?? cluster?.defaultLat ?? 28.9931;
     const lng = gpsCoords?.lng ?? cluster?.longitude ?? cluster?.defaultLng ?? 77.0151;
@@ -578,27 +619,70 @@ export default function BeekeeperHivesPage() {
                   )}
                 </select>
                 <span className="text-[10px] text-gray-500 mt-1 block">
-                  {isHi ? "सरकारी मान्यता प्राप्त क्लस्टर क्षेत्र (डेटाबेस से सिंक)" : "Government recognized KVIC regional cluster (synced with DB)"}
+                  {isHi ? "सरकारी मान्यता प्राप्त क्लस्टर क्षेत्र" : "Government recognized KVIC regional cluster"}
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-extrabold text-amber-950 mb-1.5">
-                  {isHi ? "एपियरी फार्म नोड / सेक्टर" : "Apiary Farm Node / Sector"}
-                </label>
-                <select
-                  value={selectedSector}
-                  onChange={(e) => setSelectedSector(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
-                >
-                  {APIARY_SECTORS.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec}
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-extrabold text-amber-950">
+                    {isHi ? "एपियरी फार्म नोड / सेक्टर" : "Apiary Farm Node / Sector"}
+                  </label>
+                  <span className="text-[10px] text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-300 font-bold flex items-center gap-1">
+                    <Sparkles size={10} className="text-emerald-700" />
+                    <span>{isHi ? "क्लाउड सिंक" : "Cloud Synced"}</span>
+                  </span>
+                </div>
+
+                {!isCustomSector ? (
+                  <select
+                    value={selectedSector}
+                    onChange={(e) => {
+                      if (e.target.value === "__custom__") {
+                        setIsCustomSector(true);
+                      } else {
+                        setSelectedSector(e.target.value);
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
+                  >
+                    {availableSectors.length === 0 ? (
+                      <option value="">{isHi ? "सेक्टर लोड हो रहे हैं..." : "Loading sectors from cloud..."}</option>
+                    ) : (
+                      availableSectors.map((sec) => (
+                        <option key={sec} value={sec}>
+                          {sec}
+                        </option>
+                      ))
+                    )}
+                    <option value="__custom__">
+                      {isHi ? "➕ नया सेक्टर जोड़ें (Custom)..." : "➕ Custom / Add New Sector..."}
                     </option>
-                  ))}
-                </select>
+                  </select>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder={isHi ? "उदा. सेक्टर 4B - वेस्टर्न ऑर्चर्ड" : "e.g. Sector 4B - Western Orchard"}
+                      value={customSectorName}
+                      onChange={(e) => setCustomSectorName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-emerald-400 focus:border-emerald-500 rounded-xl font-bold text-amber-950 shadow-2xs"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCustomSector(false);
+                        setCustomSectorName("");
+                      }}
+                      className="text-xs px-2.5 py-2.5 border border-amber-300 bg-white hover:bg-amber-50 rounded-xl text-amber-900 font-bold cursor-pointer shrink-0"
+                    >
+                      {isHi ? "सूची" : "List"}
+                    </button>
+                  </div>
+                )}
                 <span className="text-[10px] text-gray-500 mt-1 block">
-                  {isHi ? "फार्म के अंदर विशिष्ट स्थान" : "Specific micro-zone within the cluster apiary"}
+                  {isHi ? "क्लस्टर के अंतर्गत लाइव पंजीकृत सेक्टर नोड" : "Live registered node sector within this cluster"}
                 </span>
               </div>
             </div>
@@ -649,26 +733,37 @@ export default function BeekeeperHivesPage() {
               </button>
             </div>
 
-            {/* ROW 4: Floral Source, Colony Species & Frame Spec (Aligned with kaddu.png & research) */}
+            {/* ROW 4: Floral Source, Colony Species & Frame Spec (Aligned with regional agro-climatic registry) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
               <div>
-                <label className="block text-xs font-extrabold text-amber-950 mb-1.5 flex items-center gap-1.5">
-                  <Sparkles size={13} className="text-amber-700" />
-                  <span>{isHi ? "प्राथमिक वनस्पति स्रोत" : "Primary Floral Source"}</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                    <Sparkles size={13} className="text-amber-700" />
+                    <span>{isHi ? "प्राथमिक वनस्पति स्रोत" : "Primary Floral Source"}</span>
+                  </label>
+                  {activeAgroZone ? (
+                    <span className="text-[9px] text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded font-bold" title={activeAgroZone}>
+                      {activeAgroZone.length > 18 ? `${activeAgroZone.slice(0, 18)}...` : activeAgroZone}
+                    </span>
+                  ) : null}
+                </div>
                 <select
                   value={newFlower}
                   onChange={(e) => setNewFlower(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
                 >
-                  {FLORAL_SOURCES.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
+                  {availableFlora.length === 0 ? (
+                    <option value="">{isHi ? "स्रोत लोड हो रहे हैं..." : "Loading regional flora..."}</option>
+                  ) : (
+                    availableFlora.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <span className="text-[10px] text-gray-500 mt-1 block">
-                  {isHi ? "शहद GI लेबल हेतु वनस्पति स्रोत" : "Botanical source for Honey GI label"}
+                  {isHi ? "शहद GI लेबल हेतु प्रमाणित वनस्पति स्रोत" : "Certified regional flora for Honey GI provenance"}
                 </span>
               </div>
 
@@ -681,14 +776,18 @@ export default function BeekeeperHivesPage() {
                   onChange={(e) => setNewColonyType(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
                 >
-                  {BEE_SPECIES.map((s) => (
-                    <option key={s.value} value={s.value}>
-                      {s.label}
-                    </option>
-                  ))}
+                  {availableSpecies.length === 0 ? (
+                    <option value="">{isHi ? "प्रजातियां लोड हो रही हैं..." : "Loading species registry..."}</option>
+                  ) : (
+                    availableSpecies.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <span className="text-[10px] text-gray-500 mt-1 block">
-                  {isHi ? "KVIC मानक देशी अथवा इटैलियन मक्खी" : "KVIC native or commercial high-yield"}
+                  {isHi ? "KVIC मानक देशी अथवा उच्च उपज मक्खी" : "KVIC native or commercial high-yield"}
                 </span>
               </div>
 
@@ -702,11 +801,15 @@ export default function BeekeeperHivesPage() {
                   onChange={(e) => setNewFrameSpec(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-xs bg-[#fffefc] border border-amber-300 rounded-xl focus:outline-none focus:border-amber-500 font-bold text-amber-950 cursor-pointer shadow-2xs"
                 >
-                  {FRAME_SPECS.map((spec) => (
-                    <option key={spec} value={spec}>
-                      {spec}
-                    </option>
-                  ))}
+                  {availableFrameSpecs.length === 0 ? (
+                    <option value="">{isHi ? "विनिर्देश लोड हो रहे हैं..." : "Loading box specifications..."}</option>
+                  ) : (
+                    availableFrameSpecs.map((spec) => (
+                      <option key={spec} value={spec}>
+                        {spec}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <span className="text-[10px] text-gray-500 mt-1 block">
                   {isHi ? "मानक लैंगस्ट्रोथ ब्रूड चैंबर" : "Standard Langstroth Brood Capacity"}

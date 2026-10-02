@@ -303,54 +303,87 @@ export async function GET(
     const uncollapsedLifecycle: any[] = [];
 
     // Milestone 1: Batch Creation (Harvest)
+    const harvestEvent = (dbBatch?.events || []).find(
+      (e) =>
+        e.stage === "HARVEST" ||
+        e.stage === "CREATED" ||
+        (e.txHash && dbBatch?.blockchainTx && e.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase())
+    );
+
+    // Prefer the real transaction timestamp from the harvest event or batch creation time
+    const harvestTimestamp = harvestEvent?.timestamp || dbBatch?.createdAt || dbBatch?.harvestDate;
+
+    // Combine beekeeper's actual harvest extraction notes with technical ledger proof details
+    const userNotes = (harvestEvent?.notes || dbBatch?.notes || "").trim();
+    const batchQty = dbBatch?.quantity || (onChainBatch as any)?.quantity || 0;
+    const ledgerDetail = `Initial quantity ${batchQty} kg • Keccak-256 metadata hash anchored to Sepolia ledger.`;
+    const finalHarvestNotes = userNotes ? `${userNotes} • ${ledgerDetail}` : `Batch created with initial quantity ${batchQty} kg. Keccak-256 metadata hash anchored to Sepolia ledger.`;
+
     uncollapsedLifecycle.push({
       step: 1,
       type: "BATCH_CREATED",
       functionName: "createBatch()",
       title: "Batch Created & Harvest Anchored",
       stage: "HARVESTED",
-      actorName: dbBatch?.beekeeper?.name || "Registered Beekeeper",
-      actorRole: "BEEKEEPER",
-      actorWallet: dbBatch?.beekeeper?.walletAddress || (onChainBatch as any)?.beekeeper || null,
-      timestamp: dbBatch?.harvestDate || dbBatch?.createdAt,
-      txHash: dbBatch?.blockchainTx || null,
+      actorName: harvestEvent?.actor?.name || dbBatch?.beekeeper?.name || "Registered Beekeeper",
+      actorRole: harvestEvent?.actor?.role || "BEEKEEPER",
+      actorWallet: harvestEvent?.actor?.walletAddress || dbBatch?.beekeeper?.walletAddress || (onChainBatch as any)?.beekeeper || null,
+      timestamp: harvestTimestamp,
+      txHash: dbBatch?.blockchainTx || harvestEvent?.txHash || null,
       metadataHash: dbBatch?.metadataHash || currentDataHash,
-      location: dbBatch?.location || dbBatch?.hive?.location || "Apiary Location",
-      notes: `Batch created with initial quantity ${dbBatch?.quantity || 0} kg. Keccak-256 metadata hash anchored to Sepolia ledger.`,
+      location: harvestEvent?.location || dbBatch?.location || dbBatch?.hive?.location || "Apiary Location",
+      notes: finalHarvestNotes,
       status: "COMPLETED",
     });
 
-    // Milestone 2..N: Map all explicit database supply chain events without collapsing!
-    (dbBatch?.events || []).forEach((event, idx) => {
-      let functionName = "recordSupplyChainEvent()";
+    // Milestone 2..N: Map all explicit downstream supply chain events without collapsing!
+    (dbBatch?.events || []).forEach((event) => {
+      // Exclude duplicate root harvest event sharing the batch's creation txHash or stage HARVEST
+      const isRootHarvest =
+        event.stage === "HARVEST" ||
+        event.stage === "CREATED" ||
+        event.stage === "HARVESTED" ||
+        (event.txHash && dbBatch?.blockchainTx && event.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase());
+
+      if (isRootHarvest) return;
+
+      let functionName = "logMilestone()";
       let displayType = event.stage;
 
+      const stageUpper = (event.stage || "").toUpperCase();
       const notesLower = (event.notes || "").toLowerCase();
       const locationLower = (event.location || "").toLowerCase();
 
-      if (event.stage === "PENDING_TRANSFER" || notesLower.includes("transfer initiated")) {
+      if (stageUpper === "PENDING_TRANSFER" || notesLower.includes("transfer initiated")) {
         functionName = "initiateTransfer()";
         displayType = "TRANSFER_INITIATED";
+      } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
+        functionName = "acceptTransfer()";
+        displayType = "COLLECTION_ACCEPTED";
       } else if (
+        stageUpper === "PROCESSING" ||
         locationLower.includes("accepted transfer") ||
         notesLower.includes("accepted") ||
-        event.stage === "PROCESSING" && notesLower.includes("transferred")
+        (stageUpper === "PROCESSING" && notesLower.includes("transferred"))
       ) {
         functionName = "acceptTransfer()";
         displayType = "TRANSFER_ACCEPTED";
-      } else if (event.stage === "TEST_REQUESTED") {
+      } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
+        functionName = "rejectTransfer()";
+        displayType = "TRANSFER_REJECTED";
+      } else if (stageUpper === "TEST_REQUESTED") {
         functionName = "requestQualityTest()";
         displayType = "TEST_REQUESTED";
-      } else if (event.stage === "QUALITY_TESTED" || event.stage === "LAB_TESTING") {
+      } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED") {
         functionName = "submitQualityTest()";
         displayType = "QUALITY_TEST_SUBMITTED";
-      } else if (event.stage === "PACKED" || notesLower.includes("bottled") || notesLower.includes("merkle")) {
+      } else if (stageUpper === "PACKED" || stageUpper === "PACKAGING" || notesLower.includes("bottled") || notesLower.includes("merkle")) {
         functionName = "recordPackaging()";
         displayType = "PACKAGING_RECORDED";
-      } else if (event.stage === "DISTRIBUTED" || event.stage === "DISTRIBUTION") {
-        functionName = "recordDistribution()";
+      } else if (stageUpper === "DISTRIBUTED" || stageUpper === "DISTRIBUTION") {
+        functionName = "initiateTransfer()";
         displayType = "DISTRIBUTION";
-      } else if (event.stage === "RETAIL" || event.stage === "SOLD" || event.stage === "COMPLETED") {
+      } else if (stageUpper === "RETAIL" || stageUpper === "SOLD" || stageUpper === "COMPLETED") {
         functionName = "completeRetailSale()";
         displayType = "RETAIL_SALE";
       }

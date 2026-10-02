@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { matchRegionalAgroProfile } from "@/lib/agro-metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -176,6 +177,22 @@ export async function GET() {
             .catch(() => {});
         }
 
+        const regional = matchRegionalAgroProfile(cluster.district || "", cluster.state || "", cluster.name || "");
+        const clusterHiveSectors: string[] = [];
+        const clusterHiveFlowers: string[] = [];
+        for (const h of cluster.hives) {
+          if (h.location) {
+            const parts = h.location.split(" • ");
+            const sec = (parts.length > 1 ? parts[1] : parts[0]).trim();
+            if (sec && !clusterHiveSectors.includes(sec)) clusterHiveSectors.push(sec);
+          }
+          if (h.flowerSource && !clusterHiveFlowers.includes(h.flowerSource.trim())) {
+            clusterHiveFlowers.push(h.flowerSource.trim());
+          }
+        }
+        const dynamicSectors = Array.from(new Set([...clusterHiveSectors, ...regional.sectors]));
+        const dynamicFloralSources = Array.from(new Set([...clusterHiveFlowers, ...regional.floralSources]));
+
         return {
           ...cluster,
           latitude: clusterLat,
@@ -190,6 +207,19 @@ export async function GET() {
           batches: totalBatches,
           labPassRate,
           blockchainAuditCoverage,
+          agroClimaticZone: regional.zoneName,
+          sectors: dynamicSectors,
+          floralSources: dynamicFloralSources,
+          beeSpecies: regional.beeSpecies || [
+            { value: "Apis cerana indica", label: "Apis cerana indica (Indian Native Honey Bee — KVIC Standard)" },
+            { value: "Apis mellifera", label: "Apis mellifera (Italian Bee — High Commercial Yield)" },
+            { value: "Tetragonula iridipennis", label: "Tetragonula iridipennis (Stingless Bee / Dammer — High Medicinal GI)" },
+          ],
+          frameSpecs: [
+            "8-Frame Langstroth Brood Box (KVIC Honey Mission Standard)",
+            "10-Frame Commercial Honey Super Box",
+            "4-Frame Swarm / Nuc Colony Box",
+          ],
         };
       })
     );
