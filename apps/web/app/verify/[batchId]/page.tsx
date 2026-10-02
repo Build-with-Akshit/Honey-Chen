@@ -279,7 +279,7 @@ export default function StakeholderVerifyPage() {
     );
   }
 
-  const { batch, cryptography, uncollapsedLifecycle, qualityTests, bottleAudit } = data;
+  const { batch, cryptography, uncollapsedLifecycle, qualityTests, bottleAudit, packagedBottles } = data;
 
   return (
     <div className="min-h-screen bg-white text-stone-900 font-sans antialiased pb-20">
@@ -759,6 +759,98 @@ export default function StakeholderVerifyPage() {
             </div>
           )}
         </section>
+
+        {/* ── Branched Serialized Retail Bottles & Live Custody Trail ── */}
+        {packagedBottles && packagedBottles.length > 0 && (
+          <section className="bg-white border border-amber-200/80 rounded-3xl p-5 sm:p-7 space-y-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-widest text-amber-700 block mb-1 font-bold">
+                  Unit-Level Provenance • Merkle Tree Leaves
+                </span>
+                <h2 className="text-lg sm:text-xl font-black text-stone-900 font-[family-name:var(--font-outfit)] flex items-center gap-2">
+                  <span>📦 Branched Retail Bottles &amp; Live Custody Trail</span>
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Bulk batch was packaged into {packagedBottles.length} serialized consumer bottles anchored to on-chain Merkle root. Each bottle holds independent cryptographic custody.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-purple-50 text-purple-900 border border-purple-200">
+                  {packagedBottles.length} Serialized Units
+                </span>
+              </div>
+            </div>
+
+            {/* Grid of Branched Bottles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {packagedBottles.map((b: any) => {
+                const isDispatched = b.currentOwner && b.currentOwner.role !== "PROCESSOR";
+                const isSelectedSerial = jarSerial && jarSerial.padStart(4, "0") === b.serial;
+                const ownerName = b.currentOwner?.name || "Processing Facility";
+                const ownerRole = b.currentOwner?.role || "PROCESSOR";
+
+                return (
+                  <div
+                    key={b.id || b.serial}
+                    className={`rounded-2xl border p-4 space-y-3 transition-all ${
+                      isSelectedSerial
+                        ? "bg-amber-50/90 border-amber-500 ring-2 ring-amber-400/40 shadow-sm"
+                        : "bg-stone-50/60 border-stone-200 hover:border-amber-300 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-black text-sm text-stone-900 bg-stone-100 px-2.5 py-0.5 rounded-lg border border-stone-200">
+                        #{b.serial}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                          isDispatched
+                            ? "bg-blue-100 text-blue-800 border border-blue-200"
+                            : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                        }`}
+                      >
+                        {isDispatched ? "DISPATCHED" : "IN FACILITY"}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between text-stone-500 text-[11px]">
+                        <span>Unit Status:</span>
+                        <span className="font-semibold text-emerald-700">✓ {b.status || "MINTED"}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-500 text-[11px] truncate">
+                        <span>Current Custodian:</span>
+                        <span className="font-semibold text-stone-800 truncate max-w-[110px]" title={`${ownerName} (${ownerRole})`}>
+                          {ownerName}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-500 text-[11px]">
+                        <span>Custodian Role:</span>
+                        <span className="font-mono text-[10px] font-bold text-amber-900 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                          {ownerRole}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-200 flex items-center justify-between gap-1.5 text-xs">
+                      <Link
+                        href={`/trace/bottle/${b.traceToken}`}
+                        target="_blank"
+                        className="w-full py-1.5 px-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] flex items-center justify-center gap-1 transition-all shadow-2xs cursor-pointer"
+                        title="Open individual bottle trace passport"
+                      >
+                        <span>Public Trace</span>
+                        <ExternalLink size={11} />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* ── Serialized Bottle Unit Audit (If ?j= query is present) ── */}
         {bottleAudit && (

@@ -42,6 +42,7 @@ export async function GET(
           batch: { batchId: resolved.batchId },
           ...(resolved.serial ? { serial: resolved.serial } : {}),
         },
+        orderBy: { serial: "asc" },
         include: {
           batch: {
             include: {

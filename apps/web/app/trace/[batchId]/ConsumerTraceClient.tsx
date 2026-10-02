@@ -30,11 +30,13 @@ import {
 interface ConsumerTraceClientProps {
   initialToken: string;
   jarSerial?: string | null;
+  isBottleRoute?: boolean;
 }
 
 export default function ConsumerTraceClient({
   initialToken,
   jarSerial,
+  isBottleRoute = false,
 }: ConsumerTraceClientProps) {
   const router = useRouter();
   const [data, setData] = useState<any>(null);
@@ -71,12 +73,12 @@ export default function ConsumerTraceClient({
         .then((res) => (res.ok ? res.json() : null))
         .then((tokenData) => {
           if (tokenData?.token) {
-            router.replace(`/trace/${tokenData.token}`);
+            router.replace(isBottleRoute ? `/trace/bottle/${tokenData.token}` : `/trace/${tokenData.token}`);
           }
         })
         .catch(() => {});
     }
-  }, [initialToken, jarSerial, router]);
+  }, [initialToken, jarSerial, router, isBottleRoute]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -467,9 +469,19 @@ export default function ConsumerTraceClient({
                   </h3>
                 </div>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                {isHi ? "क्रिप्टो सीलबंद" : "Merkle Verified"}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  {isHi ? "क्रिप्टो सीलबंद" : "Merkle Verified"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBottleSerial(null)}
+                  className="text-[10px] font-bold text-gray-500 hover:text-amber-800 bg-gray-100 hover:bg-amber-50 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
+                  title="View all bottles in this batch"
+                >
+                  ✕ {isHi ? "सभी बोतलें" : "All Bottles"}
+                </button>
+              </div>
             </div>
 
             {/* Seal / Tamper Status */}
@@ -491,12 +503,43 @@ export default function ConsumerTraceClient({
                 <span className="font-semibold text-gray-600">{isHi ? "मूल बैच (Mother Batch):" : "Mother Harvest Batch:"}</span>
                 <span className="font-mono font-bold text-gray-900">{data.batchId}</span>
               </div>
+
+              {/* Live custodian if available */}
+              {(() => {
+                const curSerial = selectedBottleSerial || data.bottleSerial;
+                const bUnit = data.bottles?.find((b: any) => b.serial === curSerial);
+                if (bUnit?.currentOwner?.name) {
+                  return (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-gray-600">{isHi ? "वर्तमान संरक्षक:" : "Current Custodian:"}</span>
+                      <span className="font-bold text-gray-900">{bUnit.currentOwner.name} ({bUnit.currentOwner.role})</span>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+
               {data.merkleRoot && (
                 <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/40">
                   <span className="font-semibold text-gray-600">{isHi ? "मर्कल ट्री रूट:" : "Merkle Tree Root:"}</span>
                   <span className="font-mono text-[11px] text-purple-700 font-bold" title={data.merkleRoot}>
                     {data.merkleRoot.slice(0, 10)}...{data.merkleRoot.slice(-8)}
                   </span>
+                </div>
+              )}
+
+              {data.contractAddress && (
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-200/40">
+                  <span className="font-semibold text-gray-600">{isHi ? "स्मार्ट अनुबंध (Sepolia):" : "Smart Contract (Sepolia):"}</span>
+                  <a
+                    href={`https://sepolia.etherscan.io/address/${data.contractAddress}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono text-[11px] text-purple-700 font-bold hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>{data.contractAddress.slice(0, 8)}...{data.contractAddress.slice(-6)}</span>
+                    <ExternalLink size={10} />
+                  </a>
                 </div>
               )}
             </div>

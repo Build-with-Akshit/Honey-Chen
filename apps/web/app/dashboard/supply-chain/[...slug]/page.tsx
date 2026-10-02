@@ -10,6 +10,7 @@ import { LabTestingPage } from "../LabTestingPage";
 import { LabTestResultsPage } from "../LabTestResultsPage";
 import BeeLoader from "@/components/ui/BeeLoader";
 import { getPinataGatewayUrl } from "@/lib/pinata";
+import { createTraceToken } from "@/lib/trace-token";
 import {
   Copy,
   Check,
@@ -756,10 +757,16 @@ function BottlingStudioModal({
   const remainderKg = Number(Math.max(0, qty - packedWeightKg).toFixed(2));
 
   // Derive deterministic serialized units for the calculated physical yield
-  const displayBottles = Array.from({ length: calculatedCount }, (_, i) => ({
-    serial: String(i + 1).padStart(4, "0"),
-    secret: "",
-  }));
+  const displayBottles = Array.from({ length: calculatedCount }, (_, i) => {
+    const serial = String(i + 1).padStart(4, "0");
+    const existingUnit = batch.bottleUnits?.find((u: any) => u.serial === serial);
+    const traceToken = existingUnit?.traceToken || createTraceToken(batch.batchId, serial);
+    return {
+      serial,
+      secret: "",
+      traceToken,
+    };
+  });
   const displayJars = displayBottles;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -999,10 +1006,8 @@ function BottlingStudioModal({
         ) : (
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             {displayJars.map((jar: any, idx: number) => {
-              const token = jar.traceToken || batch.traceToken;
-              const jarUrl = token
-                ? `${origin}/trace/bottle/${token}`
-                : `${origin}/trace/bottle/${batch.batchId}?j=${jar.serial}`;
+              const token = jar.traceToken || createTraceToken(batch.batchId, jar.serial);
+              const jarUrl = `${origin}/trace/bottle/${token}`;
               return (
                 <div
                   key={jar.serial || idx}
@@ -1890,7 +1895,9 @@ function PackagedInventoryPage({
               batch.bottleUnits && batch.bottleUnits.length > 0
                 ? batch.bottleUnits.map((bu: any) => {
                     const live = bottleInventory.find((b) => b.id === bu.id);
-                    return live || bu;
+                    const merged = live ? { ...bu, ...live } : bu;
+                    const traceToken = merged.traceToken || createTraceToken(batch.batchId, merged.serial);
+                    return { ...merged, traceToken };
                   })
                 : [];
 
@@ -1902,7 +1909,7 @@ function PackagedInventoryPage({
             const allBatchSelected = inFacilityBottles.length > 0 && inFacilityBottles.every((b: any) => selectedBottleIds.includes(b.id));
 
             const firstBottle = bottles[0];
-            const sampleTraceToken = firstBottle?.traceToken || batch.traceToken;
+            const sampleTraceToken = firstBottle?.traceToken || (firstBottle?.serial ? createTraceToken(batch.batchId, firstBottle.serial) : batch.traceToken);
 
             return (
               <div
@@ -2053,13 +2060,23 @@ function PackagedInventoryPage({
                           <div className="pt-1.5 flex items-center justify-between gap-1 border-t border-gray-100 text-[11px]">
                             <button
                               type="button"
-                              onClick={() => setQrModalBottle({ ...b, batchId: batch.batchId })}
+                              onClick={() => setQrModalBottle({ ...b, batchId: batch.batchId, traceToken: b.traceToken })}
                               className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 font-bold transition-all flex items-center gap-1 cursor-pointer"
                               title="View individual bottle QR seal"
                             >
                               <QrCode className="w-3 h-3 text-amber-600" />
-                              <span>View</span>
+                              <span>QR</span>
                             </button>
+
+                            <Link
+                              href={`/trace/bottle/${b.traceToken}`}
+                              target="_blank"
+                              className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold transition-all flex items-center gap-1 cursor-pointer text-[11px]"
+                              title="Open individual bottle trace passport"
+                            >
+                              <ExternalLink className="w-3 h-3 text-blue-700" />
+                              <span>Trace</span>
+                            </Link>
 
                             {isInFacility && (
                               <button
@@ -2200,54 +2217,17 @@ function PackagedInventoryPage({
                   </div>
                 </div>
 
-                {/* Transfer Type */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-gray-700 block">Transfer Type</label>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <label
-                      className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-all ${
-                        transferType === "CUSTODY"
-                          ? "bg-amber-50/80 border-amber-400 text-amber-950 font-bold"
-                          : "bg-white border-gray-200 text-gray-700"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="transferType"
-                        checked={transferType === "CUSTODY"}
-                        onChange={() => setTransferType("CUSTODY")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                      />
-                      <div>
-                        <span className="block font-bold">Custody Transfer</span>
-                        <span className="text-[10px] text-gray-500 block font-normal">
-                          Logistics & distributor custody
-                        </span>
-                      </div>
-                    </label>
-
-                    <label
-                      className={`p-3 rounded-xl border cursor-pointer flex items-start gap-2.5 transition-all ${
-                        transferType === "SALE"
-                          ? "bg-amber-50/80 border-amber-400 text-amber-950 font-bold"
-                          : "bg-white border-gray-200 text-gray-700"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="transferType"
-                        checked={transferType === "SALE"}
-                        onChange={() => setTransferType("SALE")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                      />
-                      <div>
-                        <span className="block font-bold">Sale / Distribution</span>
-                        <span className="text-[10px] text-gray-500 block font-normal">
-                          Commercial sale to merchant
-                        </span>
-                      </div>
-                    </label>
+                {/* Transfer Dispatch Info */}
+                <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200 text-xs flex items-center justify-between">
+                  <div>
+                    <span className="font-bold text-amber-950 block">Dispatch &amp; Custody Movement</span>
+                    <span className="text-[11px] text-amber-800">
+                      Transferring selected retail bottles to certified distributor in 1 blockchain transaction
+                    </span>
                   </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-200/80 text-amber-950 font-bold text-[10px] shrink-0 font-mono">
+                    1 Txn (Bulk)
+                  </span>
                 </div>
 
                 {/* Blockchain Info */}

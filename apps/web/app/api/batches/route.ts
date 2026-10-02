@@ -46,7 +46,13 @@ export async function GET() {
             serial: true,
             status: true,
             scannedCount: true,
+            traceToken: true,
+            currentOwnerId: true,
+            currentOwner: {
+              select: { id: true, name: true, role: true, email: true },
+            },
           },
+          orderBy: { serial: "asc" },
         },
       },
       orderBy: { createdAt: "desc" },

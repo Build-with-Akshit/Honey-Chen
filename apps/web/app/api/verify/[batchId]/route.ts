@@ -14,6 +14,7 @@ import {
 import { CONTRACT_ADDRESS } from "@/lib/contracts";
 import { getBottleLineage, getBatchLineageTree } from "@/lib/lineage";
 import { verifyBottleMerkleProof } from "@/lib/merkle";
+import { createTraceToken } from "@/lib/trace-token";
 
 export const dynamic = "force-dynamic";
 
@@ -108,8 +109,20 @@ export async function GET(
             orderBy: { testedAt: "desc" },
           },
           bottleUnits: {
-            take: 30,
             orderBy: { serial: "asc" },
+            include: {
+              currentOwner: {
+                select: { id: true, name: true, role: true, email: true, walletAddress: true },
+              },
+              custodyEvents: {
+                orderBy: { timestamp: "desc" },
+                take: 1,
+                include: {
+                  toUser: { select: { id: true, name: true, role: true } },
+                  fromUser: { select: { id: true, name: true, role: true } },
+                },
+              },
+            },
           },
           qrScans: {
             orderBy: { scannedAt: "desc" },
@@ -533,6 +546,15 @@ export async function GET(
         merkleRoot: packagingInfo?.merkleRoot || null,
       },
       bottleAudit,
+      packagedBottles: (dbBatch?.bottleUnits || []).map((b) => ({
+        id: b.id,
+        serial: b.serial,
+        status: b.status,
+        scannedCount: b.scannedCount,
+        traceToken: b.traceToken || createTraceToken(decodedBatchId, b.serial),
+        currentOwner: b.currentOwner || null,
+        latestEvent: b.custodyEvents?.[0] || null,
+      })),
       uncollapsedLifecycle,
       onChainHistory,
       qualityTests: qualityTestsAudit,

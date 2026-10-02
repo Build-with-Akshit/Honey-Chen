@@ -51,10 +51,21 @@ export async function GET(
       targetBottleSerial = tokenResolution.serial || url.searchParams.get("j") || null;
       isEncryptedToken = true;
     } else {
-      // Direct Batch ID provided (e.g. HC-2026-167492)
-      // Check if user has explicit demo/preview bypass or active session
-      const allowRaw = url.searchParams.get("allowRaw") === "1" || url.searchParams.get("demo") === "1";
-      const session = await getSession();
+      // Check if it's a database-anchored individual bottle trace token
+      const matchedBottle = await prisma.bottleUnit.findFirst({
+        where: { traceToken: rawParam },
+        include: { batch: true },
+      });
+
+      if (matchedBottle) {
+        targetBatchId = matchedBottle.batch.batchId;
+        targetBottleSerial = matchedBottle.serial;
+        isEncryptedToken = true;
+      } else {
+        // Direct Batch ID provided (e.g. HC-2026-167492)
+        // Check if user has explicit demo/preview bypass or active session
+        const allowRaw = url.searchParams.get("allowRaw") === "1" || url.searchParams.get("demo") === "1";
+        const session = await getSession();
 
       if (!allowRaw && !session) {
         // Enforce anti-enumeration defense
@@ -77,6 +88,7 @@ export async function GET(
 
       targetBatchId = rawParam;
       targetBottleSerial = url.searchParams.get("j") || null;
+      }
     }
 
     // 1. Fetch complete metadata from database
@@ -103,6 +115,16 @@ export async function GET(
           orderBy: { testedAt: "desc" },
         },
         bottleUnits: {
+          include: {
+            currentOwner: { select: { id: true, name: true, role: true } },
+            custodyEvents: {
+              include: {
+                fromUser: { select: { id: true, name: true, role: true } },
+                toUser: { select: { id: true, name: true, role: true } },
+              },
+              orderBy: { timestamp: "asc" },
+            },
+          },
           orderBy: { serial: "asc" },
         },
       },
@@ -746,8 +768,25 @@ export async function GET(
         scannedCount: b.scannedCount,
         leafHash: b.leafHash,
         lastScannedAt: b.lastScannedAt,
+        traceToken: b.traceToken,
+        currentOwner: (b as any).currentOwner
+          ? {
+              name: (b as any).currentOwner.name,
+              role: (b as any).currentOwner.role,
+            }
+          : null,
+        custodyEvents: ((b as any).custodyEvents || []).map((evt: any) => ({
+          action: evt.action,
+          fromName: evt.fromUser?.name,
+          toName: evt.toUser?.name,
+          toRole: evt.toUser?.role,
+          timestamp: evt.timestamp,
+          notes: evt.notes,
+          txHash: evt.txHash,
+        })),
       })),
       totalBottlesCount: dbBatch?.bottleUnits?.length || packagingInfo?.totalUnits || 0,
+      contractAddress: process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || "0x75813395f359dBA34bc952658Ef54F5E897a1347",
       merkleRoot:
         (onChainBatch as any)?.merkleRoot ||
         packagingInfo?.merkleRoot ||
