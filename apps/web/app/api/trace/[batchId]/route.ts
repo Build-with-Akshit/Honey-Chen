@@ -347,54 +347,47 @@ export async function GET(
       trustScore = 0;
     } else {
       let score = 0;
-      if (onChainVerified && hashMatch) score += 30;
-      else if (dbBatch?.metadataHash && hashMatch) score += 20;
-      else if (dbBatch?.blockchainTx) score += 15;
+      if (onChainVerified && hashMatch) score += 35;
+      else if (dbBatch?.metadataHash && hashMatch) score += 25;
+      else if (dbBatch?.blockchainTx) score += 20;
       else score += 10;
 
-      if (isQualityPassed) score += 35;
-      else if (isQualityFailed) score -= 25;
+      if (isQualityPassed) score += 30;
+      else if (isQualityFailed) score -= 40;
 
       const eventCount = dbBatch?.events?.length || 0;
-      score += Math.min(20, eventCount * 4);
+      score += Math.min(15, eventCount * 5);
 
       if (dbBatch?.beekeeper?.isVerified) score += 10;
       else if (dbBatch?.beekeeper) score += 5;
-      if (dbBatch?.location || dbBatch?.hive?.location) score += 5;
+      if (dbBatch?.location || dbBatch?.hive?.location) score += 10;
 
       if (anomalyWarning) score = Math.min(45, score - 35);
       if (jarCheck && (jarCheck.status === "INVALID" || jarCheck.status === "CLONE_SUSPECTED")) {
         score = Math.min(30, score - 40);
       }
 
-      if (!isQualityPassed) score = Math.min(45, score);
-      else if (eventCount < 3) score = Math.min(65, score);
+      if (isQualityFailed) {
+        score = Math.min(25, score);
+      }
 
       trustScore = Math.max(10, Math.min(100, score));
     }
 
     const eventCount = dbBatch?.events?.length || 0;
-    const isFullyVerified = Boolean(
-      !isTampered &&
-      !isRecalled &&
-      !anomalyWarning &&
-      isQualityPassed &&
-      eventCount >= 3 &&
-      trustScore >= 70 &&
-      (onChainVerified ? hashMatch : true)
-    );
-
-    // ── 7. Construct Simplified Consumer Milestones (Consumer Truth) ──
-    // Collapses technical system events (initiate + accept) into business milestones!
     const events = dbBatch?.events || [];
 
-    // Stage 1: Harvested
+    // ── 7. Construct Lifecycle-Aware Consumer Milestones (Consumer Truth) ──
+    // Stage 1: Harvested (Always completed for any registered batch)
     const harvestMilestone = {
       step: "01",
       key: "HARVESTED",
       title: "Harvested",
+      status: "COMPLETED" as const,
+      isCompleted: true,
+      isCurrent: false,
       icon: "honey",
-      description: "Raw honey was ethically harvested from registered beekeeping operations.",
+      description: "Raw honey was ethically harvested from registered beekeeping operations and anchored to blockchain.",
       location: dbBatch?.location || dbBatch?.hive?.location || (onChainBatch as any)?.originLocation || "Apiary Location",
       date: dbBatch?.harvestDate || dbBatch?.createdAt,
       actorName: dbBatch?.beekeeper?.name || "Registered Beekeeper",
@@ -404,123 +397,301 @@ export async function GET(
       flowerSource: dbBatch?.honeyType || (onChainBatch as any)?.honeyType || "Flora Honey",
     };
 
-    // Stage 2: Processed (Combines transfer initiation + acceptance into single milestone)
+    // Stage 2: Processing & Custody Transfer
     const transferEvent = events.find(
       (e) =>
         e.stage === "PROCESSING" ||
+        e.stage === "COLLECTED" ||
+        e.stage === "COLLECTION" ||
         e.location?.toLowerCase().includes("processing") ||
         e.notes?.toLowerCase().includes("transferred") ||
         e.notes?.toLowerCase().includes("accepted")
     );
-    const processorActor = transferEvent?.actor?.name || "KVIC Honey Processing Facility";
-    const processingLocation = transferEvent?.location || "Regional Processing Center";
-    const processingDate = transferEvent?.timestamp || dbBatch?.updatedAt;
+
+    const transferInitiatedEvent = events.find(
+      (e) =>
+        e.stage === "PENDING_TRANSFER" ||
+        (e.notes && e.notes.toLowerCase().includes("transfer initiated"))
+    );
+
+    const batchStatusUpper = (dbBatch?.status || "").toUpperCase();
+    const isCustodyAccepted = Boolean(
+      transferEvent ||
+      ["PROCESSING", "QUALITY_TESTED", "PACKED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(batchStatusUpper) ||
+      (onChainBatch && onChainBatch.status >= 2)
+    );
+
+    // Physical cold filtration / processing completion check
+    const filtrationEvent = events.find(
+      (e) =>
+        e.stage === "FILTERED" ||
+        e.stage === "PROCESSED" ||
+        (e.notes && e.notes.toLowerCase().includes("filtration")) ||
+        (e.notes && e.notes.toLowerCase().includes("settling"))
+    );
+
+    const isSubsequentToProcessing = Boolean(
+      isQualityTested ||
+      isQualityPassed ||
+      ["QUALITY_TESTED", "PACKED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(batchStatusUpper) ||
+      (onChainBatch && onChainBatch.status >= 3)
+    );
+
+    const isProcessingCompleted = Boolean(filtrationEvent || isSubsequentToProcessing);
+
+    const processorActor =
+      filtrationEvent?.actor?.name ||
+      transferEvent?.actor?.name ||
+      transferEvent?.location ||
+      "KVIC Honey Processing Facility";
+    const processingLocation =
+      filtrationEvent?.location ||
+      transferEvent?.location ||
+      "Regional Processing Center";
+    const processingDate = filtrationEvent?.timestamp || transferEvent?.timestamp || null;
+
+    let processingStatus: "COMPLETED" | "IN_PROGRESS" | "PENDING" = "PENDING";
+    let processingDesc = "Raw honey batch is registered at the apiary. Awaiting custody transfer and intake at an authorized KVIC processing center.";
+    let processingHighlights = [
+      "Batch registered on-chain by certified beekeeper",
+      "Awaiting temperature-controlled custody transfer",
+      "Cold filtration & moisture regulation scheduled upon intake",
+    ];
+
+    if (isProcessingCompleted) {
+      processingStatus = "COMPLETED";
+      processingDesc = "Honey was transferred under temperature custody to an authorized facility where cold micro-filtration (<45°C) and purity preparation were completed.";
+      processingHighlights = [
+        "Transferred under temperature-controlled custody",
+        "Cold filtration completed (enzymes preserved)",
+        "Zero artificial heating or adulterants",
+      ];
+    } else if (isCustodyAccepted) {
+      // Facility accepted custody, but cold micro-filtration & settling is in progress!
+      processingStatus = "IN_PROGRESS";
+      processingDesc = "Custody accepted by processing facility. Currently undergoing temperature-controlled gravity settling and cold micro-filtration (<45°C).";
+      processingHighlights = [
+        "Custody accepted at authorized processing facility",
+        "Cold micro-filtration (<45°C) & settling underway",
+        "Enzyme preservation protocol active",
+      ];
+    } else if (transferInitiatedEvent) {
+      // Transfer initiated, in transit
+      processingStatus = "IN_PROGRESS";
+      processingDesc = "Custody transfer initiated by beekeeper. En route under temperature monitoring to authorized processing facility.";
+      processingHighlights = [
+        "Transfer initiated by registered beekeeper",
+        "Awaiting facility intake and custody confirmation",
+        "Cold filtration scheduled upon arrival",
+      ];
+    }
 
     const processingMilestone = {
       step: "02",
       key: "PROCESSED",
       title: "Processed & Filtered",
+      status: processingStatus,
+      isCompleted: processingStatus === "COMPLETED",
+      isCurrent: processingStatus === "IN_PROGRESS",
       icon: "factory",
-      description: "Honey was transferred to an authorized facility where filtration and purity preparation were completed.",
-      location: processingLocation,
+      description: processingDesc,
+      location: (isCustodyAccepted || isProcessingCompleted) ? processingLocation : null,
       date: processingDate,
-      facilityName: processorActor,
-      facilityVerified: true,
-      highlights: [
-        "Transferred under temperature-controlled custody",
-        "Cold filtration completed (enzymes preserved)",
-        "Zero artificial heating or adulterants",
-      ],
+      facilityName: (isCustodyAccepted || isProcessingCompleted) ? processorActor : null,
+      facilityVerified: isCustodyAccepted || isProcessingCompleted,
+      highlights: processingHighlights,
     };
 
     // Stage 3: Quality Tested
+    const testRequestedEvent = events.find(
+      (e) =>
+        e.stage === "TEST_REQUESTED" ||
+        e.stage === "TESTING" ||
+        e.stage === "LAB_SAMPLE" ||
+        (e.notes && e.notes.toLowerCase().includes("sample"))
+    );
+    const isTestRequested = Boolean(
+      testRequestedEvent ||
+      batchStatusUpper === "TEST_REQUESTED" ||
+      batchStatusUpper === "TESTING"
+    );
+
+    const isQualityCompleted = Boolean(
+      isQualityPassed ||
+      isQualityFailed ||
+      ["QUALITY_TESTED", "QUALITY_FAILED", "PACKED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(batchStatusUpper) ||
+      (onChainBatch && onChainBatch.status >= 3)
+    );
+
+    let qualityStatus: "COMPLETED" | "IN_PROGRESS" | "PENDING" | "FAILED" = "PENDING";
+    let qualityDesc = "Certified laboratory analysis (moisture, HMF, sugar ratios) scheduled after facility filtration.";
+
+    if (isQualityCompleted) {
+      qualityStatus = isQualityPassed ? "COMPLETED" : "FAILED";
+      qualityDesc = "Certified laboratory spectrometry analysis conducted according to national food safety standards (FSSAI/IS:4941).";
+    } else if (isTestRequested) {
+      qualityStatus = "IN_PROGRESS";
+      qualityDesc = "Sample dispatched to accredited NABL laboratory. Spectrometry analysis (moisture, HMF, sugar profile) in progress.";
+    } else if (isProcessingCompleted) {
+      // Step 2 is complete, now Step 3 is the active step awaiting lab testing
+      qualityStatus = "IN_PROGRESS";
+      qualityDesc = "Cold filtration complete. Batch sample queued for certified NABL spectrometry analysis.";
+    } else {
+      // Step 2 is NOT complete yet! Step 3 must be PENDING!
+      qualityStatus = "PENDING";
+      qualityDesc = "Certified laboratory analysis (moisture, HMF, sugar ratios) scheduled after cold micro-filtration completion.";
+    }
+
     const qualityMilestone = {
       step: "03",
       key: "QUALITY_TESTED",
       title: "Quality Tested",
+      status: qualityStatus,
+      isCompleted: qualityStatus === "COMPLETED",
+      isCurrent: qualityStatus === "IN_PROGRESS",
       icon: "lab",
-      description: "Certified laboratory analysis conducted according to national food safety standards.",
-      testedBy: firstTest?.lab?.name || qualityEvent?.actor?.name || "NABL Accredited Testing Facility",
+      description: qualityDesc,
+      testedBy: isQualityCompleted
+        ? (firstTest?.lab?.name || qualityEvent?.actor?.name || "NABL Accredited Testing Facility")
+        : (isTestRequested ? (testRequestedEvent?.actor?.name || "NABL Testing Facility") : null),
       result: isQualityPassed ? "PASSED" : isQualityFailed ? "FAILED" : isQualityTested ? "TESTED" : "PENDING",
-      date: firstTest?.testedAt || qualityEvent?.timestamp || null,
-      parameters: {
-        moisture: {
-          value: firstTest?.moisture !== null && firstTest?.moisture !== undefined ? Number(firstTest.moisture) : null,
-          status: firstTest && firstTest.moisture !== null ? (Number(firstTest.moisture) <= 20 ? "PASS" : "FAIL") : null,
-          label: "Moisture Content",
-          guideline: "< 20% (FSSAI Limit)",
-        },
-        hmf: {
-          value: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined ? Number(firstTest.hfmContent) : null,
-          status: firstTest && firstTest.hfmContent !== null ? (Number(firstTest.hfmContent) <= 80 ? "PASS" : "FAIL") : null,
-          label: "HMF Freshness",
-          guideline: "< 80 mg/kg",
-        },
-        fgRatio: {
-          value:
-            firstTest?.fructose && firstTest?.glucose
-              ? Number((Number(firstTest.fructose) / Number(firstTest.glucose)).toFixed(2))
-              : null,
-          status: "PASS",
-          label: "Fructose / Glucose Ratio",
-          guideline: "Natural Floral Balance",
-        },
-        sucrose: {
-          value: firstTest?.sucrose !== null && firstTest?.sucrose !== undefined ? Number(firstTest.sucrose) : null,
-          status: firstTest && firstTest.sucrose !== null ? (Number(firstTest.sucrose) <= 5 ? "PASS" : "FAIL") : null,
-          label: "Sucrose Content",
-          guideline: "< 5% (Pure Floral)",
-        },
-      },
-      certificateUrl: getPinataGatewayUrl(
-        firstTest?.reportUrl ||
-        firstTest?.reportHash ||
-        (dbBatch as any)?.qualityCertificate
-      ),
+      date: isQualityCompleted
+        ? (firstTest?.testedAt || qualityEvent?.timestamp || null)
+        : (testRequestedEvent?.timestamp || null),
+      parameters: isQualityCompleted
+        ? {
+            moisture: {
+              value: firstTest?.moisture !== null && firstTest?.moisture !== undefined ? Number(firstTest.moisture) : null,
+              status: firstTest && firstTest.moisture !== null ? (Number(firstTest.moisture) <= 20 ? "PASS" : "FAIL") : null,
+              label: "Moisture Content",
+              guideline: "< 20% (FSSAI Limit)",
+            },
+            hmf: {
+              value: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined ? Number(firstTest.hfmContent) : null,
+              status: firstTest && firstTest.hfmContent !== null ? (Number(firstTest.hfmContent) <= 80 ? "PASS" : "FAIL") : null,
+              label: "HMF Freshness",
+              guideline: "< 80 mg/kg",
+            },
+            fgRatio: {
+              value:
+                firstTest?.fructose && firstTest?.glucose
+                  ? Number((Number(firstTest.fructose) / Number(firstTest.glucose)).toFixed(2))
+                  : null,
+              status: "PASS",
+              label: "Fructose / Glucose Ratio",
+              guideline: "Natural Floral Balance",
+            },
+            sucrose: {
+              value: firstTest?.sucrose !== null && firstTest?.sucrose !== undefined ? Number(firstTest.sucrose) : null,
+              status: firstTest && firstTest.sucrose !== null ? (Number(firstTest.sucrose) <= 5 ? "PASS" : "FAIL") : null,
+              label: "Sucrose Content",
+              guideline: "< 5% (Pure Floral)",
+            },
+          }
+        : null,
+      certificateUrl: isQualityCompleted
+        ? getPinataGatewayUrl(
+            firstTest?.reportUrl ||
+            firstTest?.reportHash ||
+            (dbBatch as any)?.qualityCertificate
+          )
+        : null,
     };
 
     // Stage 4: Bottled & Packed
-    const packedEvent = events.find((e) => e.stage === "PACKED" || e.notes?.toLowerCase().includes("bottled") || e.notes?.toLowerCase().includes("pack"));
+    const packedEvent = events.find(
+      (e) =>
+        e.stage === "PACKED" ||
+        e.stage === "PACKAGING" ||
+        e.notes?.toLowerCase().includes("bottled") ||
+        e.notes?.toLowerCase().includes("pack")
+    );
+    const isPackedCompleted = Boolean(
+      packagingInfo?.isPackaged ||
+      packedEvent ||
+      ["PACKED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(dbBatch?.status?.toUpperCase() || "") ||
+      (onChainBatch && onChainBatch.status >= 5)
+    );
+
     const packagingMilestone = {
       step: "04",
       key: "PACKED",
       title: "Bottled & Packed",
+      status: (isPackedCompleted
+        ? "COMPLETED"
+        : (isQualityCompleted && isQualityPassed ? "IN_PROGRESS" : "PENDING")) as "COMPLETED" | "IN_PROGRESS" | "PENDING",
+      isCompleted: isPackedCompleted,
+      isCurrent: !isPackedCompleted && isQualityCompleted && isQualityPassed,
       icon: "package",
-      description: "Tested pure honey was bottled in food-grade packaging with individual digital tamper-seals.",
-      date: packagingInfo?.packagingTimestamp ? new Date(packagingInfo.packagingTimestamp * 1000) : (packedEvent?.timestamp || null),
-      totalUnits: packagingInfo?.totalUnits || null,
+      description: isPackedCompleted
+        ? "Tested pure honey was bottled in food-grade packaging with individual digital tamper-seals."
+        : "Tested pure honey will be bottled in food-grade packaging with individual cryptographic digital tamper-seals.",
+      date: isPackedCompleted
+        ? (packagingInfo?.packagingTimestamp ? new Date(packagingInfo.packagingTimestamp * 1000) : (packedEvent?.timestamp || null))
+        : null,
+      totalUnits: isPackedCompleted ? (packagingInfo?.totalUnits || null) : null,
       unitWeightGrams: packagingInfo?.unitWeightGrams || 500,
-      bottleSerial: targetBottleSerial || null,
-      packageId: targetBottleSerial ? `Jar #${targetBottleSerial}` : "Standard Certified Jar",
-      tamperSealStatus: jarCheck?.status === "INVALID" ? "COMPROMISED" : "GENUINE_SEALED",
+      bottleSerial: isPackedCompleted ? (targetBottleSerial || null) : null,
+      packageId: isPackedCompleted
+        ? (targetBottleSerial ? `Jar #${targetBottleSerial}` : "Standard Certified Jar")
+        : null,
+      tamperSealStatus: isPackedCompleted
+        ? (jarCheck?.status === "INVALID" ? "COMPROMISED" : "GENUINE_SEALED")
+        : "PENDING_PACKAGING",
     };
 
     // Stage 5: Distributed
     const distributionEvent = events.find((e) => e.stage === "DISTRIBUTED" || e.stage === "DISTRIBUTION");
+    const isDistributedCompleted = Boolean(
+      distributionEvent ||
+      ["DISTRIBUTED", "RETAIL", "COMPLETED"].includes(dbBatch?.status?.toUpperCase() || "") ||
+      (onChainBatch && onChainBatch.status >= 6)
+    );
+
     const distributionMilestone = {
       step: "05",
       key: "DISTRIBUTED",
       title: "Distributed",
+      status: (isDistributedCompleted
+        ? "COMPLETED"
+        : (isPackedCompleted ? "IN_PROGRESS" : "PENDING")) as "COMPLETED" | "IN_PROGRESS" | "PENDING",
+      isCompleted: isDistributedCompleted,
+      isCurrent: !isDistributedCompleted && isPackedCompleted,
       icon: "truck",
-      description: "The packaged honey entered the certified distribution network.",
-      fromLocation: processingLocation,
-      toLocation: distributionEvent?.location || "Regional Distribution Center",
-      date: distributionEvent?.timestamp || null,
-      carrier: "Certified Supply Chain Network",
-      recorded: Boolean(distributionEvent),
+      description: isDistributedCompleted
+        ? "The packaged honey entered the certified distribution network."
+        : "Packaged honey will be dispatched under monitored temperature custody to distribution hubs.",
+      fromLocation: isDistributedCompleted ? processingLocation : null,
+      toLocation: isDistributedCompleted ? (distributionEvent?.location || "Regional Distribution Center") : null,
+      date: isDistributedCompleted ? (distributionEvent?.timestamp || null) : null,
+      carrier: isDistributedCompleted ? (distributionEvent?.actor?.name || "Certified Supply Chain Network") : null,
+      recorded: isDistributedCompleted,
     };
 
     // Stage 6: Retail Ready
     const retailEvent = events.find((e) => e.stage === "RETAIL" || e.stage === "SOLD" || e.stage === "COMPLETED");
+    const isRetailCompleted = Boolean(
+      retailEvent ||
+      ["RETAIL", "COMPLETED"].includes(dbBatch?.status?.toUpperCase() || "") ||
+      (onChainBatch && onChainBatch.status >= 7)
+    );
+
     const retailMilestone = {
       step: "06",
       key: "RETAIL",
       title: "Ready for Consumer",
+      status: (isRetailCompleted
+        ? "COMPLETED"
+        : (isDistributedCompleted ? "IN_PROGRESS" : "PENDING")) as "COMPLETED" | "IN_PROGRESS" | "PENDING",
+      isCompleted: isRetailCompleted,
+      isCurrent: !isRetailCompleted && isDistributedCompleted,
       icon: "store",
-      description: "Reached verified retailer shelf or consumer delivery.",
-      location: retailEvent?.location || "Certified Retail Outlet",
-      date: retailEvent?.timestamp || null,
-      status: retailEvent ? "AUTHENTICATED_SHELF" : "IN_RETAIL_TRANSIT",
+      description: isRetailCompleted
+        ? "Reached verified retailer shelf or consumer delivery."
+        : "Final stage where verified honey reaches authorized retail shelves or consumer purchase.",
+      location: isRetailCompleted ? (retailEvent?.location || "Certified Retail Outlet") : null,
+      date: isRetailCompleted ? (retailEvent?.timestamp || null) : null,
+      statusLabel: isRetailCompleted ? "AUTHENTICATED_SHELF" : "PENDING",
     };
 
     const consumerMilestones = [
@@ -532,11 +703,38 @@ export async function GET(
       retailMilestone,
     ];
 
+    const completedMilestones = consumerMilestones.filter((m) => m.status === "COMPLETED");
+    const currentActiveMilestone =
+      consumerMilestones.find((m) => m.status === "IN_PROGRESS") ||
+      (isRetailCompleted ? null : harvestMilestone);
+    const completedCount = completedMilestones.length;
+    const totalCount = consumerMilestones.length;
+    const isJourneyComplete = Boolean(
+      isRetailCompleted ||
+      (isPackedCompleted && isQualityPassed && eventCount >= 3)
+    );
+
+    const isFullyVerified = Boolean(
+      !isTampered &&
+      !isRecalled &&
+      !anomalyWarning &&
+      isQualityPassed &&
+      isJourneyComplete &&
+      trustScore >= 70 &&
+      (onChainVerified ? hashMatch : true)
+    );
+
     // Build Consumer Payload
     return NextResponse.json({
       verified: isFullyVerified,
       isLabTested: isQualityTested,
-      isJourneyComplete: eventCount >= 3,
+      isJourneyComplete,
+      batchStatus: dbBatch?.status || "HARVESTED",
+      completedMilestonesCount: completedCount,
+      totalMilestonesCount: totalCount,
+      currentStageKey: currentActiveMilestone?.key || (isRetailCompleted ? "COMPLETED" : "HARVESTED"),
+      currentStageTitle: currentActiveMilestone?.title || (isRetailCompleted ? "Delivered / Consumer Ready" : "Harvested"),
+      currentStageSummary: `Stage ${completedCount} of ${totalCount} • ${currentActiveMilestone ? `Currently: ${currentActiveMilestone.title}` : "Lifecycle Completed"}`,
       batchId: targetBatchId,
       bottleSerial: targetBottleSerial,
       isEncryptedToken,
@@ -553,9 +751,9 @@ export async function GET(
         tested: isQualityTested,
         status: isQualityPassed ? "PASS" : isQualityFailed ? "FAIL" : "PENDING",
         labName: qualityMilestone.testedBy,
-        moisture: qualityMilestone.parameters.moisture.value,
-        hmf: qualityMilestone.parameters.hmf.value,
-        fructoseGlucoseRatio: qualityMilestone.parameters.fgRatio.value,
+        moisture: qualityMilestone.parameters?.moisture?.value ?? null,
+        hmf: qualityMilestone.parameters?.hmf?.value ?? null,
+        fructoseGlucoseRatio: qualityMilestone.parameters?.fgRatio?.value ?? null,
         testedAt: qualityMilestone.date,
         certificateUrl: qualityMilestone.certificateUrl,
       },

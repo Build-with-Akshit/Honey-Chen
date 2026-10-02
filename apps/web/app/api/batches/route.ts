@@ -192,15 +192,9 @@ export async function POST(req: Request) {
       }
     });
 
-    // ── Serialized bottle units ──────────────────────────────────────
-    const size = Number(jarSizeKg) > 0 ? Number(jarSizeKg) : 0.5;
-    const jarCount = Math.min(Math.max(Math.ceil(Number(quantityKg) / size), 1), 500);
-    const jarData = Array.from({ length: jarCount }, (_, i) => ({
-      batchId: newBatch.id,
-      serial: String(i + 1).padStart(4, "0"),
-      secret: "",
-    }));
-    await prisma.bottleUnit.createMany({ data: jarData });
+    // NOTE: Serialized bottle units are NOT created at raw harvest.
+    // Raw honey is stored in bulk drums. Individual bottles with Merkle proofs
+    // are minted at the Packaging Studio stage (/api/batches/[id]/package) after NABL lab clearance.
 
     // ── Auto-create HARVEST lineage node (root of DAG) ──────────────
     try {
@@ -251,8 +245,8 @@ export async function POST(req: Request) {
       {
         ...newBatch,
         traceToken: createTraceToken(newBatch.batchId),
-        jarCount,
-        jars: jarData.map((j) => ({ serial: j.serial })),
+        jarCount: 0,
+        jars: [],
       },
       { status: 201 }
     );

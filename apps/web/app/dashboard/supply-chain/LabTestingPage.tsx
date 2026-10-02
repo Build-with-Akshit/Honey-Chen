@@ -14,6 +14,7 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
   const [file, setFile] = useState<File | null>(null);
   const [passed, setPassed] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState<"IDLE" | "IPFS" | "METAMASK" | "MINING" | "SAVING">("IDLE");
   const [moisture, setMoisture] = useState<string>("");
   const [sucrose, setSucrose] = useState<string>("");
   const [fructose, setFructose] = useState<string>("");
@@ -75,6 +76,7 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
     if (!testModal.batch || !file) return alert("Please select a PDF report to upload");
 
     setUploading(true);
+    setUploadStage("IPFS");
     try {
       // 1. Upload to Pinata / IPFS
       const formData = new FormData();
@@ -94,19 +96,20 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
       const ipfsHash = uploadData.ipfsHash;
 
       // 2. Submit to Blockchain
+      setUploadStage("METAMASK");
       const { getContractWithSigner } = await import("@/lib/blockchain");
       const contract = await getContractWithSigner();
       
-      alert("Please approve the QUALITY TEST transaction in MetaMask.");
-      // Blockchain expects a bytes32 hash, we can use the IPFS CID or a hash of it
-      // Let's just use the first 31 chars of the CID as a demo, or keccak256 it
       const { ethers } = await import("ethers");
       const reportHashBytes32 = ethers.keccak256(ethers.toUtf8Bytes(ipfsHash));
 
       const tx = await contract.submitQualityTest(testModal.batch.batchId, reportHashBytes32, passed);
+      
+      setUploadStage("MINING");
       await tx.wait();
 
       // 3. Update Database
+      setUploadStage("SAVING");
       await fetch(`/api/batches/${testModal.batch.batchId}/quality`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -123,7 +126,6 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
         }),
       });
 
-      alert(`✅ Quality Test Recorded! CID: ${ipfsHash}`);
       setTestModal({ open: false, batch: null });
       setFile(null);
       setMoisture("");
@@ -138,6 +140,7 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
       alert("Test submission failed: " + (err.reason || err.message));
     } finally {
       setUploading(false);
+      setUploadStage("IDLE");
     }
   };
 
@@ -242,18 +245,55 @@ export function LabTestingPage({ batches, user, onRefresh }: { batches: any[]; u
                 />
               </div>
 
+              {uploadStage === "METAMASK" && (
+                <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs flex items-center gap-2 animate-pulse mt-3">
+                  <span className="text-base">🦊</span>
+                  <div>
+                    <strong className="block font-bold">MetaMask Action Required</strong>
+                    <span>Please click on the MetaMask extension in your browser to approve the transaction.</span>
+                  </div>
+                </div>
+              )}
+
+              {uploadStage === "MINING" && (
+                <div className="p-3 bg-purple-50 border border-purple-300 rounded-xl text-purple-900 text-xs flex items-center gap-2 animate-pulse mt-3">
+                  <span className="text-base">⛓️</span>
+                  <div>
+                    <strong className="block font-bold">Mining on Sepolia</strong>
+                    <span>Waiting for block confirmation on Ethereum Sepolia...</span>
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-2 mt-4">
-                <button onClick={() => {
-                  setTestModal({ open: false, batch: null });
-                  setFile(null);
-                  setMoisture("");
-                  setSucrose("");
-                  setFructose("");
-                  setGlucose("");
-                  setHfmContent("");
-                }} className="flex-1 p-2 bg-gray-200 rounded">Cancel</button>
-                <button onClick={handleTestSubmit} disabled={uploading || !file} className="flex-1 p-2 bg-purple-600 text-white rounded disabled:opacity-50">
-                  {uploading ? "Uploading to IPFS..." : "Submit to Blockchain"}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (uploading) return;
+                    setTestModal({ open: false, batch: null });
+                    setFile(null);
+                    setMoisture("");
+                    setSucrose("");
+                    setFructose("");
+                    setGlucose("");
+                    setHfmContent("");
+                  }}
+                  disabled={uploading}
+                  className="flex-1 p-2 bg-gray-200 hover:bg-gray-300 rounded-xl font-semibold text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTestSubmit}
+                  disabled={uploading || !file}
+                  className="flex-1 p-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs disabled:opacity-50 transition-all cursor-pointer shadow-xs"
+                >
+                  {uploadStage === "IPFS" && "1/3 Uploading to IPFS..."}
+                  {uploadStage === "METAMASK" && "2/3 Awaiting MetaMask..."}
+                  {uploadStage === "MINING" && "3/3 Mining on Blockchain..."}
+                  {uploadStage === "SAVING" && "Finalizing..."}
+                  {uploadStage === "IDLE" && "Submit to Blockchain"}
                 </button>
               </div>
             </div>

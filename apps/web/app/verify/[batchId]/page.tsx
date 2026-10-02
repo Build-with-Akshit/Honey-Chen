@@ -27,6 +27,8 @@ import {
   User,
   ChevronRight,
   Download,
+  RotateCw,
+  FileText,
 } from "lucide-react";
 
 export default function StakeholderVerifyPage() {
@@ -46,6 +48,7 @@ export default function StakeholderVerifyPage() {
   const [policyNote, setPolicyNote] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // 0ms instant display from session cache
   useEffect(() => {
@@ -75,7 +78,7 @@ export default function StakeholderVerifyPage() {
       if (jarSerial) q.set("j", jarSerial);
 
       const url = `/api/verify/${encodeURIComponent(batchId)}${q.toString() ? `?${q.toString()}` : ""}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
 
       if (res.status === 401) {
         setErrorStatus(401);
@@ -124,6 +127,18 @@ export default function StakeholderVerifyPage() {
     fetchAuditData(Boolean(data));
   }, [fetchAuditData]);
 
+  const handleRefresh = async () => {
+    if (typeof window !== "undefined" && batchId) {
+      const cacheKey = `honeychain_audit_${batchId}_${jarSerial || "batch"}`;
+      try {
+        sessionStorage.removeItem(cacheKey);
+      } catch {}
+    }
+    setIsRefreshing(true);
+    await fetchAuditData(false);
+    setIsRefreshing(false);
+  };
+
   const copyToClipboard = (text: string, label: string) => {
     if (!text) return;
     navigator.clipboard.writeText(text);
@@ -151,7 +166,7 @@ export default function StakeholderVerifyPage() {
   // ── 401: Authentication Required ──
   if (errorStatus === 401 || !user) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-stone-900 flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-white text-stone-900 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-white border border-amber-200/80 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-xl">
           <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-600">
             <Lock size={32} />
@@ -170,7 +185,7 @@ export default function StakeholderVerifyPage() {
             </p>
           </div>
 
-          <div className="p-3 bg-[#FAF7F2] rounded-xl border border-stone-200 text-left">
+          <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 text-left">
             <span className="text-[10px] uppercase font-bold text-stone-500 block">Requested Target</span>
             <span className="font-mono text-xs text-amber-800 font-semibold">{batchId}</span>
           </div>
@@ -199,7 +214,7 @@ export default function StakeholderVerifyPage() {
   // ── 403: Forbidden (User Logged In But Not In Batch) ──
   if (errorStatus === 403) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-stone-900 flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-white text-stone-900 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-lg bg-white border border-rose-300 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-xl">
           <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-600">
             <ShieldAlert size={32} />
@@ -248,7 +263,7 @@ export default function StakeholderVerifyPage() {
   // ── General Error ──
   if (errorStatus || !data) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-stone-900 flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-white text-stone-900 flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-6 text-center space-y-4 shadow-xl">
           <XCircle size={40} className="mx-auto text-rose-500" />
           <h2 className="text-lg font-bold text-stone-900">Batch Audit Not Found</h2>
@@ -267,9 +282,9 @@ export default function StakeholderVerifyPage() {
   const { batch, cryptography, uncollapsedLifecycle, qualityTests, bottleAudit } = data;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-stone-900 font-sans antialiased pb-20">
+    <div className="min-h-screen bg-white text-stone-900 font-sans antialiased pb-20">
       {/* ── Top Header Navigation ── */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-amber-200/80 shadow-2xs px-4 sm:px-8 py-3.5 flex items-center justify-between">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200 shadow-2xs px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link
             href="/dashboard"
@@ -291,6 +306,16 @@ export default function StakeholderVerifyPage() {
 
         <div className="flex items-center gap-2.5">
           <button
+            onClick={handleRefresh}
+            disabled={isRefreshing || loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-semibold text-amber-900 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+            title="Refresh Ledger"
+          >
+            <RotateCw size={13} className={isRefreshing ? "animate-spin text-amber-700" : ""} />
+            <span>{isRefreshing ? "Syncing..." : "Refresh"}</span>
+          </button>
+
+          <button
             onClick={downloadAuditReport}
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50/80 border border-stone-200 text-xs font-semibold text-stone-700 shadow-2xs transition-all cursor-pointer"
             title="Export Cryptographic Audit JSON"
@@ -311,9 +336,7 @@ export default function StakeholderVerifyPage() {
       {/* ── Main Container ── */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {/* ── Banner: Cryptographic Identity & Proof of Authority ── */}
-        <section className="bg-white border border-amber-200/80 rounded-3xl p-5 sm:p-7 shadow-xs relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-80 h-40 bg-amber-500/10 blur-3xl pointer-events-none" />
-
+        <section className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-7 shadow-xs relative overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
@@ -362,22 +385,22 @@ export default function StakeholderVerifyPage() {
           </div>
 
           {/* Technical Specs Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-6 pt-5 border-t border-amber-100 text-xs">
-            <div className="p-3 bg-[#FAF7F2] rounded-xl border border-amber-200/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-6 pt-5 border-t border-stone-100 text-xs">
+            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
               <span className="text-[10px] uppercase font-bold text-stone-500 block">Honey Type / Flora</span>
               <span className="font-semibold text-stone-900 mt-0.5 block">{batch.honeyType}</span>
             </div>
-            <div className="p-3 bg-[#FAF7F2] rounded-xl border border-amber-200/60">
+            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
               <span className="text-[10px] uppercase font-bold text-stone-500 block">Harvest Beekeeper</span>
               <span className="font-semibold text-stone-900 mt-0.5 block">
                 {batch.beekeeper?.name} {batch.beekeeper?.isVerified && "✓"}
               </span>
             </div>
-            <div className="p-3 bg-[#FAF7F2] rounded-xl border border-amber-200/60">
+            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
               <span className="text-[10px] uppercase font-bold text-stone-500 block">Batch Volume</span>
               <span className="font-mono font-bold text-amber-800 mt-0.5 block">{batch.quantityKg || 0} KG</span>
             </div>
-            <div className="p-3 bg-[#FAF7F2] rounded-xl border border-amber-200/60">
+            <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
               <span className="text-[10px] uppercase font-bold text-stone-500 block">Total QR Scans Logged</span>
               <span className="font-mono font-bold text-stone-900 mt-0.5 block">{data.scansCount || 0} scans</span>
             </div>
@@ -387,7 +410,7 @@ export default function StakeholderVerifyPage() {
         {/* ── Cryptographic Evidence Panel ── */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Keccak-256 Hash Verification */}
-          <div className="bg-white border border-amber-200/80 rounded-2xl p-5 space-y-3 shadow-xs">
+          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Database size={16} className="text-amber-600" />
@@ -406,7 +429,7 @@ export default function StakeholderVerifyPage() {
             </div>
 
             <div className="space-y-2 text-xs font-mono">
-              <div className="p-2.5 bg-[#FAF7F2] rounded-xl border border-stone-200/80">
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
                 <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
                   <span>Computed Hash (Database State)</span>
                   <button
@@ -419,7 +442,7 @@ export default function StakeholderVerifyPage() {
                 <div className="text-[11px] text-stone-700 break-all">{cryptography.computedKeccak256 || "—"}</div>
               </div>
 
-              <div className="p-2.5 bg-[#FAF7F2] rounded-xl border border-stone-200/80">
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
                 <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
                   <span>On-Chain Stored Hash (Sepolia Contract)</span>
                   <button
@@ -435,7 +458,7 @@ export default function StakeholderVerifyPage() {
           </div>
 
           {/* Merkle Root & Packaging Proof */}
-          <div className="bg-white border border-amber-200/80 rounded-2xl p-5 space-y-3 shadow-xs">
+          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers size={16} className="text-amber-600" />
@@ -449,7 +472,7 @@ export default function StakeholderVerifyPage() {
             </div>
 
             <div className="space-y-2 text-xs font-mono">
-              <div className="p-2.5 bg-[#FAF7F2] rounded-xl border border-stone-200/80">
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
                 <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
                   <span>Merkle Root Hash</span>
                   {cryptography.merkleRoot && (
@@ -465,13 +488,13 @@ export default function StakeholderVerifyPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 bg-[#FAF7F2] rounded-xl border border-stone-200/80">
+                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
                   <span className="text-[10px] text-stone-500 block">Total Packaged Units</span>
                   <span className="font-bold text-stone-900 mt-0.5 block">
                     {cryptography.packagingInfo?.totalUnits ? `${cryptography.packagingInfo.totalUnits} jars` : "—"}
                   </span>
                 </div>
-                <div className="p-2.5 bg-[#FAF7F2] rounded-xl border border-stone-200/80">
+                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
                   <span className="text-[10px] text-stone-500 block">Unit Weight</span>
                   <span className="font-bold text-stone-900 mt-0.5 block">
                     {cryptography.packagingInfo?.unitWeightGrams ? `${cryptography.packagingInfo.unitWeightGrams} g` : "—"}
@@ -502,9 +525,11 @@ export default function StakeholderVerifyPage() {
             {uncollapsedLifecycle.map((evt: any, idx: number) => {
               const isInitiate = evt.type === "TRANSFER_INITIATED" || evt.type === "PENDING_TRANSFER";
               const isAccept = evt.type === "TRANSFER_ACCEPTED";
-              const isQuality = evt.type === "QUALITY_TEST_SUBMITTED" || evt.stage === "QUALITY_TESTED";
+              const isQuality = evt.type === "QUALITY_TEST_SUBMITTED" || evt.stage === "QUALITY_TESTED" || evt.stage === "LAB_TESTING" || evt.stage === "TESTED";
               const isPackaging = evt.type === "PACKAGING_RECORDED";
               const isRetail = evt.type === "RETAIL_SALE";
+              const labReportUrl = evt.reportUrl || (isQuality ? (qualityTests?.[0]?.reportUrl || null) : null);
+              const labReportHash = evt.reportHash || (isQuality ? (qualityTests?.[0]?.reportHash || null) : null);
 
               return (
                 <div key={`event-${idx}`} className="relative pl-6 sm:pl-8 group">
@@ -527,10 +552,14 @@ export default function StakeholderVerifyPage() {
                   </div>
 
                   {/* Event Detailed Card */}
-                  <div className="bg-[#FAF7F2] border border-stone-200 rounded-2xl p-4 sm:p-5 hover:border-amber-400 hover:shadow-xs transition-all space-y-3">
+                  <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 sm:p-5 hover:border-amber-400 hover:shadow-xs transition-all space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                        <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
+                          evt.txHash
+                            ? "text-amber-900 bg-amber-100 border-amber-300"
+                            : "text-stone-700 bg-stone-200/80 border-stone-300"
+                        }`}>
                           {evt.functionName}
                         </span>
                         <h4 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
@@ -541,7 +570,7 @@ export default function StakeholderVerifyPage() {
                       <div className="flex items-center gap-2 text-xs text-stone-500">
                         <Clock size={12} />
                         <span>
-                          {evt.timestamp ? new Date(evt.timestamp).toLocaleString("en-GB") : "On-chain Record"}
+                          {evt.timestamp ? new Date(evt.timestamp).toLocaleString("en-GB") : (evt.txHash ? "On-chain Record" : "Facility Record")}
                         </span>
                       </div>
                     </div>
@@ -564,9 +593,9 @@ export default function StakeholderVerifyPage() {
                         <span className="text-stone-700 mt-0.5 block">📍 {evt.location}</span>
                       </div>
 
-                      <div>
-                        <span className="text-[10px] text-stone-500 block uppercase font-bold">Sepolia Transaction</span>
-                        {evt.txHash ? (
+                      {evt.txHash ? (
+                        <div>
+                          <span className="text-[10px] text-stone-500 block uppercase font-bold">Sepolia Transaction</span>
                           <a
                             href={`https://sepolia.etherscan.io/tx/${evt.txHash}`}
                             target="_blank"
@@ -576,11 +605,38 @@ export default function StakeholderVerifyPage() {
                             <span>{evt.txHash.slice(0, 14)}...{evt.txHash.slice(-8)}</span>
                             <ExternalLink size={10} />
                           </a>
-                        ) : (
-                          <span className="font-mono text-[10px] text-stone-500 mt-0.5 block">State Settled</span>
-                        )}
-                      </div>
+                        </div>
+                      ) : null}
                     </div>
+
+                    {/* Uploaded Lab Certificate Link for Lab Analysis Step */}
+                    {labReportUrl && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-purple-50/80 border border-purple-200/90 rounded-xl text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-purple-100 border border-purple-200 flex items-center justify-center shrink-0">
+                            <FileText size={16} className="text-purple-700" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-purple-800 uppercase font-extrabold tracking-wide block">
+                              Certified Lab Quality Certificate
+                            </span>
+                            <span className="font-mono text-[11px] text-stone-600 truncate block">
+                              {labReportHash ? `IPFS CID: ${labReportHash.slice(0, 18)}...${labReportHash.slice(-6)}` : "Verified IPFS Document"}
+                            </span>
+                          </div>
+                        </div>
+                        <a
+                          href={labReportUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white hover:bg-purple-100/80 border border-purple-300 text-xs font-bold text-purple-900 shadow-2xs transition-colors shrink-0 self-start sm:self-auto cursor-pointer"
+                        >
+                          <FileText size={13} className="text-purple-700" />
+                          <span>View Uploaded Certificate (PDF)</span>
+                          <ExternalLink size={11} className="text-purple-500" />
+                        </a>
+                      </div>
+                    )}
 
                     {evt.notes && (
                       <p className="text-xs text-stone-700 bg-white p-2.5 rounded-xl border border-stone-200 leading-relaxed">
@@ -594,7 +650,7 @@ export default function StakeholderVerifyPage() {
                         className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
                       >
                         <FileCode size={13} />
-                        <span>Inspect On-Chain Payload</span>
+                        <span>{evt.txHash ? "Inspect On-Chain Payload" : "Inspect Facility Audit Log"}</span>
                         <ChevronRight size={13} />
                       </button>
 
@@ -626,7 +682,7 @@ export default function StakeholderVerifyPage() {
           {qualityTests.length > 0 ? (
             <div className="space-y-4">
               {qualityTests.map((t: any, idx: number) => (
-                <div key={`test-${idx}`} className="bg-[#FAF7F2] border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div key={`test-${idx}`} className="bg-stone-50 border border-stone-200 rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-sm font-bold text-stone-900">{t.labName}</h4>
@@ -698,7 +754,7 @@ export default function StakeholderVerifyPage() {
               ))}
             </div>
           ) : (
-            <div className="p-6 bg-[#FAF7F2] rounded-2xl border border-stone-200 text-center text-xs text-stone-500">
+            <div className="p-6 bg-stone-50 rounded-2xl border border-stone-200 text-center text-xs text-stone-500">
               No NABL chemical test submitted yet for this batch.
             </div>
           )}
@@ -706,7 +762,7 @@ export default function StakeholderVerifyPage() {
 
         {/* ── Serialized Bottle Unit Audit (If ?j= query is present) ── */}
         {bottleAudit && (
-          <section className="bg-white border border-amber-200/80 rounded-3xl p-5 sm:p-7 space-y-4 shadow-xs">
+          <section className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-7 space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Package size={20} className="text-amber-600" />
@@ -719,7 +775,7 @@ export default function StakeholderVerifyPage() {
               </span>
             </div>
 
-            <div className="space-y-3 text-xs font-mono bg-[#FAF7F2] p-4 rounded-2xl border border-stone-200">
+            <div className="space-y-3 text-xs font-mono bg-stone-50 p-4 rounded-2xl border border-stone-200">
               <div>
                 <span className="text-[10px] text-stone-500 uppercase block">Bottle Leaf Hash (keccak256)</span>
                 <span className="text-amber-800 break-all font-semibold">{bottleAudit.leafHash || "—"}</span>
@@ -753,19 +809,21 @@ export default function StakeholderVerifyPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-3 text-xs font-mono">
-              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-stone-200">
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
                 <span className="text-[10px] text-stone-500 uppercase block">Function Invocation</span>
                 <span className="text-amber-800 font-bold">{selectedEvent.functionName}</span>
               </div>
-              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-stone-200">
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
                 <span className="text-[10px] text-stone-500 uppercase block">Signer / Caller Address</span>
                 <span className="text-stone-900 break-all">{selectedEvent.actorWallet || "Contract Deployer Node"}</span>
               </div>
-              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-stone-200">
-                <span className="text-[10px] text-stone-500 uppercase block">Transaction Hash</span>
-                <span className="text-amber-700 break-all font-semibold">{selectedEvent.txHash || "Ledger Settled"}</span>
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <span className="text-[10px] text-stone-500 uppercase block">Transaction Hash / Status</span>
+                <span className="text-amber-700 break-all font-semibold">
+                  {selectedEvent.txHash || "Off-Chain Facility Audit (No Blockchain Transaction Required)"}
+                </span>
               </div>
-              <div className="p-3 bg-[#FAF7F2] rounded-xl border border-stone-200">
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
                 <span className="text-[10px] text-stone-500 uppercase block">Raw Event Payload (JSON)</span>
                 <pre className="text-[11px] text-stone-800 whitespace-pre-wrap overflow-x-auto mt-1 bg-white p-2.5 rounded-lg border border-stone-200">
                   {JSON.stringify(selectedEvent, null, 2)}

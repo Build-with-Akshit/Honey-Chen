@@ -150,6 +150,86 @@ export default function DevControlCenter() {
     checkDevAuth();
   }, []);
 
+  // Restore last selected tab from URL or localStorage across page reloads
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get("tab") as EntityKey;
+      if (urlTab && ENTITY_CONFIGS.some((c) => c.key === urlTab)) {
+        setActiveTab(urlTab);
+      } else {
+        const savedTab = localStorage.getItem("honeychain_dev_active_tab") as EntityKey;
+        if (savedTab && ENTITY_CONFIGS.some((c) => c.key === savedTab)) {
+          setActiveTab(savedTab);
+          const url = new URL(window.location.href);
+          url.searchParams.set("tab", savedTab);
+          window.history.replaceState({}, "", url.toString());
+        }
+      }
+    }
+  }, []);
+
+  const handleTabChange = (key: EntityKey) => {
+    setActiveTab(key);
+    setSearchQuery("");
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("honeychain_dev_active_tab", key);
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", key);
+        window.history.replaceState({}, "", url.toString());
+      } catch {}
+    }
+  };
+
+  // Keyboard Shortcuts: Alt + 1..9 (and Alt+0) for direct tabs, Alt + Up / Alt + Down for cycling
+  useEffect(() => {
+    if (!isUnlocked) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Must hold Alt key without Ctrl or Meta
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+
+      const currentIndex = ENTITY_CONFIGS.findIndex((c) => c.key === activeTab);
+
+      // Alt + ArrowUp: Navigate to previous tab
+      if (e.key === "ArrowUp" || e.code === "ArrowUp") {
+        e.preventDefault();
+        const prevIndex = (currentIndex - 1 + ENTITY_CONFIGS.length) % ENTITY_CONFIGS.length;
+        handleTabChange(ENTITY_CONFIGS[prevIndex].key);
+        return;
+      }
+
+      // Alt + ArrowDown: Navigate to next tab
+      if (e.key === "ArrowDown" || e.code === "ArrowDown") {
+        e.preventDefault();
+        const nextIndex = (currentIndex + 1) % ENTITY_CONFIGS.length;
+        handleTabChange(ENTITY_CONFIGS[nextIndex].key);
+        return;
+      }
+
+      // Alt + 1 to 9: Direct jump to tabs 1-9
+      if (e.key >= "1" && e.key <= "9") {
+        const targetIdx = parseInt(e.key, 10) - 1;
+        if (targetIdx < ENTITY_CONFIGS.length) {
+          e.preventDefault();
+          handleTabChange(ENTITY_CONFIGS[targetIdx].key);
+        }
+        return;
+      }
+
+      // Alt + 0: Direct jump to tab 10
+      if (e.key === "0" && ENTITY_CONFIGS.length >= 10) {
+        e.preventDefault();
+        handleTabChange(ENTITY_CONFIGS[9].key);
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isUnlocked, activeTab]);
+
   const handleUnlockMasterGate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!enteredPassword.trim()) {
@@ -810,19 +890,17 @@ export default function DevControlCenter() {
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Left Entity Tabs Sidebar */}
         <nav aria-label="Dev entities" className="w-full md:w-64 lg:w-72 bg-stone-900/40 border-r border-stone-800/80 p-3 space-y-1 shrink-0 overflow-y-auto max-h-[30vh] md:max-h-none">
-          <div className="px-2 py-1.5 text-[11px] font-semibold text-stone-400 uppercase tracking-wider">
-            Entities & Tables ({ENTITY_CONFIGS.length})
+          <div className="px-2 py-1.5 flex items-center justify-between text-[11px] font-semibold text-stone-400 uppercase tracking-wider">
+            <span>Entities & Tables ({ENTITY_CONFIGS.length})</span>
+            <span className="text-[9px] font-mono text-stone-500 lowercase tracking-normal">Alt+↑ / Alt+↓</span>
           </div>
-          {ENTITY_CONFIGS.map((config) => {
+          {ENTITY_CONFIGS.map((config, idx) => {
             const Icon = config.icon;
             const isActive = activeTab === config.key;
             return (
               <button
                 key={config.key}
-                onClick={() => {
-                  setActiveTab(config.key);
-                  setSearchQuery("");
-                }}
+                onClick={() => handleTabChange(config.key)}
                 className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left text-xs font-medium transition-all ${
                   isActive
                     ? "bg-stone-800 text-white shadow-md border border-stone-700/80"
@@ -840,7 +918,32 @@ export default function DevControlCenter() {
                     <Icon className="w-3.5 h-3.5" />
                   </div>
                   <div className="truncate">
-                    <div className="font-semibold">{config.label}</div>
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <span>{config.label}</span>
+                      {idx < 9 ? (
+                        <span
+                          className={`text-[9px] font-mono px-1 py-0.5 rounded border ${
+                            isActive
+                              ? "bg-stone-900/60 border-stone-600 text-amber-400"
+                              : "bg-stone-900/40 border-stone-800 text-stone-500"
+                          }`}
+                          title={`Alt + ${idx + 1}`}
+                        >
+                          Alt+{idx + 1}
+                        </span>
+                      ) : idx === 9 ? (
+                        <span
+                          className={`text-[9px] font-mono px-1 py-0.5 rounded border ${
+                            isActive
+                              ? "bg-stone-900/60 border-stone-600 text-amber-400"
+                              : "bg-stone-900/40 border-stone-800 text-stone-500"
+                          }`}
+                          title="Alt + 0"
+                        >
+                          Alt+0
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="text-[10px] text-stone-400 truncate">
                       {config.description}
                     </div>
@@ -1314,7 +1417,7 @@ function renderTableHeaders(tab: EntityKey) {
       return (
         <>
           <th className="py-3 px-3">Batch</th>
-          <th className="py-3 px-3">City / State</th>
+          <th className="py-3 px-3">Location</th>
           <th className="py-3 px-3">Device</th>
           <th className="py-3 px-3">IP Address</th>
           <th className="py-3 px-3">Scanned At</th>
@@ -1586,19 +1689,19 @@ function renderTableCells(
     case "jars":
       return (
         <>
-          <td className="py-2.5 px-3 font-mono text-amber-300">{item.jarSerial}</td>
-          <td className="py-2.5 px-3 font-mono text-stone-300">{item.batch?.batchId}</td>
-          <td className="py-2.5 px-3 font-mono">{item.netWeightG} g</td>
-          <td className="py-2.5 px-3 font-mono">{item.scannedCount}</td>
-          <td className="py-2.5 px-3 font-semibold text-stone-300">{item.state}</td>
+          <td className="py-2.5 px-3 font-mono text-amber-300">{item.serial || item.jarSerial || `#${item.id}`}</td>
+          <td className="py-2.5 px-3 font-mono text-stone-300">{item.batch?.batchId || "—"}</td>
+          <td className="py-2.5 px-3 font-mono">{item.netWeightG || 500} g</td>
+          <td className="py-2.5 px-3 font-mono">{item.scannedCount ?? 0}</td>
+          <td className="py-2.5 px-3 font-semibold text-stone-300">{item.status || item.state || "MINTED"}</td>
         </>
       );
     case "scans":
       return (
         <>
           <td className="py-2.5 px-3 font-mono text-fuchsia-300">{item.batch?.batchId}</td>
-          <td className="py-2.5 px-3 text-stone-300">{item.city || "Unknown"}, {item.state || "—"}</td>
-          <td className="py-2.5 px-3 text-stone-400">{item.device || "Mobile"}</td>
+          <td className="py-2.5 px-3 text-stone-300">{item.location || (item.city ? `${item.city}, ${item.state || "—"}` : "Localhost (Dev Scan)")}</td>
+          <td className="py-2.5 px-3 text-stone-400">{item.device || (/mobile|android|iphone|ipad/i.test(item.userAgent || "") ? "Mobile" : "Desktop")}</td>
           <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400">{item.ipAddress}</td>
           <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
             {new Date(item.scannedAt).toLocaleTimeString()}

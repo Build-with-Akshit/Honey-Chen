@@ -41,6 +41,23 @@ export async function POST(
       return NextResponse.json({ error: "Batch not found" }, { status: 404 });
     }
 
+    // Mathematical reconciliation check: Conservation of mass
+    const batchQtyKg = Number(batch.quantity || 0);
+    const batchQtyGrams = Math.round(batchQtyKg * 1000);
+    const requestedUnits = Number(totalUnits || effectiveBottles.length || 0);
+    const requestedUnitWeightGrams = Number(unitWeightGrams || Math.round(Number(effectiveBottleSize || 1.0) * 1000));
+    const totalPackagedGrams = requestedUnits * requestedUnitWeightGrams;
+
+    if (batchQtyGrams > 0 && totalPackagedGrams > batchQtyGrams) {
+      return NextResponse.json(
+        {
+          error: `Reconciliation Limit Exceeded: Cannot package ${totalPackagedGrams}g (${(totalPackagedGrams / 1000).toFixed(2)} KG) from a batch of only ${batchQtyGrams}g (${batchQtyKg} KG). Maximum physical yield is ${Math.floor(batchQtyGrams / requestedUnitWeightGrams)} full units.`,
+          code: "RECONCILIATION_LIMIT_EXCEEDED",
+        },
+        { status: 400 }
+      );
+    }
+
     let finalTxHash = clientTxHash;
 
     // If client did not provide an on-chain txHash, attempt server-side on-chain anchor with Admin Contract

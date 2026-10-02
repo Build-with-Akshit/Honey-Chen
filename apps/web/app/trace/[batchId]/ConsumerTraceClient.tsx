@@ -21,6 +21,10 @@ import {
   HelpCircle,
   Volume2,
   VolumeX,
+  Check,
+  Clock,
+  Lock,
+  RotateCw,
 } from "lucide-react";
 
 interface ConsumerTraceClientProps {
@@ -73,6 +77,8 @@ export default function ConsumerTraceClient({
     }
   }, [initialToken, jarSerial, router]);
 
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   // 0ms instant display from session cache
   useEffect(() => {
     if (typeof window !== "undefined" && initialToken) {
@@ -100,7 +106,7 @@ export default function ConsumerTraceClient({
       if (jarSerial) q.set("j", jarSerial);
 
       const url = `/api/trace/${encodeURIComponent(initialToken)}${q.toString() ? `?${q.toString()}` : ""}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -129,6 +135,18 @@ export default function ConsumerTraceClient({
   useEffect(() => {
     fetchConsumerPassport(Boolean(data));
   }, [fetchConsumerPassport]);
+
+  const handleRefresh = async () => {
+    if (typeof window !== "undefined" && initialToken) {
+      const cacheKey = `honeychain_trace_${initialToken}_${jarSerial || "batch"}`;
+      try {
+        sessionStorage.removeItem(cacheKey);
+      } catch {}
+    }
+    setIsRefreshing(true);
+    await fetchConsumerPassport(false);
+    setIsRefreshing(false);
+  };
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "";
@@ -169,6 +187,10 @@ export default function ConsumerTraceClient({
       script = isHi
         ? "चेतावनी! यह शहद प्रयोगशाला गुणवत्ता परीक्षण में विफल रहा है।"
         : "Warning! This honey failed certified laboratory testing.";
+    } else if (!data.isJourneyComplete) {
+      script = isHi
+        ? `हनीचेन लाइव सप्लाई चेन ट्रैकिंग। यह ${honeyName} ${beekeeperName} द्वारा ${origin} में निकाला गया है। वर्तमान में यह बैच चरण ${data.completedMilestonesCount || 1} पर है और प्रसंस्करण एवं परीक्षण के लिए प्रतीक्षारत है।`
+        : `HoneyChain live supply chain tracking. This ${honeyName} was harvested by ${beekeeperName} in ${origin}. It is currently at stage ${data.completedMilestonesCount || 1} of ${data.totalMilestonesCount || 6}, and is awaiting processing and certified lab testing.`;
     } else {
       script = isHi
         ? `हनीचेन सत्यापन सफल! यह ${honeyName} ${beekeeperName} द्वारा ${origin} में निकाला गया है और राष्ट्रीय प्रयोगशाला परीक्षण में पूर्णतः खरा उतरा है। यह 100% शुद्ध और सुरक्षित है।`
@@ -261,6 +283,16 @@ export default function ConsumerTraceClient({
               <span className="text-[11px] hidden sm:inline">{speaking ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}</span>
             </button>
 
+            {/* Real-time Refresh */}
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing || loading}
+              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1"
+              title={isHi ? "ताज़ा करें" : "Refresh"}
+            >
+              <RotateCw size={13} className={isRefreshing ? "animate-spin text-amber-700" : ""} />
+            </button>
+
             {/* Language Switcher */}
             <button
               onClick={() => setLanguage(isHi ? "en" : "hi")}
@@ -319,7 +351,9 @@ export default function ConsumerTraceClient({
               ? "border-rose-300 bg-white"
               : hasAnomaly
               ? "border-amber-300 bg-white"
-              : "border-emerald-300 bg-gradient-to-b from-emerald-50/70 via-white to-white"
+              : data.isJourneyComplete
+              ? "border-emerald-300 bg-gradient-to-b from-emerald-50/70 via-white to-white"
+              : "border-amber-300 bg-gradient-to-b from-amber-50/50 via-white to-white"
           }`}
         >
           {/* Status Badge Pill */}
@@ -334,10 +368,19 @@ export default function ConsumerTraceClient({
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
                 <span>{isHi ? "स्कैन विसंगति चिन्हित" : "Scan Anomaly Notice"}</span>
               </span>
-            ) : (
+            ) : data.isJourneyComplete ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
                 <CheckCircle2 size={13} className="text-emerald-700" />
-                <span>{isHi ? "प्रमाणित 100% शुद्ध शहद" : "✓ Product Verified"}</span>
+                <span>{isHi ? "प्रमाणित 100% शुद्ध शहद (उपभोक्ता हेतु तैयार)" : "✓ Product Verified (Consumer Ready)"}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                <span>
+                  {isHi
+                    ? `लाइव सप्लाई चेन • चरण ${data.completedMilestonesCount || 1}/${data.totalMilestonesCount || 6}`
+                    : `Active Supply Chain • Stage ${data.completedMilestonesCount || 1} of ${data.totalMilestonesCount || 6}`}
+                </span>
               </span>
             )}
           </div>
@@ -359,21 +402,31 @@ export default function ConsumerTraceClient({
           </div>
 
           <p className="text-xs font-bold text-amber-800 mt-2 bg-amber-50 inline-block px-3 py-1 rounded-full border border-amber-200">
-            {isHi ? "छत्ते से सीधे आपके घर तक" : "From Hive → Your Home"}
+            {data.isJourneyComplete
+              ? (isHi ? "छत्ते से सीधे आपके घर तक" : "From Hive → Your Home")
+              : (isHi
+                  ? `वर्तमान स्थिति: ${data.currentStageTitle || "प्रसंस्करण की ओर"}`
+                  : `Current Stage: ${data.currentStageTitle || "Awaiting Processing Custody"}`)}
           </p>
 
           {/* Trust Score Meter */}
           <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs">
             <span className="font-bold text-gray-700">
-              {isHi ? "प्रामाणिकता स्कोर" : "Authenticity Score"}
+              {data.isJourneyComplete
+                ? (isHi ? "प्रामाणिकता स्कोर" : "Authenticity Score")
+                : (isHi ? "ब्लॉकचेन एंकर स्कोर" : "Blockchain Anchor Score")}
             </span>
             <div className="flex items-center gap-1">
               <span
                 className={`font-black font-mono text-sm ${
-                  isVerified ? "text-emerald-700" : inDanger ? "text-rose-700" : "text-amber-700"
+                  isVerified || (data.trustScore >= 60 && !inDanger)
+                    ? "text-emerald-700"
+                    : inDanger
+                    ? "text-rose-700"
+                    : "text-amber-700"
                 }`}
               >
-                {data.trustScore || (isVerified ? 100 : 45)}
+                {data.trustScore || (isVerified ? 100 : 70)}
               </span>
               <span className="text-gray-400 font-semibold text-[11px]">/ 100</span>
             </div>
@@ -382,9 +435,13 @@ export default function ConsumerTraceClient({
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden mt-1.5">
             <div
               className={`h-full rounded-full transition-all duration-700 ${
-                isVerified ? "bg-emerald-500" : inDanger ? "bg-rose-500" : "bg-amber-500"
+                isVerified || (data.trustScore >= 60 && !inDanger)
+                  ? "bg-emerald-500"
+                  : inDanger
+                  ? "bg-rose-500"
+                  : "bg-amber-500"
               }`}
-              style={{ width: `${data.trustScore || (isVerified ? 100 : 45)}%` }}
+              style={{ width: `${data.trustScore || (isVerified ? 100 : 70)}%` }}
             />
           </div>
         </section>
@@ -398,13 +455,22 @@ export default function ConsumerTraceClient({
             {isHi ? "इस शहद का प्रामाणिक सफर" : "The Journey of this Honey"}
           </h2>
           <p className="text-[11px] text-gray-500 mt-0.5">
-            {isHi ? "उत्पादन से उपभोक्ता तक का हर पड़ाव" : "From registered hive to your table"}
+            {data.isJourneyComplete
+              ? (isHi ? "उत्पादन से उपभोक्ता तक का हर पड़ाव" : "From registered hive to your table")
+              : (isHi
+                  ? `लाइव ट्रैकिंग: ${data.completedMilestonesCount || 1} चरण सत्यापित • ${(data.totalMilestonesCount || 6) - (data.completedMilestonesCount || 1)} चरण आगामी`
+                  : `Live Tracking: ${data.completedMilestonesCount || 1} milestone verified • ${(data.totalMilestonesCount || 6) - (data.completedMilestonesCount || 1)} upcoming`)}
           </p>
         </div>
 
-        {/* ── Vertical Consumer Journey Timeline (Collapses Initiate + Accept!) ── */}
+        {/* ── Vertical Consumer Journey Timeline ── */}
         <section className="space-y-3 relative before:absolute before:inset-0 before:left-4 before:w-0.5 before:bg-amber-200/80">
           {(data.consumerMilestones || []).map((m: any, idx: number) => {
+            const isCompleted = m.status === "COMPLETED";
+            const isInProgress = m.status === "IN_PROGRESS";
+            const isPending = m.status === "PENDING" || !m.status;
+            const isFailed = m.status === "FAILED";
+
             const isHarvest = m.key === "HARVESTED";
             const isProcessing = m.key === "PROCESSED";
             const isLab = m.key === "QUALITY_TESTED";
@@ -415,133 +481,202 @@ export default function ConsumerTraceClient({
             return (
               <div key={`milestone-${idx}`} className="relative pl-9 group">
                 {/* Node Step Badge */}
-                <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs">
-                  {m.step}
-                </div>
+                {isCompleted ? (
+                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-emerald-600 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-white">
+                    {m.step}
+                  </div>
+                ) : isInProgress ? (
+                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-amber-200 animate-pulse">
+                    {m.step}
+                  </div>
+                ) : isFailed ? (
+                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-rose-600 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-rose-200">
+                    <XCircle size={14} />
+                  </div>
+                ) : (
+                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-gray-100 text-gray-400 font-bold text-xs flex items-center justify-center z-10 border border-gray-300 ring-4 ring-white">
+                    {m.step}
+                  </div>
+                )}
 
-                {/* Milestone Card */}
-                <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-xs hover:border-amber-400 transition-all space-y-2 text-left">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      {m.title}
-                    </span>
-                    {m.date && (
-                      <span className="text-[10px] font-semibold text-gray-500 flex items-center gap-1">
-                        <Calendar size={11} />
-                        <span>{formatDate(m.date)}</span>
+                {/* Completed Milestone Card */}
+                {isCompleted && (
+                  <div className="bg-white border border-emerald-200/90 rounded-2xl p-4 shadow-xs hover:border-emerald-300 transition-all space-y-2 text-left">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1">
+                        <Check size={11} className="stroke-[3]" />
+                        <span>{m.title}</span>
                       </span>
+                      {m.date && (
+                        <span className="text-[10px] font-semibold text-gray-500 flex items-center gap-1">
+                          <Calendar size={11} />
+                          <span>{formatDate(m.date)}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-gray-700 leading-snug">{m.description}</p>
+
+                    {/* 1. Harvest Extra Details */}
+                    {isHarvest && (
+                      <div className="pt-1 border-t border-gray-100 grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-[10px] text-gray-400 block font-bold uppercase">{isHi ? "पालक" : "Beekeeper"}</span>
+                          <span className="font-bold text-gray-900 mt-0.5 flex items-center gap-1">
+                            <span>{m.actorName}</span>
+                            {m.actorVerified && <CheckCircle2 size={12} className="text-emerald-600" />}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-gray-400 block font-bold uppercase">{isHi ? "स्थान" : "Origin"}</span>
+                          <span className="font-semibold text-gray-800 mt-0.5 flex items-center gap-1">
+                            <MapPin size={11} className="text-amber-600 shrink-0" />
+                            <span className="truncate">{m.location}</span>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 2. Processing Extra Details */}
+                    {isProcessing && (
+                      <div className="pt-1 border-t border-gray-100 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-500">{isHi ? "प्रसंस्करण इकाई" : "Facility"}</span>
+                          <span className="font-bold text-gray-900">{m.facilityName}</span>
+                        </div>
+                        <div className="space-y-1 pt-1">
+                          {(m.highlights || []).map((h: string, hIdx: number) => (
+                            <div key={hIdx} className="flex items-center gap-1.5 text-[11px] text-emerald-800">
+                              <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+                              <span>{h}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 3. Quality Lab Extra Details */}
+                    {isLab && (
+                      <div className="pt-1 border-t border-gray-100 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-500">{isHi ? "परीक्षण लैब" : "Certified Lab"}</span>
+                          <span className="font-bold text-gray-900 text-right truncate max-w-[180px]">{m.testedBy}</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
+                            <span className="text-[10px] text-gray-400 block">Moisture</span>
+                            <span className="text-xs font-bold text-gray-800">
+                              {m.parameters?.moisture?.value ? `${m.parameters.moisture.value}%` : "—"}
+                            </span>
+                            <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
+                            <span className="text-[10px] text-gray-400 block">HMF Freshness</span>
+                            <span className="text-xs font-bold text-gray-800">
+                              {m.parameters?.hmf?.value ? `${m.parameters.hmf.value} mg/kg` : "—"}
+                            </span>
+                            <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg (Fresh)</span>
+                          </div>
+                        </div>
+
+                        {m.certificateUrl && (
+                          <a
+                            href={m.certificateUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 hover:underline pt-0.5"
+                          >
+                            <span>{isHi ? "लैब प्रमाणपत्र देखें" : "View Official Lab Certificate"}</span>
+                            <ExternalLink size={11} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 4. Packaging Extra Details */}
+                    {isPacking && (
+                      <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <span className="text-gray-500">{isHi ? "पैकेज सुरक्षा" : "Tamper Seal"}</span>
+                        <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          {isHi ? "फैक्ट्री सील सुरक्षित ✓" : "Factory Sealed Genuine ✓"}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 5. Distribution Extra Details */}
+                    {isDistribution && (
+                      <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <span className="text-gray-500">{isHi ? "मार्ग" : "Transit"}</span>
+                        <span className="font-semibold text-gray-800 truncate max-w-[200px]">
+                          {m.fromLocation} → {m.toLocation}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 6. Retail Extra Details */}
+                    {isRetail && (
+                      <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <span className="text-gray-500">{isHi ? "बाजार स्थिति" : "Market Status"}</span>
+                        <span className="font-bold text-emerald-700">
+                          {isHi ? "उपभोक्ता हेतु प्रमाणित ✓" : "Ready for Consumer ✓"}
+                        </span>
+                      </div>
                     )}
                   </div>
+                )}
 
-                  <p className="text-xs text-gray-700 leading-snug">{m.description}</p>
-
-                  {/* 1. Harvest Extra Details */}
-                  {isHarvest && (
-                    <div className="pt-1 border-t border-gray-100 grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-[10px] text-gray-400 block font-bold uppercase">{isHi ? "पालक" : "Beekeeper"}</span>
-                        <span className="font-bold text-gray-900 mt-0.5 flex items-center gap-1">
-                          <span>{m.actorName}</span>
-                          {m.actorVerified && <CheckCircle2 size={12} className="text-emerald-600" />}
+                {/* In Progress Active Milestone Card */}
+                {isInProgress && (
+                  <div className="bg-gradient-to-br from-amber-50/80 via-white to-white border-2 border-amber-400 rounded-2xl p-4 shadow-sm hover:border-amber-500 transition-all space-y-2 text-left">
+                    <div className="flex items-center justify-between flex-wrap gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-950 bg-amber-200/80 px-2 py-0.5 rounded border border-amber-300 flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-ping" />
+                          <span>{m.title}</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/50">
+                          {isHi ? "वर्तमान चरण" : "Active Stage"}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-gray-400 block font-bold uppercase">{isHi ? "स्थान" : "Origin"}</span>
-                        <span className="font-semibold text-gray-800 mt-0.5 flex items-center gap-1">
-                          <MapPin size={11} className="text-amber-600 shrink-0" />
-                          <span className="truncate">{m.location}</span>
-                        </span>
-                      </div>
+                      <span className="text-[10px] font-bold text-amber-800 flex items-center gap-1 bg-amber-100/70 px-2 py-0.5 rounded">
+                        <Clock size={11} className="animate-spin" style={{ animationDuration: "3s" }} />
+                        <span>{isHi ? "कार्य प्रगति पर" : "In Progress"}</span>
+                      </span>
                     </div>
-                  )}
 
-                  {/* 2. Processing Extra Details */}
-                  {isProcessing && (
-                    <div className="pt-1 border-t border-gray-100 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-gray-500">{isHi ? "प्रसंस्करण इकाई" : "Facility"}</span>
-                        <span className="font-bold text-gray-900">{m.facilityName}</span>
-                      </div>
-                      <div className="space-y-1 pt-1">
-                        {(m.highlights || []).map((h: string, hIdx: number) => (
-                          <div key={hIdx} className="flex items-center gap-1.5 text-[11px] text-emerald-800">
-                            <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
+                    <p className="text-xs text-gray-800 font-medium leading-snug">{m.description}</p>
+
+                    {/* In Progress highlights if available */}
+                    {m.highlights && m.highlights.length > 0 && (
+                      <div className="pt-1.5 border-t border-amber-100 space-y-1">
+                        {m.highlights.map((h: string, hIdx: number) => (
+                          <div key={hIdx} className="flex items-center gap-1.5 text-[11px] text-amber-900">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                             <span>{h}</span>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
+                )}
 
-                  {/* 3. Quality Lab Extra Details */}
-                  {isLab && (
-                    <div className="pt-1 border-t border-gray-100 space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-gray-500">{isHi ? "परीक्षण लैब" : "Certified Lab"}</span>
-                        <span className="font-bold text-gray-900 text-right truncate max-w-[180px]">{m.testedBy}</span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 pt-1">
-                        <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
-                          <span className="text-[10px] text-gray-400 block">Moisture</span>
-                          <span className="text-xs font-bold text-gray-800">
-                            {m.parameters?.moisture?.value ? `${m.parameters.moisture.value}%` : "—"}
-                          </span>
-                          <span className="text-[9px] text-emerald-600 block">&lt; 20% (Govt OK)</span>
-                        </div>
-                        <div className="p-2 rounded-xl bg-gray-50 border border-gray-100 text-center">
-                          <span className="text-[10px] text-gray-400 block">HMF Freshness</span>
-                          <span className="text-xs font-bold text-gray-800">
-                            {m.parameters?.hmf?.value ? `${m.parameters.hmf.value} mg/kg` : "—"}
-                          </span>
-                          <span className="text-[9px] text-emerald-600 block">&lt; 80 mg/kg (Fresh)</span>
-                        </div>
-                      </div>
-
-                      {m.certificateUrl && (
-                        <a
-                          href={m.certificateUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 hover:underline pt-0.5"
-                        >
-                          <span>{isHi ? "लैब प्रमाणपत्र देखें" : "View Official Lab Certificate"}</span>
-                          <ExternalLink size={11} />
-                        </a>
-                      )}
-                    </div>
-                  )}
-
-                  {/* 4. Packaging Extra Details */}
-                  {isPacking && (
-                    <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
-                      <span className="text-gray-500">{isHi ? "पैकेज सुरक्षा" : "Tamper Seal"}</span>
-                      <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        {isHi ? "फैक्ट्री सील सुरक्षित ✓" : "Factory Sealed Genuine ✓"}
+                {/* Pending Upcoming Milestone Card */}
+                {isPending && (
+                  <div className="bg-gray-50/70 border border-dashed border-gray-200 rounded-2xl p-3.5 shadow-none transition-all space-y-1.5 text-left opacity-75">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+                        {m.title}
+                      </span>
+                      <span className="text-[10px] font-semibold text-gray-400 flex items-center gap-1">
+                        <Lock size={10} />
+                        <span>{isHi ? "आगामी चरण" : "Upcoming Stage"}</span>
                       </span>
                     </div>
-                  )}
 
-                  {/* 5. Distribution Extra Details */}
-                  {isDistribution && (
-                    <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
-                      <span className="text-gray-500">{isHi ? "मार्ग" : "Transit"}</span>
-                      <span className="font-semibold text-gray-800 truncate max-w-[200px]">
-                        {m.fromLocation} → {m.toLocation}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 6. Retail Extra Details */}
-                  {isRetail && (
-                    <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-xs">
-                      <span className="text-gray-500">{isHi ? "बाजार स्थिति" : "Market Status"}</span>
-                      <span className="font-bold text-emerald-700">
-                        {isHi ? "उपभोक्ता हेतु प्रमाणित ✓" : "Ready for Consumer ✓"}
-                      </span>
-                    </div>
-                  )}
-                </div>
+                    <p className="text-xs text-gray-500 leading-snug">{m.description}</p>
+                  </div>
+                )}
               </div>
             );
           })}

@@ -735,16 +735,16 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
 
   const qty = Number(batch.quantity || batch.quantityKg || 0);
   const sizeNum = Number(jarSize);
-  const calculatedCount = Math.max(1, Math.ceil(qty / sizeNum));
+  // Physical yield: whole bottles that can be filled without violating conservation of mass
+  const calculatedCount = Math.floor(qty / sizeNum);
+  const packedWeightKg = Number((calculatedCount * sizeNum).toFixed(2));
+  const remainderKg = Number(Math.max(0, qty - packedWeightKg).toFixed(2));
 
-  // Use existing bottle units from DB if available, else derive deterministic serialized units
-  const existingBottles = batch.bottleUnits || batch.jarUnits || [];
-  const displayBottles = existingBottles.length > 0
-    ? existingBottles.slice(0, calculatedCount)
-    : Array.from({ length: calculatedCount }, (_, i) => ({
-      serial: String(i + 1).padStart(4, "0"),
-      secret: "",
-    }));
+  // Derive deterministic serialized units for the calculated physical yield
+  const displayBottles = Array.from({ length: calculatedCount }, (_, i) => ({
+    serial: String(i + 1).padStart(4, "0"),
+    secret: "",
+  }));
   const displayJars = displayBottles;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -881,16 +881,21 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
-            <div className="bg-white px-3 py-1.5 rounded-xl border border-gray-200">
-              <span className="text-gray-400">Total Yield: </span>
-              <span className="font-extrabold text-amber-900">{calculatedCount} Bottles</span>
+          <div className="flex items-center gap-3 text-xs flex-wrap">
+            <div className="bg-white px-3 py-1.5 rounded-xl border border-gray-200 flex items-center gap-2">
+              <span className="text-gray-500">Total Yield: </span>
+              <span className="font-extrabold text-amber-900">{calculatedCount} Bottles ({packedWeightKg} KG)</span>
+              {remainderKg > 0 && (
+                <span className="text-[11px] font-semibold text-stone-600 bg-stone-100 px-2 py-0.5 rounded border border-stone-200" title="Leftover honey staying in facility bulk storage">
+                  +{remainderKg} KG Vat Remainder
+                </span>
+              )}
             </div>
 
             <button
               type="button"
               onClick={handleAnchorMerkleTree}
-              disabled={anchoring}
+              disabled={anchoring || calculatedCount === 0}
               className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <span>{anchoring ? "⏳" : "⛓️"}</span>
@@ -900,7 +905,8 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
             <button
               type="button"
               onClick={() => window.print()}
-              className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              disabled={calculatedCount === 0}
+              className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <span>🖨️</span>
               <span>Print Bottle Sticker Sheet</span>
@@ -909,42 +915,54 @@ function BottlingStudioModal({ batch, onClose }: { batch: any; onClose: () => vo
         </div>
 
         {/* Grid of All Serialized Consumer Bottles with Cryptographic QR Passports */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          {displayJars.map((jar: any, idx: number) => {
-            const jarToken = jar.traceToken || batch.traceToken;
-            const jarUrl = jarToken
-              ? `${origin}/trace/${jarToken}${jar.serial ? `?j=${jar.serial}` : ""}`
-              : `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
-            return (
-              <div
-                key={jar.serial || idx}
-                className="p-4 rounded-2xl border border-amber-200/80 bg-white hover:border-amber-400 transition-all flex flex-col items-center text-center space-y-2.5 shadow-xs"
-              >
-                <div className="flex items-center justify-between w-full text-[11px] font-bold border-b border-gray-100 pb-1.5">
-                  <span className="text-amber-900">Bottle #{jar.serial}</span>
-                  <span className="font-mono text-gray-500">{Number(jarSize) * 1000}g</span>
-                </div>
+        {calculatedCount === 0 ? (
+          <div className="flex-1 p-12 text-center flex flex-col items-center justify-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+              ⚖️
+            </div>
+            <h3 className="text-sm font-bold text-stone-800">Insufficient Volume for this Jar Size</h3>
+            <p className="text-xs text-stone-500 max-w-sm">
+              Batch quantity ({qty} KG) is smaller than the chosen {Number(jarSize) * 1000}g bottle size. Please select a smaller bottle size (e.g. 250g or 500g).
+            </p>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {displayJars.map((jar: any, idx: number) => {
+              const jarToken = jar.traceToken || batch.traceToken;
+              const jarUrl = jarToken
+                ? `${origin}/trace/${jarToken}${jar.serial ? `?j=${jar.serial}` : ""}`
+                : `${origin}/trace/${batch.batchId}?j=${jar.serial}`;
+              return (
+                <div
+                  key={jar.serial || idx}
+                  className="p-4 rounded-2xl border border-amber-200/80 bg-white hover:border-amber-400 transition-all flex flex-col items-center text-center space-y-2.5 shadow-xs"
+                >
+                  <div className="flex items-center justify-between w-full text-[11px] font-bold border-b border-gray-100 pb-1.5">
+                    <span className="text-amber-900">Bottle #{jar.serial}</span>
+                    <span className="font-mono text-gray-500">{Number(jarSize) * 1000}g</span>
+                  </div>
 
-                <div className="p-2 bg-white rounded-xl shadow-2xs border border-gray-100">
-                  <QRCodeSVG value={jarUrl} size={110} level="M" />
-                </div>
+                  <div className="p-2 bg-white rounded-xl shadow-2xs border border-gray-100">
+                    <QRCodeSVG value={jarUrl} size={110} level="M" />
+                  </div>
 
-                <div className="w-full bg-amber-50 rounded-xl p-2 text-center border border-amber-200/70">
-                  <span className="text-[9px] uppercase font-bold text-amber-800 block">
-                    Serialized Unit Passport
-                  </span>
-                  <span className="font-mono font-bold text-xs text-amber-950 tracking-wider">
-                    {batch.batchId}-B{jar.serial}
-                  </span>
-                </div>
+                  <div className="w-full bg-amber-50 rounded-xl p-2 text-center border border-amber-200/70">
+                    <span className="text-[9px] uppercase font-bold text-amber-800 block">
+                      Serialized Unit Passport
+                    </span>
+                    <span className="font-mono font-bold text-xs text-amber-950 tracking-wider">
+                      {batch.batchId}-B{jar.serial}
+                    </span>
+                  </div>
 
-                <p className="text-[10px] text-gray-400 font-mono truncate w-full">
-                  Scan opens direct provenance
-                </p>
-              </div>
-            );
-          })}
-        </div>
+                  <p className="text-[10px] text-gray-400 font-mono truncate w-full">
+                    Scan opens direct provenance
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     });
 
     const testVerdict = normalizedResult === "PASS" ? "PASSED" : "FAILED";
+    const realTxHash = (data.txHash && typeof data.txHash === "string" && data.txHash.startsWith("0x") && data.txHash.length >= 64) ? data.txHash : null;
     await prisma.supplyChainEvent.create({
       data: {
         batchId: batch.id,
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
         actorId: user!.id,
         location: `${user!.name} Laboratory`,
         notes: `Lab test ${testVerdict} - Quality tested by ${user!.name} to FSSAI standards`,
-        txHash: "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(""),
+        txHash: realTxHash,
       }
     });
 

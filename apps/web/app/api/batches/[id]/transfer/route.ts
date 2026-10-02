@@ -36,7 +36,8 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       return NextResponse.json({ error: `Batch is marked as ${batch.status} and cannot be transferred.` }, { status: 400 });
     }
 
-    const generatedTx = txHash || "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    // Use real on-chain txHash if supplied by client wallet; never fabricate fake random hashes
+    const effectiveTxHash = txHash && typeof txHash === "string" && txHash.startsWith("0x") && txHash.length >= 64 ? txHash : null;
 
     if (action === 'INITIATE') {
       if (!recipientWallet) {
@@ -112,7 +113,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           stage: "PENDING_TRANSFER",
           location: location || "Pending Accept",
           notes: notes || `Transfer initiated to ${targetStage}`,
-          txHash: generatedTx,
+          txHash: effectiveTxHash,
           actorId: recipientId, // Associate with recipient so they see it
         }
       });
@@ -124,7 +125,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           batchId: batch.batchId,
           event: "TRANSFER_INITIATED",
           recipient: recipientWallet,
-          txHash: generatedTx,
+          txHash: effectiveTxHash || undefined,
         });
       } catch (e) {}
 
@@ -132,7 +133,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         success: true,
         message: "Transfer initiated",
         batchId: batch.batchId,
-        txHash: generatedTx,
+        txHash: effectiveTxHash,
         targetStage,
         facilityName: recipientUser?.name || "Processing Facility",
       });
@@ -154,7 +155,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           stage: "TEST_REQUESTED",
           location: location || "Lab Assignment",
           notes: notes || `Lab test requested from ${stage}`,
-          txHash: generatedTx,
+          txHash: null, // Sample dispatch is an off-chain operational step
           actorId: recipientId, // Associate with lab so they see it in pending tests
         }
       });
@@ -166,7 +167,6 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           batchId: batch.batchId,
           event: "LAB_SAMPLE",
           labWallet: recipientWallet,
-          txHash: generatedTx,
         });
       } catch (e) {}
 
@@ -178,7 +178,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
         where: { id: batch.id },
         data: { 
           status: stage,
-          blockchainTx: generatedTx
+          ...(effectiveTxHash ? { blockchainTx: effectiveTxHash } : {})
         }
       });
 
@@ -188,7 +188,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           stage,
           location: location || "Accepted Transfer",
           notes: notes || `Transfer accepted by ${user!.name}`,
-          txHash: generatedTx,
+          txHash: effectiveTxHash,
           actorId: user!.id,
         }
       });
@@ -200,7 +200,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           event: "TRANSFER_ACCEPTED",
           acceptedBy: user!.name,
           stage,
-          txHash: generatedTx,
+          txHash: effectiveTxHash || undefined,
         });
       } catch (e) {}
 
@@ -214,21 +214,21 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           stage: "TRANSFER_REJECTED",
           location: location || "Rejected",
           notes: notes || `Transfer rejected by ${user!.name}`,
-          txHash: generatedTx,
+          txHash: effectiveTxHash,
           actorId: user!.id,
         }
       });
       return NextResponse.json({ success: true, message: "Transfer rejected" });
 
     } else if (action === 'PROCESS' || action === 'FILTER') {
-      // Record factory processing (cold micro-filtration & settling)
+      // Record factory processing (cold micro-filtration & settling) - physical facility process (off-chain)
       const newEvent = await prisma.supplyChainEvent.create({
         data: {
           batchId: batch.id,
           stage: "FILTERED",
           location: location || "KVIC Processing Facility — Cold Micro-Filtration & Settling Unit",
           notes: notes || `Cold micro-filtration (<45°C) & gravity settling completed by ${user!.name}. Moisture profile verified under KVIC standards.`,
-          txHash: generatedTx,
+          txHash: null, // Purely off-chain physical factory process
           actorId: user!.id,
         }
       });
@@ -241,7 +241,6 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           processedBy: user!.name,
           standard: "KVIC Honey Mission Protocol",
           tempLimit: "<45°C",
-          txHash: generatedTx,
         });
       } catch (e) {}
 
@@ -259,7 +258,10 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
       
       await prisma.honeyBatch.update({
         where: { id: batch.id },
-        data: { status: stage, blockchainTx: generatedTx }
+        data: {
+          status: stage,
+          ...(effectiveTxHash ? { blockchainTx: effectiveTxHash } : {})
+        }
       });
 
       const newEvent = await prisma.supplyChainEvent.create({
@@ -268,7 +270,7 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
           stage,
           location: location || "India",
           notes: notes || `Transferred to ${stage}`,
-          txHash: generatedTx,
+          txHash: effectiveTxHash,
           actorId: recipientId,
         }
       });

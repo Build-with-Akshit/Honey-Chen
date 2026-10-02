@@ -17,21 +17,6 @@ import { verifyBottleMerkleProof } from "@/lib/merkle";
 
 export const dynamic = "force-dynamic";
 
-interface CachedAuditResponse {
-  time: number;
-  data: any;
-}
-const _auditCache = new Map<string, CachedAuditResponse>();
-const AUDIT_CACHE_TTL_MS = 30_000; // 30 seconds
-
-/**
- * Stakeholder & Technical Audit Verification API
- *
- * OWASP & KVIC Regulatory Standard:
- * Access is restricted to stakeholders personally involved in this batch's custody chain
- * (Beekeeper, Processing Facility, Quality Lab Chemist, Distributor, Retailer)
- * or official KVIC / Government Regulatory Auditors.
- */
 export async function GET(
   request: Request,
   props: { params: Promise<{ batchId: string }> }
@@ -59,13 +44,6 @@ export async function GET(
 
     const url = new URL(request.url);
     const bottleSerial = url.searchParams.get("j");
-
-    // Fast memory cache check (0ms for revisited audits within 30s)
-    const cacheKey = `${decodedBatchId}:${sessionUser.id}:${bottleSerial || ""}`;
-    const cached = _auditCache.get(cacheKey);
-    if (cached && Date.now() - cached.time < AUDIT_CACHE_TTL_MS) {
-      return NextResponse.json(cached.data);
-    }
 
     // 2 & 3. Fetch database record AND on-chain smart contract data in PARALLEL!
     const [dbBatch, onChainData] = await Promise.all([
@@ -304,13 +282,11 @@ export async function GET(
 
     // Milestone 1: Batch Creation (Harvest)
     const harvestEvent = (dbBatch?.events || []).find(
-      (e) =>
-        e.stage === "HARVEST" ||
-        e.stage === "CREATED" ||
-        (e.txHash && dbBatch?.blockchainTx && e.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase())
+      (e) => e.stage === "HARVEST" || e.stage === "CREATED" || e.stage === "HARVESTED"
     );
 
-    // Prefer the real transaction timestamp from the harvest event or batch creation time
+    // Prefer the real transaction hash and timestamp from the root harvest event
+    const harvestTxHash = harvestEvent?.txHash || dbBatch?.blockchainTx || null;
     const harvestTimestamp = harvestEvent?.timestamp || dbBatch?.createdAt || dbBatch?.harvestDate;
 
     // Combine beekeeper's actual harvest extraction notes with technical ledger proof details
@@ -329,7 +305,7 @@ export async function GET(
       actorRole: harvestEvent?.actor?.role || "BEEKEEPER",
       actorWallet: harvestEvent?.actor?.walletAddress || dbBatch?.beekeeper?.walletAddress || (onChainBatch as any)?.beekeeper || null,
       timestamp: harvestTimestamp,
-      txHash: dbBatch?.blockchainTx || harvestEvent?.txHash || null,
+      txHash: harvestTxHash,
       metadataHash: dbBatch?.metadataHash || currentDataHash,
       location: harvestEvent?.location || dbBatch?.location || dbBatch?.hive?.location || "Apiary Location",
       notes: finalHarvestNotes,
@@ -338,11 +314,12 @@ export async function GET(
 
     // Milestone 2..N: Map all explicit downstream supply chain events without collapsing!
     const nonHarvestDbEvents = (dbBatch?.events || []).filter((event) => {
-      // Exclude duplicate root harvest event sharing the batch's creation txHash, stage HARVEST/CREATED, or harvestEvent ID
+      // Exclude root harvest event
       if (harvestEvent && event.id === harvestEvent.id) return false;
       const stageUpper = (event.stage || "").toUpperCase();
       if (stageUpper === "HARVEST" || stageUpper === "CREATED" || stageUpper === "HARVESTED") return false;
-      if (event.txHash && dbBatch?.blockchainTx && event.txHash.toLowerCase() === dbBatch.blockchainTx.toLowerCase()) {
+      // Only exclude if it has the exact same transaction hash as the harvest event itself
+      if (harvestEvent?.txHash && event.txHash && event.txHash.toLowerCase() === harvestEvent.txHash.toLowerCase()) {
         return false;
       }
       return true;
@@ -375,12 +352,16 @@ export async function GET(
           functionName = "acceptTransfer()";
           displayType = "TRANSFER_ACCEPTED";
           milestoneTitle = "Processing Facility Custody Accepted";
+        } else if (stageUpper === "FILTERED" || notesLower.includes("filtration") || notesLower.includes("settling")) {
+          functionName = "Facility SOP (Off-Chain)";
+          displayType = "PROCESSING_FILTERED";
+          milestoneTitle = "Cold Micro-Filtration & Settling Verified";
         } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
           functionName = "rejectTransfer()";
           displayType = "TRANSFER_REJECTED";
           milestoneTitle = "Transfer Rejected";
         } else if (stageUpper === "TEST_REQUESTED") {
-          functionName = "initiateTransfer()";
+          functionName = "Sample Custody Dispatch";
           displayType = "TEST_REQUESTED";
           milestoneTitle = "Quality Testing Sample Dispatched";
         } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED") {
@@ -401,6 +382,10 @@ export async function GET(
           milestoneTitle = "Retail Consumer Settlement";
         }
 
+        const isOffChainEvent = stageUpper === "FILTERED" || stageUpper === "TEST_REQUESTED";
+        const isQualityEvent = stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED";
+        const matchingQualityTest = isQualityEvent ? (dbBatch?.qualityTests?.[0] || null) : null;
+
         uncollapsedLifecycle.push({
           step: uncollapsedLifecycle.length + 1,
           type: displayType,
@@ -411,9 +396,12 @@ export async function GET(
           actorRole: event.actor?.role || "STAKEHOLDER",
           actorWallet: event.actor?.walletAddress || null,
           timestamp: event.timestamp,
-          txHash: event.txHash || null,
+          txHash: isOffChainEvent ? null : (event.txHash || null),
+          isOffChain: isOffChainEvent,
           location: event.location || "Facility Node",
           notes: event.notes || "",
+          reportUrl: matchingQualityTest?.reportUrl || null,
+          reportHash: matchingQualityTest?.reportHash || null,
           status: "COMPLETED",
         });
       });
@@ -534,7 +522,6 @@ export async function GET(
       recentScans: dbBatch?.qrScans?.slice(0, 10),
     };
 
-    _auditCache.set(cacheKey, { time: Date.now(), data: responsePayload });
     return NextResponse.json(responsePayload);
   } catch (error: any) {
     console.error("[Verify API] Unexpected Error:", error);

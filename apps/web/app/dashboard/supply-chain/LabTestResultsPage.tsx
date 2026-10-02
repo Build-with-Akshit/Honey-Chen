@@ -309,7 +309,7 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
                     {reportUrl && (
                       <a
                         href={reportUrl}
@@ -323,6 +323,15 @@ export function LabTestResultsPage({ batches, user, onRefresh }: LabTestResultsP
                         <ExternalLink size={11} className="text-purple-400" />
                       </a>
                     )}
+                    <Link
+                      href={`/verify/${encodeURIComponent(batchId)}`}
+                      target="_blank"
+                      className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                      title="View uncollapsed cryptographic audit ledger"
+                    >
+                      <span>Audit Ledger</span>
+                      <ExternalLink size={12} />
+                    </Link>
                     <Link
                       href={`/trace/${encodeURIComponent(batchId)}`}
                       target="_blank"
