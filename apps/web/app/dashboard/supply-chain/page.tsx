@@ -159,68 +159,68 @@ export default function SupplyChainDashboard() {
 
       {/* Quick Access Pipeline (for Processor) */}
       {user.role === "PROCESSOR" && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-4">
           <Link
             href="/dashboard/supply-chain/incoming"
-            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400 hover:shadow-md transition-all group"
+            className="flex items-center gap-3 sm:gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-amber-400 hover:shadow-md transition-all group min-w-0"
           >
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-amber-200/60">
               <ArrowDownToLine className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold text-amber-800 bg-amber-100/70 px-1.5 py-0.5 rounded font-mono">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] font-black text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded font-mono shrink-0">
                   01
                 </span>
-                <h4 className="text-xs font-bold text-gray-900 group-hover:text-amber-700 transition-colors">
+                <h4 className="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-amber-700 transition-colors truncate">
                   Incoming Raw Honey
                 </h4>
               </div>
-              <p className="text-[11px] text-gray-500 truncate mt-0.5">Inspect and accept beekeeper transfers</p>
+              <p className="text-[11px] text-gray-500 truncate">Inspect and accept beekeeper transfers</p>
             </div>
-            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-amber-600 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
           </Link>
 
           <Link
             href="/dashboard/supply-chain/processing"
-            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-blue-400 hover:shadow-md transition-all group"
+            className="flex items-center gap-3 sm:gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-blue-400 hover:shadow-md transition-all group min-w-0"
           >
             <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-blue-200/60">
               <Factory className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold text-blue-800 bg-blue-100/70 px-1.5 py-0.5 rounded font-mono">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] font-black text-blue-800 bg-blue-100/80 px-1.5 py-0.5 rounded font-mono shrink-0">
                   02
                 </span>
-                <h4 className="text-xs font-bold text-gray-900 group-hover:text-blue-700 transition-colors">
+                <h4 className="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-blue-700 transition-colors truncate">
                   Processing Queue
                 </h4>
               </div>
-              <p className="text-[11px] text-gray-500 truncate mt-0.5">Heating &lt;45°C, filtration, lab sampling</p>
+              <p className="text-[11px] text-gray-500 truncate">Heating &lt;45°C, filtration, lab sampling</p>
             </div>
-            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
           </Link>
 
           <Link
             href="/dashboard/supply-chain/processed"
-            className="flex items-center gap-3.5 p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-emerald-400 hover:shadow-md transition-all group"
+            className="flex items-center gap-3 sm:gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-gray-200/80 shadow-xs hover:border-emerald-400 hover:shadow-md transition-all group min-w-0 md:col-span-2 xl:col-span-1"
           >
             <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform border border-emerald-200/60">
               <QrCode className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/70 px-1.5 py-0.5 rounded font-mono">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] font-black text-emerald-800 bg-emerald-100/80 px-1.5 py-0.5 rounded font-mono shrink-0">
                   03
                 </span>
-                <h4 className="text-xs font-bold text-gray-900 group-hover:text-emerald-700 transition-colors">
+                <h4 className="text-xs sm:text-sm font-bold text-gray-900 group-hover:text-emerald-700 transition-colors truncate">
                   Packaging & QR Generation
                 </h4>
               </div>
-              <p className="text-[11px] text-gray-500 truncate mt-0.5">Generate Honey Bottle QR stickers & trace links</p>
+              <p className="text-[11px] text-gray-500 truncate">Generate Honey Bottle QR stickers & trace links</p>
             </div>
-            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
           </Link>
         </div>
       )}
