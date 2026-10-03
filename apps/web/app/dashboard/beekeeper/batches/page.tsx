@@ -445,14 +445,17 @@ export default function BeekeeperBatchesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Honey Batches</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">My Honey Batches</h1>
           <p className="text-xs text-gray-500 mt-0.5">
             Immutable raw harvest records, KVIC custody transfers & bulk drum tags
           </p>
         </div>
-        <Link href="/dashboard/beekeeper/harvest" className="btn-primary text-xs py-2 px-4 shadow-sm">
+        <Link
+          href="/dashboard/beekeeper/harvest"
+          className="btn-primary !text-xs !py-2.5 sm:!py-2 !px-4 shadow-sm whitespace-nowrap w-full sm:w-auto text-center justify-center shrink-0"
+        >
           + Create New Batch
         </Link>
       </div>
@@ -460,18 +463,21 @@ export default function BeekeeperBatchesPage() {
       {loading ? (
         <BeeLoader fullScreen={false} message="Loading Batches from Ledger..." />
       ) : batches.length === 0 ? (
-        <div className="card p-12 text-center bg-white border border-dashed border-amber-300 flex flex-col items-center justify-center">
+        <div className="card p-8 sm:p-12 text-center bg-white border border-dashed border-amber-300 flex flex-col items-center justify-center">
           <span className="text-4xl mb-3">🍯</span>
           <h3 className="text-lg font-bold text-gray-800 mb-1">No Honey Batches Found</h3>
           <p className="text-xs text-gray-500 mb-4 max-w-sm mx-auto">
             You haven't harvested or registered any honey batches on the blockchain yet.
           </p>
-          <Link href="/dashboard/beekeeper/harvest" className="btn-primary text-xs py-2 px-5 shadow-sm">
+          <Link
+            href="/dashboard/beekeeper/harvest"
+            className="btn-primary !text-xs !py-2.5 sm:!py-2 !px-5 shadow-sm w-full sm:w-auto text-center justify-center"
+          >
             + Create New Batch
           </Link>
         </div>
       ) : (
-        <div className="card overflow-hidden bg-white">
+        <div className="card overflow-hidden bg-white !p-0 sm:!p-4">
           <div className="divide-y divide-gray-100">
             {batches.map((batch) => {
               const events = batch.events || [];
@@ -480,7 +486,7 @@ export default function BeekeeperBatchesPage() {
               const isPendingForOther = lastEvent?.stage === "PENDING_TRANSFER" && lastEvent.actorId !== user?.id;
 
               return (
-                <div key={batch.id} className="p-5 hover:bg-amber-50/30 transition-colors">
+                <div key={batch.id} className="p-4 sm:p-5 hover:bg-amber-50/30 transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-3 w-full md:w-auto justify-between">
                       <span className="font-mono text-sm font-bold text-amber-900">
@@ -489,11 +495,11 @@ export default function BeekeeperBatchesPage() {
                       <span className="badge badge-verified !min-h-[auto] md:!text-[14px] !text-[10px] !font-bold">{getDisplayStatus(batch, user)}</span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto mt-2 md:mt-0">
                       {!batch.metadataHash && (
                         <button
                           onClick={() => handleSyncToBlockchain(batch)}
-                          className="px-3 py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
+                          className="w-full sm:w-auto justify-center px-3 py-2 sm:py-1 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors cursor-pointer"
                           disabled={loading}
                         >
                           {loading ? "Syncing..." : "Sync to Ledger 🔄"}
@@ -510,7 +516,7 @@ export default function BeekeeperBatchesPage() {
                           }
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5"
+                          className="w-full sm:w-auto justify-center px-3 py-2 sm:py-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg sm:rounded-full transition-colors shadow-2xs inline-flex items-center gap-1.5"
                           title="View Lab Report on Pinata IPFS"
                         >
                           <FileText className="w-3.5 h-3.5 text-purple-600" />
@@ -521,7 +527,7 @@ export default function BeekeeperBatchesPage() {
                       {batch.status === "CREATED" || batch.status === "HARVESTED" ? (
                         isPendingForOther ? (
                           <span
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg max-w-[200px]"
+                            className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-amber-800 bg-amber-100/90 border border-amber-300 rounded-lg sm:max-w-[200px]"
                             title={`Awaiting acceptance from ${lastEvent?.actor?.name || 'User'} (${lastEvent?.actor?.role || 'Unknown'})`}
                           >
                             <span className="shrink-0">⏳</span>
@@ -530,7 +536,7 @@ export default function BeekeeperBatchesPage() {
                         ) : (
                           <button
                             onClick={() => openTransferModal(batch)}
-                            className="px-3.5 py-1.5 text-xs font-extrabold text-white bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 rounded-lg shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                            className="w-full sm:w-auto justify-center px-3.5 py-2.5 sm:py-1.5 text-xs font-extrabold text-white bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 rounded-lg shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 active:scale-[0.98] cursor-pointer"
                             title="Initiate 2-Step KVIC Custody Transfer to Certified Processing Plant"
                           >
                             <span>Initiate Transfer</span>
@@ -542,7 +548,7 @@ export default function BeekeeperBatchesPage() {
                       {/* Bulk Drum Tag Modal Trigger (Physical Can / Drum Gate Pass) */}
                       <button
                         onClick={() => setDrumTagModal({ open: true, batch })}
-                        className="px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                        className="flex-1 sm:flex-none justify-center px-3 py-2 sm:py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
                         title="Open KVIC Bulk Transit Drum Tag & Gate Pass QR"
                       >
                         <Tag size={12} className="text-amber-700" />
@@ -553,7 +559,7 @@ export default function BeekeeperBatchesPage() {
                       <Link
                         href={`/verify/${batch.batchId || batch.id}`}
                         target="_blank"
-                        className="px-3 py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                        className="flex-1 sm:flex-none justify-center px-3 py-2 sm:py-1.5 text-xs font-semibold text-purple-900 bg-purple-50 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors inline-flex items-center gap-1.5 shadow-2xs"
                         title="View technical blockchain audit ledger"
                       >
                         <span>Audit Ledger</span>
@@ -562,10 +568,10 @@ export default function BeekeeperBatchesPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 mt-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-xs text-gray-600 mt-3">
                     <div>
                       <span className="text-gray-400">Honey Flora:</span>
-                      <p className="font-semibold text-gray-800 mt-0.5">
+                      <p className="font-semibold text-gray-800 mt-0.5 break-words">
                         {batch.honeyType || "Mixed Flora"}
                       </p>
                     </div>
@@ -577,7 +583,7 @@ export default function BeekeeperBatchesPage() {
                     </div>
                     <div>
                       <span className="text-gray-400">Source Hive:</span>
-                      <p className="font-semibold text-gray-800 mt-0.5">
+                      <p className="font-semibold text-gray-800 mt-0.5 truncate" title={batch.hive?.hiveCode || batch.hiveCode || "Deleted Hive"}>
                         {batch.hive?.hiveCode || batch.hiveCode || "Deleted Hive"}
                       </p>
                     </div>
@@ -589,11 +595,11 @@ export default function BeekeeperBatchesPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
-                    <span className="font-mono truncate max-w-[280px]">
+                  <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between gap-2 text-[11px] text-gray-400">
+                    <span className="font-mono truncate max-w-[170px] sm:max-w-[280px]" title={batch.blockchainTx || batch.transactionHash || "Pending..."}>
                       Tx: {batch.blockchainTx || batch.transactionHash || "Pending..."}
                     </span>
-                    <span>
+                    <span className="shrink-0 whitespace-nowrap">
                       Harvested:{" "}
                       {new Date(
                         batch.createdAt || batch.harvestDate || Date.now()
@@ -622,7 +628,7 @@ export default function BeekeeperBatchesPage() {
         >
           <div ref={transferModalRef} className="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-amber-100/80 my-auto max-h-[94vh] flex flex-col">
             {/* Header */}
-            <div className="p-4 px-6 border-b border-gray-100 flex items-center justify-between">
+            <div className="p-4 px-5 sm:px-6 border-b border-gray-100 flex items-center justify-between shrink-0">
               <h2 className="text-base font-bold text-gray-900">Send this batch</h2>
               <button
                 onClick={() => {
@@ -639,7 +645,7 @@ export default function BeekeeperBatchesPage() {
             </div>
 
             {/* Modal Body */}
-            <div className="p-6">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               {transferSuccess ? (
                 /* ── SUCCESS STATE ── */
                 <div className="text-center py-2 space-y-5 animate-in fade-in zoom-in-95 duration-200">
@@ -956,7 +962,7 @@ export default function BeekeeperBatchesPage() {
         >
           <div ref={drumTagModalRef} className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto max-h-[94vh] flex flex-col">
             {/* Header */}
-            <div className="p-5 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 flex items-center justify-between">
+            <div className="p-4 sm:p-5 border-b border-amber-100 bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-xl">🏷️</span>
                 <div>
@@ -968,15 +974,15 @@ export default function BeekeeperBatchesPage() {
               </div>
               <button
                 onClick={() => setDrumTagModal({ open: false, batch: null })}
-                className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 ✕
               </button>
             </div>
 
             {/* Tag Body */}
-            <div className="p-6 space-y-4">
-              <div className="border-2 border-dashed border-amber-300 bg-amber-50/40 rounded-2xl p-5 text-center space-y-3">
+            <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+              <div className="border-2 border-dashed border-amber-300 bg-amber-50/40 rounded-2xl p-4 sm:p-5 text-center space-y-3">
                 <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-amber-800">
                   <span>🏛️ KVIC HONEY MISSION</span>
                   <span>•</span>
@@ -1030,7 +1036,7 @@ export default function BeekeeperBatchesPage() {
                   </div>
                   <div>
                     <span className="text-gray-500 text-[10px] block">Source Hive</span>
-                    <span className="font-bold text-gray-900">
+                    <span className="font-bold text-gray-900 truncate block" title={drumTagModal.batch.hive?.hiveCode || drumTagModal.batch.hiveCode || "Apiary Hive"}>
                       {drumTagModal.batch.hive?.hiveCode || drumTagModal.batch.hiveCode || "Apiary Hive"}
                     </span>
                   </div>
@@ -1047,20 +1053,20 @@ export default function BeekeeperBatchesPage() {
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2">
-              <div className="flex items-center gap-2">
+            <div className="p-3.5 sm:p-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2 shrink-0">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => {
                     if (typeof window !== "undefined") window.print();
                   }}
-                  className="px-3.5 py-2 text-xs font-bold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="flex-1 sm:flex-none justify-center px-3.5 py-2 text-xs font-bold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                 >
                   <Printer size={13} />
                   <span>Print Tag</span>
                 </button>
                 <button
                   onClick={() => setDrumTagModal({ open: false, batch: null })}
-                  className="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                  className="flex-1 sm:flex-none justify-center px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
                 >
                   Done
                 </button>
