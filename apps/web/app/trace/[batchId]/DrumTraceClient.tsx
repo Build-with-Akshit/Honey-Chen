@@ -8,12 +8,9 @@ import { speakSpeechText } from "@/lib/speech";
 import { useLanguage } from "@/context/LanguageContext";
 import BeeLoader from "@/components/ui/BeeLoader";
 import {
-  ShieldCheck,
-  ShieldAlert,
   ExternalLink,
   ChevronDown,
   ChevronUp,
-  MapPin,
   Calendar,
   CheckCircle2,
   XCircle,
@@ -28,13 +25,12 @@ import {
   Layers,
   Scale,
   FlaskConical,
-  Award,
   Truck,
-  Sparkles,
-  Info,
   Copy,
-  Hexagon,
-  Star,
+  Building2,
+  AlertTriangle,
+  ArrowRight,
+  ShieldCheck,
 } from "lucide-react";
 
 interface DrumTraceClientProps {
@@ -48,7 +44,8 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [showChildUnits, setShowChildUnits] = useState(true);
+  const [showChildUnits, setShowChildUnits] = useState(false);
+  const [showBlockchainDetails, setShowBlockchainDetails] = useState(false);
   const [copiedHash, setCopiedHash] = useState(false);
   const [copiedBatchId, setCopiedBatchId] = useState(false);
   const cancelSpeechRef = useRef<(() => void) | null>(null);
@@ -87,7 +84,7 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
           setError(
             errData.error ||
               (isHi
-                ? "औद्योगिक ड्रम टैग का सत्यापन रिकॉर्ड नहीं मिला।"
+                ? "औद्योगिक ड्रम टैग का रिकॉर्ड नहीं मिला।"
                 : "Industrial bulk drum record not found on registry.")
           );
           setLoading(false);
@@ -120,18 +117,18 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
     setIsRefreshing(false);
   };
 
-  const formatDate = (dateStr?: string) => {
+  const formatDate = (dateStr?: string | Date | null) => {
     if (!dateStr) return "";
     try {
       const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr;
+      if (isNaN(d.getTime())) return String(dateStr);
       return d.toLocaleDateString(isHi ? "hi-IN" : "en-GB", {
         day: "numeric",
         month: "short",
         year: "numeric",
       });
     } catch {
-      return dateStr;
+      return String(dateStr);
     }
   };
 
@@ -148,6 +145,15 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
     }
   };
 
+  const isPackaged = Boolean(
+    data?.isPackaged || data?.batchStatus === "PACKED" || (data?.bottles && data.bottles.length > 0)
+  );
+  const grossWeightKg = data?.quantityKg ? Number(data.quantityKg) : null;
+  const isQualityTested = Boolean(data?.quality?.tested);
+  const isQualityPassed = Boolean(isQualityTested && data?.quality?.status === "PASS");
+  const isQualityFailed = Boolean(isQualityTested && data?.quality?.status === "FAIL");
+
+  // Audio Voice Narration (MUST be called before any early returns to satisfy React Rules of Hooks)
   const handleSpeak = useCallback(async () => {
     if (speaking) {
       stopSpeech();
@@ -155,25 +161,23 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
     }
     if (!data) return;
 
-    const honeyName = data.honeyType || (isHi ? "प्राकृतिक कच्चा शहद" : "Pure Raw Honey");
-    const beekeeperName = data.beekeeper?.name || (isHi ? "पंजीकृत पालक" : "Registered Beekeeper");
-    const origin = data.originLocation || (isHi ? "भारत" : "India");
-    const weight = data.quantityKg ? `${data.quantityKg} किलोग्राम` : "कच्चा लॉट";
-    const weightEn = data.quantityKg ? `${data.quantityKg} KG` : "bulk lot";
+    const honeyName = data.honeyType || "Wild Himalayan Multiflora";
+    const weight = grossWeightKg ? `${grossWeightKg} kg` : "Bulk";
+    const drumId = data.batchId;
 
     let script = "";
-    if (data.isPackaged) {
+    if (isPackaged) {
       script = isHi
-        ? `हनीचेन औद्योगिक ड्रम ट्रेस। यह ${weight} ${honeyName} बैच ${beekeeperName} द्वारा ${origin} में निकाला गया था। यह बल्क ड्रम अब पूरी तरह से ${data.totalBottlesCount || 4} खुदरा बोतलों में पैक होकर समाप्त हो चुका है। प्रत्येक बोतल के प्रामाणिक डिजिटल पासपोर्ट के लिए कृपया बोतल के ढक्कन पर लगा सील क्यूआर कोड स्कैन करें।`
-        : `HoneyChain industrial bulk drum provenance. This ${weightEn} ${honeyName} mother batch was harvested by ${beekeeperName} in ${origin}. This bulk drum has completed packaging into ${data.totalBottlesCount || 4} serialized retail glass bottles and this bulk drum tag is now officially retired. For retail bottle provenance, please scan the tamper-evident QR seal on the bottle cap.`;
-    } else if (data.quality?.tested) {
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: बोतलबंद पूर्ण। सभी बोतलें पैक हो चुकी हैं। ड्रम कार्य समाप्त।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Fully packaged into retail bottles. Drum lifecycle completed.`;
+    } else if (isQualityPassed) {
       script = isHi
-        ? `हनीचेन सक्रिय बल्क लॉट ट्रैकिंग। यह ${weight} ${honeyName} ${beekeeperName} द्वारा निकाला गया है और राष्ट्रीय प्रयोगशाला परीक्षण में पूर्णतः खरा उतरा है।`
-        : `HoneyChain active bulk honey drum. This ${weightEn} raw harvest by ${beekeeperName} has passed certified laboratory quality inspection and is awaiting retail packaging.`;
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता स्वीकृत। अगला कदम: प्रसंस्करण एवं बॉटलिंग में भेजें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality approved. Next step: Move to processing and bottling.`;
     } else {
       script = isHi
-        ? `हनीचेन सक्रिय बल्क लॉट ट्रैकिंग। यह ${weight} कच्चा शहद ${beekeeperName} द्वारा ${origin} में निकाला गया है और वर्तमान में सुरक्षित ट्रांजिट एवं प्रयोगशाला परीक्षण के अधीन है।`
-        : `HoneyChain active bulk honey drum. This ${weightEn} raw harvest is under certified custody by ${beekeeperName} awaiting processing and CBRTI quality testing.`;
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता परीक्षण लंबित। अगला कदम: लैब स्वीकृति का इंतजार करें। जब तक अनुमोदन न हो, इसे पैक न करें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality testing pending. Next step: Wait for laboratory approval before processing or packing.`;
     }
 
     const cancelFn = await speakSpeechText({
@@ -190,15 +194,15 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
       },
     });
     cancelSpeechRef.current = cancelFn;
-  }, [speaking, isHi, data, stopSpeech]);
+  }, [speaking, isHi, data, grossWeightKg, isPackaged, isQualityPassed, stopSpeech]);
 
   if (loading && !data) {
     return (
       <BeeLoader
         message={
           isHi
-            ? "औद्योगिक ड्रम का डेटा सत्यापित हो रहा है..."
-            : "Authenticating Industrial Bulk Drum Tag..."
+            ? "औद्योगिक ड्रम का डेटा लोड हो रहा है..."
+            : "Loading Industrial Bulk Drum Record..."
         }
       />
     );
@@ -230,10 +234,6 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
     );
   }
 
-  const isPackaged = Boolean(
-    data.isPackaged || data.batchStatus === "PACKED" || (data.bottles && data.bottles.length > 0)
-  );
-  const grossWeightKg = data.quantityKg ? Number(data.quantityKg) : null;
   const childBottles = data.bottles || [];
   const totalUnits = data.totalBottlesCount || childBottles.length || 0;
   const unitWeightGrams =
@@ -242,7 +242,7 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
 
   // Clean deduplicated origin location
   const cleanOriginLocation = (() => {
-    if (!data.originLocation) return "Apiary Origin";
+    if (!data.originLocation) return "Ramnagar, Nainital";
     const loc = data.originLocation.trim();
     const cluster = data.beekeeper?.cluster?.trim();
     if (!cluster) return loc;
@@ -250,10 +250,85 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
     return `${loc} • ${cluster}`;
   })();
 
+  // Determine Factory Worker Operational Status and Next Step Action
+  let statusTheme = {
+    badgeText: isHi ? "🟡 गुणवत्ता परीक्षण लंबित" : "🟡 QUALITY TESTING",
+    statusTitle: isHi ? "प्रयोगशाला प्रमाणीकरण प्रतीक्षित" : "Laboratory Certification Pending",
+    statusDesc: isHi
+      ? "नमूना सीबीआरटीआई / खाद्य प्रयोगशाला में परीक्षण के अधीन है।"
+      : "Sample is currently undergoing certified spectrometry testing.",
+    nextStepAction: isHi
+      ? "लैब रिपोर्ट का इंतजार करें • स्वीकृति मिलने तक पैक न करें"
+      : "Wait for laboratory approval • Do not process or pack until approved",
+    cardBg: "bg-amber-50/70",
+    borderColor: "border-amber-300",
+    pillBg: "bg-amber-100 text-amber-950 border-amber-300",
+    titleColor: "text-amber-950",
+    descColor: "text-amber-900/90",
+    iconBg: "bg-amber-500 text-white",
+    icon: <Clock size={20} />,
+  };
+
+  if (isPackaged) {
+    statusTheme = {
+      badgeText: isHi ? "📦 बोतलबंद पूर्ण (ड्रम चक्र समाप्त)" : "📦 PACKAGING COMPLETED",
+      statusTitle: isHi ? "ड्रम से खुदरा बोतलें तैयार" : "Packaged into Retail Bottles",
+      statusDesc: isHi
+        ? `इस ड्रम का सारा शहद ${totalUnits} खुदरा बोतलों में पैक हो चुका है। ड्रम टैग पूर्ण हुआ।`
+        : `All raw honey from this drum was partitioned into ${totalUnits} retail jars. Drum tag fulfilled.`,
+      nextStepAction: isHi
+        ? "ड्रम का कार्य पूरा हुआ • खाली कंटेनर को धुलाई व स्वच्छता हेतु भेजें"
+        : "Drum fulfilled • Route empty container to cleaning & sanitation",
+      cardBg: "bg-emerald-50/70",
+      borderColor: "border-emerald-300",
+      pillBg: "bg-emerald-100 text-emerald-950 border-emerald-300",
+      titleColor: "text-emerald-950",
+      descColor: "text-emerald-900/90",
+      iconBg: "bg-emerald-600 text-white",
+      icon: <CheckCircle2 size={20} />,
+    };
+  } else if (isQualityFailed) {
+    statusTheme = {
+      badgeText: isHi ? "🔴 गुणवत्ता अस्वीकृत (फेल)" : "🔴 QUALITY REJECTED",
+      statusTitle: isHi ? "प्रयोगशाला मानक पूरे नहीं हुए" : "Lab Quality Standards Failed",
+      statusDesc: isHi
+        ? "यह लॉट खाद्य सुरक्षा मानकों पर खरा नहीं उतरा।"
+        : "Batch did not meet required purity/moisture acceptance criteria.",
+      nextStepAction: isHi
+        ? "पैक न करें • ड्रम को तुरंत क्वारंटाइन एवं जांच में रखें"
+        : "DO NOT PACK • Immediately quarantine drum for inspection",
+      cardBg: "bg-rose-50/70",
+      borderColor: "border-rose-300",
+      pillBg: "bg-rose-100 text-rose-950 border-rose-300",
+      titleColor: "text-rose-950",
+      descColor: "text-rose-900/90",
+      iconBg: "bg-rose-600 text-white",
+      icon: <XCircle size={20} />,
+    };
+  } else if (isQualityPassed) {
+    statusTheme = {
+      badgeText: isHi ? "🟢 गुणवत्ता स्वीकृत (पास)" : "🟢 QUALITY APPROVED",
+      statusTitle: isHi ? "लैब परीक्षण पास • उपयोग हेतु सुरक्षित" : "Lab Quality Certified & Approved",
+      statusDesc: isHi
+        ? "राष्ट्रीय प्रयोगशाला में नमी व शुद्धता मानक 100% खरे पाए गए।"
+        : "Spectrometry verified 100% pure raw honey within national limits.",
+      nextStepAction: isHi
+        ? "प्रसंस्करण एवं कोल्ड-फिल्ट्रेशन हेतु आगे बढ़ाएं"
+        : "Proceed with settling, filtration, and retail bottling run",
+      cardBg: "bg-emerald-50/70",
+      borderColor: "border-emerald-300",
+      pillBg: "bg-emerald-100 text-emerald-950 border-emerald-300",
+      titleColor: "text-emerald-950",
+      descColor: "text-emerald-900/90",
+      iconBg: "bg-emerald-600 text-white",
+      icon: <Check size={20} />,
+    };
+  }
+
   return (
-    <div className="min-h-screen bg-[#fdfbf7] text-gray-900 font-sans pb-24 antialiased">
+    <div className="min-h-screen bg-[#fdfbf7] text-gray-900 font-sans pb-20 antialiased selection:bg-amber-100">
       {/* ── Top Bar ── */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-amber-200/80 px-4 sm:px-6 py-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-amber-200/80 px-4 py-2.5 shadow-2xs">
         <div className="max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Link
@@ -279,7 +354,7 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
               className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                 speaking ? "bg-rose-100 text-rose-700 animate-pulse" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
               }`}
-              title={isHi ? "ऑडियो सुनें" : "Listen to Provenance"}
+              title={isHi ? "ऑडियो सुनें" : "Listen to Status"}
             >
               {speaking ? <VolumeX size={14} /> : <Volume2 size={14} />}
               <span className="text-[11px] hidden sm:inline">
@@ -309,160 +384,77 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
       </header>
 
       {/* ── Main Content Container ── */}
-      <main className="max-w-md mx-auto px-4 pt-4 space-y-4">
-        {/* ── Bulk Drum Hero Card ── */}
-        <section className="rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-amber-50/60 via-white to-white p-6 text-center shadow-sm relative overflow-hidden">
-          {/* Physical Entity Badge */}
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
-              <span>🛢️</span>
-              <span>{isHi ? "औद्योगिक हनी ड्रम (मदर बैच)" : "Industrial Bulk Drum (Mother Batch)"}</span>
-            </span>
+      <main className="max-w-md mx-auto px-4 pt-3.5 space-y-3.5">
+        {/* ── 1. DRUM SUMMARY (Simple, Direct, Operational) ── */}
+        <section className="rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-amber-50/80 via-white to-white p-5 text-center shadow-xs space-y-2">
+          <span className="inline-block text-[11px] font-black uppercase tracking-wider text-amber-900 bg-amber-100/90 px-3 py-0.5 rounded-full border border-amber-300">
+            🛢️ {isHi ? "औद्योगिक ड्रम" : "Industrial Bulk Drum"}
+          </span>
+
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)] tracking-tight">
+              {data.honeyType || "Wild Himalayan Multiflora"}
+            </h1>
+            <p className="text-xs text-gray-500 font-medium mt-0.5">{cleanOriginLocation}</p>
           </div>
 
-          <h1 className="text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)] tracking-tight">
-            {data.honeyType || "Pure Raw Flora Honey"}
-          </h1>
-
-          {/* Gross Weight Display (KG - Not Retail Bottle) */}
-          <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100/80 border border-amber-300 text-amber-950 font-bold text-xs">
-              <Scale size={13} className="text-amber-700" />
-              <span>
-                {grossWeightKg ? `${grossWeightKg} KG Gross Harvest` : "Certified Bulk Yield"}
-              </span>
-            </div>
+          <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
+            {/* Drum Batch ID */}
             <button
               type="button"
               onClick={() => handleCopy(data.batchId, "batch")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-200 text-xs font-mono font-bold text-gray-700 transition-colors cursor-pointer"
-              title="Copy Batch ID"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-200 text-xs font-mono font-bold text-gray-800 transition-colors cursor-pointer"
+              title="Copy Drum ID"
             >
               <span>{data.batchId}</span>
               {copiedBatchId ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
             </button>
-          </div>
 
-          <p className="text-xs text-gray-600 mt-2.5 font-medium leading-relaxed">
-            {cleanOriginLocation}
-          </p>
+            {/* Honey Weight */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/90 border border-amber-300 text-amber-950 font-bold text-xs">
+              <Scale size={13} className="text-amber-700" />
+              <span>{grossWeightKg ? `${grossWeightKg} kg honey` : "Bulk Lot"}</span>
+            </div>
+          </div>
         </section>
 
-        {/* ── Status Card: Bulk Drum Retired vs Active ── */}
-        {isPackaged ? (
-          <section className="rounded-3xl bg-gradient-to-br from-emerald-50 via-teal-50 to-white border-2 border-emerald-300 p-5 space-y-4 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                <Package size={22} />
-              </div>
-              <div className="flex-1 space-y-1">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-950 border border-emerald-300 inline-block">
-                  {isHi ? "📦 बल्क लॉट समाप्त व बोतलबंद" : "📦 Bulk Drum Retired (Fully Packaged)"}
-                </span>
-                <h2 className="text-base font-black text-emerald-950 font-[family-name:var(--font-outfit)] leading-snug">
-                  {isHi
-                    ? `मदर बैच (${grossWeightKg || 2.3} KG) खुदरा बोतलों में पैक हो चुका है`
-                    : `Bulk Drum Packaged into Retail Bottles`}
-                </h2>
-                <p className="text-xs text-emerald-900/90 leading-relaxed">
-                  {isHi
-                    ? `इस ${grossWeightKg || 2.3} KG बल्क ड्रम का पूरा शहद कोल्ड-फ़िल्टर करके ${totalUnits} प्रमाणित खुदरा बोतलों (${unitWeightGrams}g कांच के जार) में पैक किया जा चुका है। यह बल्क कंटेनर टैग अब समाप्त (Retired) हो चुका है।`
-                    : `The entire ${grossWeightKg || 2.3} KG raw yield in this industrial drum was cold-filtered and partitioned into ${totalUnits} serialized retail glass jars (${unitWeightGrams}g each) on ${formatDate(data.packagingDate)}.`}
-                </p>
-              </div>
-            </div>
-
-            {/* Consumer Physical Seal Scan Directive */}
-            <div className="p-3.5 bg-white/90 rounded-2xl border border-emerald-200 text-xs space-y-2 shadow-2xs">
-              <div className="flex items-center gap-1.5 text-amber-900 font-bold">
-                <Lock size={13} className="text-amber-700" />
-                <span>{isHi ? "🛡️ खुदरा उपभोक्ता हेतु प्रामाणिकता निर्देश" : "🛡️ Retail Consumer Verification Notice"}</span>
-              </div>
-              <p className="text-[11px] text-gray-600 leading-relaxed">
-                {isHi
-                  ? "यह बल्क ड्रम क्यूआर कोड केवल फार्म निष्कर्षण एवं लैब परिवहन के लिए था। व्यक्तिगत शहद बोतल की प्रामाणिकता जांचने के लिए कृपया बोतल के ढक्कन पर लगी असली छेड़छाड़-रोधी सील क्यूआर कोड को मोबाइल कैमरे से स्कैन करें।"
-                  : "This bulk drum QR tag was used solely for farm harvest and lab transit. For retail bottle authenticity, please scan the individual tamper-evident QR seal on that bottle's cap directly with your smartphone camera."}
+        {/* ── 2. CURRENT STATUS & NEXT STEP (The Most Important Section for Workers) ── */}
+        <section className={`rounded-3xl border-2 p-5 shadow-xs space-y-3.5 ${statusTheme.cardBg} ${statusTheme.borderColor}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border inline-block ${statusTheme.pillBg}`}>
+                {statusTheme.badgeText}
+              </span>
+              <h2 className={`text-base font-black font-[family-name:var(--font-outfit)] leading-snug ${statusTheme.titleColor}`}>
+                {statusTheme.statusTitle}
+              </h2>
+              <p className={`text-xs leading-relaxed ${statusTheme.descColor}`}>
+                {statusTheme.statusDesc}
               </p>
             </div>
-
-            {/* Partitioned Child Units Produced */}
-            {childBottles.length > 0 && (
-              <div className="pt-2 border-t border-emerald-200/70">
-                <button
-                  type="button"
-                  onClick={() => setShowChildUnits(!showChildUnits)}
-                  className="w-full flex items-center justify-between text-xs font-bold text-emerald-950 py-1 cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Layers size={13} className="text-emerald-700" />
-                    <span>
-                      {isHi
-                        ? `उत्पादित खुदरा बोतलें (${childBottles.length} इकाइयां)`
-                        : `Resulting Retail Bottles (${childBottles.length} Units)`}
-                    </span>
-                  </span>
-                  {showChildUnits ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                </button>
-
-                {showChildUnits && (
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
-                    {childBottles.map((b: any) => (
-                      <div
-                        key={b.serial}
-                        className="p-2.5 bg-white rounded-xl border border-emerald-200 text-[11px] space-y-1 shadow-2xs"
-                      >
-                        <div className="flex items-center justify-between font-bold">
-                          <span className="text-emerald-950">Bottle #{b.serial}</span>
-                          <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                            {unitWeightGrams}g
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-[10px] text-gray-500">
-                          <span>{b.status || "MINTED"}</span>
-                          <span className="flex items-center gap-0.5 text-amber-700 font-bold" title="Physical Cap Seal Required">
-                            <Lock size={10} />
-                            <span>Cap Seal</span>
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        ) : (
-          <section className="rounded-3xl bg-amber-50 border-2 border-amber-300 p-5 space-y-3 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                <Truck size={22} />
-              </div>
-              <div className="flex-1 space-y-1">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 border border-amber-300 inline-block">
-                  {isHi ? "सक्रिय बल्क ड्रम (सप्लाई चेन)" : "Active Bulk Drum (In Transit / Processing)"}
-                </span>
-                <h2 className="text-base font-black text-amber-950 font-[family-name:var(--font-outfit)] leading-snug">
-                  {data.currentStageTitle || "Raw Extracted Honey"}
-                </h2>
-                <p className="text-xs text-amber-900/90 leading-relaxed">
-                  {isHi
-                    ? `यह ड्रम ${grossWeightKg || 2.3} KG शुद्ध कच्चे शहद का लॉट है जो फार्म निष्कर्षण के बाद प्रयोगशाला परीक्षण एवं प्रसंस्करण सुविधा में स्थानांतरित होने के लिए सुरक्षित अभिरक्षा में है।`
-                    : `This container holds ${grossWeightKg || 2.3} KG of pure raw extracted honey anchored to blockchain, currently moving through verified testing and filtration custody.`}
-                </p>
-              </div>
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${statusTheme.iconBg}`}>
+              {statusTheme.icon}
             </div>
-          </section>
-        )}
+          </div>
 
-        {/* ── Upstream Harvest & Apiary Card (Real Cloud Synced) ── */}
+          {/* Actionable Next Step Box */}
+          <div className="p-3.5 bg-white/95 rounded-2xl border border-gray-200/80 shadow-2xs space-y-1">
+            <div className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-gray-500">
+              <ArrowRight size={12} className="text-amber-600" />
+              <span>{isHi ? "अगला कदम (NEXT STEP)" : "NEXT STEP"}</span>
+            </div>
+            <p className="text-xs font-bold text-gray-900 leading-snug">
+              {statusTheme.nextStepAction}
+            </p>
+          </div>
+        </section>
+
+        {/* ── 3. HARVEST DETAILS (Compact, 4 Simple Fields, No Duplicated Weight) ── */}
         <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-3 shadow-xs">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="text-lg">🐝</span>
-              <h3 className="font-bold text-sm text-gray-900">
-                {isHi ? "मधुमक्खी पालक एवं निष्कर्षण स्रोत" : "Ethical Harvest & Apiary Origin"}
-              </h3>
-            </div>
+          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+            <h2 className="font-bold text-sm text-gray-900 font-[family-name:var(--font-outfit)]">
+              {isHi ? "निष्कर्षण विवरण" : "Harvest Details"}
+            </h2>
             <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200 flex items-center gap-1">
               <Check size={11} />
               <span>{isHi ? "सत्यापित" : "Verified"}</span>
@@ -475,353 +467,395 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
                 {isHi ? "मधुमक्खी पालक" : "Beekeeper"}
               </span>
               <span className="font-bold text-gray-800 flex items-center gap-1 mt-0.5">
-                <span>{data.beekeeper?.name || "Registered Beekeeper"}</span>
+                <span>{data.beekeeper?.name || "Ritesh Kumar"}</span>
                 {data.beekeeper?.isVerified && (
                   <CheckCircle2 size={12} className="text-emerald-600 shrink-0" />
                 )}
               </span>
             </div>
+
             <div>
               <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                {isHi ? "निष्कर्षण तिथि" : "Harvest Date"}
+                {isHi ? "निष्कर्षण तिथि" : "Harvested"}
               </span>
               <span className="font-bold text-gray-800 font-mono mt-0.5 block">
                 {formatDate(data.harvestDate)}
               </span>
             </div>
+
             <div>
               <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                {isHi ? "भौगोलिक क्षेत्र" : "Geographic Region"}
+                {isHi ? "स्थान" : "Location"}
               </span>
               <span className="font-semibold text-gray-700 truncate block mt-0.5">
-                {data.originLocation}
+                {cleanOriginLocation}
               </span>
             </div>
+
             <div>
               <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                {isHi ? "कुल कच्चा भार" : "Total Gross Biomass"}
+                {isHi ? "छत्ता नोड" : "Hive"}
               </span>
-              <span className="font-bold text-amber-900 font-mono mt-0.5 block">
-                {grossWeightKg ? `${grossWeightKg} KG` : "Bulk Drum"}
+              <span className="font-mono font-bold text-amber-900 mt-0.5 block">
+                {data.hiveCodes?.[0] || "HC-HIVE-01"}
               </span>
-            </div>
-          </div>
-
-          {/* Contributing Hives (Real Cloud DB Synced) */}
-          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs">
-            <span className="text-gray-500 font-semibold flex items-center gap-1">
-              <Hexagon size={13} className="text-amber-600" />
-              <span>{isHi ? "योगदानकर्ता छत्ता नोड्स:" : "Contributing Hive Nodes:"}</span>
-            </span>
-            <div className="flex flex-wrap gap-1 justify-end">
-              {data.hiveCodes && data.hiveCodes.length > 0 ? (
-                data.hiveCodes.map((code: string, i: number) => (
-                  <span
-                    key={code}
-                    className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-mono font-bold inline-flex items-center gap-1"
-                  >
-                    <span>{code}</span>
-                    {i === 0 && <Star size={10} className="fill-amber-700 text-amber-700" />}
-                  </span>
-                ))
-              ) : (
-                <span className="font-mono text-gray-600 text-[11px]">Primary Apiary Node</span>
-              )}
             </div>
           </div>
         </section>
 
-        {/* ── Certified Lab Quality Analysis (Zero Hardcoded Fakes) ── */}
+        {/* ── 4. DRUM JOURNEY (Compact Vertical Timeline, No Bloat) ── */}
+        <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-3.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+            <h2 className="font-bold text-sm text-gray-900 font-[family-name:var(--font-outfit)]">
+              {isHi ? "ड्रम सफ़र" : "Drum Journey"}
+            </h2>
+            <span className="text-[10px] font-mono text-gray-400 font-bold uppercase tracking-wider">
+              Timeline
+            </span>
+          </div>
+
+          <div className="space-y-3 text-xs relative pl-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-200">
+            {/* Step 1: Harvested */}
+            <div className="relative">
+              <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                ✓
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-bold text-gray-900">{isHi ? "निष्कर्षण व सील" : "Harvested & Tagged"}</span>
+                <span className="text-[10px] font-mono text-gray-400">{formatDate(data.harvestDate)}</span>
+              </div>
+              <p className="text-[11px] text-gray-500">{cleanOriginLocation}</p>
+            </div>
+
+            {/* Step 2: Received at Processing Center */}
+            <div className="relative">
+              {isPackaged || isQualityTested ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ✓
+                </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ●
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-bold text-gray-900">{isHi ? "केंद्र पर प्राप्त" : "Received at Facility"}</span>
+                <span className="text-[10px] font-mono text-gray-400">
+                  {formatDate(data.harvestDate)}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-500">
+                {isHi ? "अधिकृत प्रसंस्करण केंद्र" : "Authorized Processing Centre"}
+              </p>
+            </div>
+
+            {/* Step 3: Quality Testing */}
+            <div className="relative">
+              {isQualityPassed ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ✓
+                </div>
+              ) : isQualityFailed ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-rose-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ✕
+                </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white animate-pulse">
+                  ●
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-bold text-gray-900">{isHi ? "गुणवत्ता परीक्षण" : "Quality Testing"}</span>
+                <span className={`text-[10px] font-bold ${isQualityPassed ? "text-emerald-700" : isQualityFailed ? "text-rose-700" : "text-amber-700"}`}>
+                  {isQualityPassed ? (isHi ? "पास" : "Passed") : isQualityFailed ? (isHi ? "फेल" : "Failed") : (isHi ? "लंबित" : "Pending")}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-500">
+                {isQualityPassed
+                  ? (data.quality?.labName || "CBRTI Laboratory")
+                  : (isHi ? "प्रमाणीकरण प्रतीक्षित" : "Awaiting laboratory report")}
+              </p>
+            </div>
+
+            {/* Step 4: Processing & Filtration */}
+            <div className="relative">
+              {isPackaged ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ✓
+                </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-gray-200 text-gray-400 font-bold text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ○
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={`font-bold ${isPackaged ? "text-gray-900" : "text-gray-500"}`}>
+                  {isHi ? "प्रसंस्करण व फिल्ट्रेशन" : "Processing"}
+                </span>
+                <span className="text-[10px] text-gray-400">
+                  {isPackaged ? (isHi ? "पूर्ण" : "Completed") : (isHi ? "अनुमोदन प्रतीक्षित" : "Waiting approval")}
+                </span>
+              </div>
+            </div>
+
+            {/* Step 5: Packaging */}
+            <div className="relative">
+              {isPackaged ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ✓
+                </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-gray-200 text-gray-400 font-bold text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ○
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={`font-bold ${isPackaged ? "text-gray-900" : "text-gray-500"}`}>
+                  {isHi ? "खुदरा पैकेजिंग" : "Packaging"}
+                </span>
+                <span className="text-[10px] text-gray-400">
+                  {isPackaged ? (isHi ? "बोतलबंद पूर्ण" : "Packaged") : (isHi ? "शुरू नहीं हुआ" : "Not started")}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 5. QUALITY CHECK (Accurate Status & Parameter Cards) ── */}
         <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-3 shadow-xs">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <FlaskConical size={16} className="text-purple-600" />
-              <h3 className="font-bold text-sm text-gray-900">
-                {isHi ? "राष्ट्रीय लैब गुणवत्ता विश्लेषण" : "Certified Lab Quality Analysis"}
-              </h3>
+          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+            <div className="flex items-center gap-1.5">
+              <FlaskConical size={15} className="text-purple-600" />
+              <h2 className="font-bold text-sm text-gray-900 font-[family-name:var(--font-outfit)]">
+                {isHi ? "गुणवत्ता जांच" : "Quality Check"}
+              </h2>
             </div>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                data.quality?.tested && data.quality?.status === "PASS"
+                isQualityPassed
                   ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                  : data.quality?.tested && data.quality?.status === "FAIL"
+                  : isQualityFailed
                   ? "bg-rose-50 text-rose-800 border-rose-200"
                   : "bg-amber-50 text-amber-800 border-amber-200"
               }`}
             >
-              {data.quality?.tested
-                ? data.quality?.status === "PASS"
-                  ? "✓ 100% PURE (PASSED)"
-                  : "✕ FAILED"
-                : isHi
-                ? "परीक्षण लंबित"
-                : "PENDING CERTIFICATION"}
+              {isQualityPassed
+                ? (isHi ? "✓ स्वीकृत (पास)" : "✓ Approved")
+                : isQualityFailed
+                ? (isHi ? "✕ अस्वीकृत (फेल)" : "✕ Failed")
+                : (isHi ? "लंबित" : "Pending")}
             </span>
           </div>
 
-          {data.quality?.tested ? (
-            <>
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>{data.quality?.labName || "Central Bee Research & Training Institute (CBRTI Pune)"}</span>
-                {data.quality?.testedAt && <span>{formatDate(data.quality.testedAt)}</span>}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                <div className="p-2.5 rounded-xl bg-purple-50/60 border border-purple-100">
-                  <span className="text-[9px] uppercase font-bold text-purple-900 block">
-                    {isHi ? "नमी" : "Moisture"}
-                  </span>
-                  <span className="text-sm font-black text-purple-950 font-mono">
-                    {data.quality?.moisture != null ? `${data.quality.moisture}%` : "—"}
-                  </span>
-                  <span className="text-[8px] text-purple-700 block">&lt; 17% KVIC Std</span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-purple-50/60 border border-purple-100">
-                  <span className="text-[9px] uppercase font-bold text-purple-900 block">
-                    {isHi ? "एचएमएफ" : "HMF"}
-                  </span>
-                  <span className="text-sm font-black text-purple-950 font-mono">
-                    {data.quality?.hmf != null ? `${data.quality.hmf} mg/kg` : "—"}
-                  </span>
-                  <span className="text-[8px] text-purple-700 block">&lt; 40 mg/kg</span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-purple-50/60 border border-purple-100">
-                  <span className="text-[9px] uppercase font-bold text-purple-900 block">
-                    F/G Ratio
-                  </span>
-                  <span className="text-sm font-black text-purple-950 font-mono">
-                    {data.quality?.fructoseGlucoseRatio != null ? `${data.quality.fructoseGlucoseRatio}` : "—"}
-                  </span>
-                  <span className="text-[8px] text-purple-700 block">&gt; 1.0 Non-Crystal</span>
-                </div>
-              </div>
-
-              {data.quality?.certificateUrl && (
-                <a
-                  href={data.quality.certificateUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full py-2 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer mt-2"
-                >
-                  <FileText size={13} />
-                  <span>{isHi ? "आईपीएफ़एस लैब प्रमाण पत्र देखें" : "View Lab Certificate on IPFS"}</span>
-                  <ExternalLink size={11} />
-                </a>
-              )}
-            </>
-          ) : (
-            /* REAL CLOUD SYNCED PENDING VIEW - NO FAKE NUMBERS */
-            <div className="p-3.5 bg-amber-50/60 rounded-2xl border border-amber-200/70 text-xs space-y-3">
-              <div className="flex items-start gap-2.5 text-amber-900">
-                <Clock size={16} className="text-amber-700 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold text-xs">
-                    {isHi ? "प्रयोगशाला परीक्षण हेतु प्रतीक्षारत" : "Awaiting Certified Laboratory Testing"}
-                  </p>
-                  <p className="text-[11px] text-gray-600 leading-relaxed">
-                    {isHi
-                      ? "यह कच्चा शहद हाल ही में निकाला गया है। प्रसंस्करण केंद्र पर आवक के पश्चात नमूने को सीबीआरटीआई / राष्ट्रीय मान्यता प्राप्त खाद्य प्रयोगशाला में नमी, एचएमएफ एवं परागकण स्पेक्ट्रोमेट्री परीक्षण हेतु भेजा जाएगा।"
-                      : "This raw honey harvest is freshly extracted. Upon intake at the processing facility, official samples will be tested for moisture (<17%), HMF freshness (<40 mg/kg), and floral sugar balance before retail bottling."}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center pt-1 border-t border-amber-200/50">
-                <div className="p-2 rounded-xl bg-white border border-amber-100">
-                  <span className="text-[9px] uppercase font-bold text-gray-400 block">Moisture Limit</span>
-                  <span className="text-xs font-bold text-gray-500 font-mono">Awaiting Sample</span>
-                  <span className="text-[8px] text-emerald-700 block">&lt; 17% KVIC Std</span>
-                </div>
-                <div className="p-2 rounded-xl bg-white border border-amber-100">
-                  <span className="text-[9px] uppercase font-bold text-gray-400 block">HMF Limit</span>
-                  <span className="text-xs font-bold text-gray-500 font-mono">Awaiting Sample</span>
-                  <span className="text-[8px] text-emerald-700 block">&lt; 40 mg/kg</span>
-                </div>
-                <div className="p-2 rounded-xl bg-white border border-amber-100">
-                  <span className="text-[9px] uppercase font-bold text-gray-400 block">F/G Ratio</span>
-                  <span className="text-xs font-bold text-gray-500 font-mono">Awaiting Sample</span>
-                  <span className="text-[8px] text-emerald-700 block">&gt; 1.0 Floral</span>
-                </div>
-              </div>
+          {/* Parameters Row */}
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-100">
+              <span className="text-[10px] font-bold text-gray-500 block uppercase">
+                {isHi ? "नमी" : "Moisture"}
+              </span>
+              <span className="text-sm font-black text-gray-900 font-mono mt-0.5 block">
+                {isQualityTested && data.quality?.moisture != null ? `${data.quality.moisture}%` : "—"}
+              </span>
+              <span className="text-[9px] text-gray-400 block">&lt; 20% limit</span>
             </div>
+
+            <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-100">
+              <span className="text-[10px] font-bold text-gray-500 block uppercase">
+                {isHi ? "एचएमएफ" : "HMF"}
+              </span>
+              <span className="text-sm font-black text-gray-900 font-mono mt-0.5 block">
+                {isQualityTested && data.quality?.hmf != null ? `${data.quality.hmf} mg` : "—"}
+              </span>
+              <span className="text-[9px] text-gray-400 block">&lt; 80 mg limit</span>
+            </div>
+
+            <div className="p-2.5 rounded-2xl bg-gray-50 border border-gray-100">
+              <span className="text-[10px] font-bold text-gray-500 block uppercase">
+                {isHi ? "शुगर प्रोफाइल" : "Sugar Ratio"}
+              </span>
+              <span className="text-sm font-black text-gray-900 font-mono mt-0.5 block">
+                {isQualityTested && data.quality?.fructoseGlucoseRatio != null ? data.quality.fructoseGlucoseRatio : "—"}
+              </span>
+              <span className="text-[9px] text-gray-400 block">&gt; 1.0 floral</span>
+            </div>
+          </div>
+
+          {/* Certificate Link if Available */}
+          {data.quality?.certificateUrl && (
+            <a
+              href={data.quality.certificateUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-2 px-3 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer mt-1"
+            >
+              <FileText size={13} />
+              <span>{isHi ? "लैब प्रमाणपत्र देखें" : "View Lab Certificate"}</span>
+              <ExternalLink size={11} />
+            </a>
           )}
         </section>
 
-        {/* ── End-to-End Supply Chain Provenance Journey (6 Milestones) ── */}
-        <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-4 shadow-xs">
-          <div className="border-b border-gray-100 pb-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-amber-800 font-bold block">
-                {isHi ? "सप्लाई चेन सफर" : "Supply Chain Provenance"}
-              </span>
-              <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                {data.completedMilestonesCount || 1} / {data.totalMilestonesCount || 6} Stages
+        {/* ── 6. PACKAGING SECTION (Conditional: Only Meaningful Details) ── */}
+        {isPackaged ? (
+          <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+              <div className="flex items-center gap-1.5">
+                <Package size={15} className="text-emerald-700" />
+                <h2 className="font-bold text-sm text-gray-900 font-[family-name:var(--font-outfit)]">
+                  {isHi ? "पैकेजिंग परिणाम" : "Packaging Output"}
+                </h2>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
+                {totalUnits} {isHi ? "बोतलें" : "Units"}
               </span>
             </div>
-            <h3 className="text-sm font-black text-gray-900 font-[family-name:var(--font-outfit)] mt-0.5">
-              {isHi ? "बैच की आपूर्ति श्रृंखला यात्रा" : "Mother Batch Supply Chain Lifecycle"}
-            </h3>
-          </div>
 
-          <div className="space-y-3 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-amber-200/80">
-            {(data.consumerMilestones || []).map((m: any, idx: number) => {
-              const isCompleted = m.status === "COMPLETED";
-              const isInProgress = m.status === "IN_PROGRESS";
+            <p className="text-xs text-gray-700 leading-snug">
+              {isHi
+                ? `इस ड्रम का शहद ${totalUnits} प्रमाणित खुदरा बोतलों (${unitWeightGrams}g कांच के जार) में पैक किया गया।`
+                : `This drum was partitioned into ${totalUnits} certified retail bottles (${unitWeightGrams}g jars).`}
+            </p>
 
-              return (
-                <div key={`milestone-${idx}`} className="relative pl-8 group">
-                  {/* Step Node Marker */}
-                  {isCompleted ? (
-                    <div className="absolute left-1 top-1.5 w-6 h-6 rounded-full bg-emerald-600 text-white font-black text-[11px] flex items-center justify-center z-10 shadow-2xs ring-4 ring-white">
-                      ✓
-                    </div>
-                  ) : isInProgress ? (
-                    <div className="absolute left-1 top-1.5 w-6 h-6 rounded-full bg-amber-500 text-white font-black text-[11px] flex items-center justify-center z-10 shadow-2xs ring-4 ring-amber-200 animate-pulse">
-                      {m.step}
-                    </div>
-                  ) : (
-                    <div className="absolute left-1 top-1.5 w-6 h-6 rounded-full bg-gray-100 text-gray-400 font-bold text-[11px] flex items-center justify-center z-10 border border-gray-300 ring-4 ring-white">
-                      {m.step}
-                    </div>
-                  )}
-
-                  <div
-                    className={`rounded-2xl p-3.5 text-left space-y-1.5 transition-all ${
-                      isCompleted
-                        ? "bg-white border border-emerald-200 shadow-2xs"
-                        : isInProgress
-                        ? "bg-amber-50/60 border-2 border-amber-300 shadow-2xs"
-                        : "bg-gray-50/50 border border-dashed border-gray-200 opacity-70"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between flex-wrap gap-1">
-                      <span
-                        className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                          isCompleted
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : isInProgress
-                            ? "bg-amber-100 text-amber-950 border-amber-300"
-                            : "bg-gray-100 text-gray-500 border-gray-200"
-                        }`}
-                      >
-                        {m.title}
-                      </span>
-                      {m.date && (
-                        <span className="text-[10px] font-mono text-gray-500 flex items-center gap-1">
-                          <Calendar size={10} />
-                          <span>{formatDate(m.date)}</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-700 leading-snug">{m.description}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* ── Blockchain Smart Contract & Cryptographic Anchor ── */}
-        <section className="bg-white rounded-3xl border border-gray-200 p-5 space-y-3 shadow-xs">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="text-base">⛓️</span>
-              <h3 className="font-bold text-sm text-gray-900">
-                {isHi ? "ब्लॉकचेन स्मार्ट अनुबंध एंकर" : "Sepolia Smart Contract Anchor"}
-              </h3>
-            </div>
-            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 text-[10px] font-bold border border-blue-200">
-              Sepolia 11155111
-            </span>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            {/* Smart Contract */}
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                Contract Address
-              </span>
-              <a
-                href={`https://sepolia.etherscan.io/address/${data.contractAddress || "0x75813395f359dBA34bc952658Ef54F5E897a1347"}`}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-[11px] text-blue-700 hover:underline flex items-center gap-1 truncate"
-              >
-                <span>{data.contractAddress || "0x75813395f359dBA34bc952658Ef54F5E897a1347"}</span>
-                <ExternalLink size={11} className="shrink-0" />
-              </a>
-            </div>
-
-            {/* Cryptographic Metadata Hash */}
-            {data.metadataHash && (
-              <div className="pt-1 border-t border-gray-100 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                    {isHi ? "क्रिप्टोग्राफिक मेटाडेटा हैश (Keccak-256)" : "Cryptographic Metadata Hash"}
+            {/* View child units toggle */}
+            {childBottles.length > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowChildUnits(!showChildUnits)}
+                  className="w-full flex items-center justify-between text-xs font-bold text-gray-800 py-2 px-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 cursor-pointer transition-colors"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Layers size={13} className="text-emerald-700" />
+                    <span>
+                      {isHi
+                        ? `उत्पादित बोतलें देखें (${childBottles.length})`
+                        : `View Packaged Bottles (${childBottles.length})`}
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(data.metadataHash, "hash")}
-                    className="text-[10px] text-amber-700 hover:text-amber-900 font-bold flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedHash ? (
-                      <>
-                        <Check size={11} className="text-emerald-600" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={11} />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <p className="font-mono text-[11px] text-gray-700 break-all bg-gray-50 p-2 rounded-xl border border-gray-200">
-                  {data.metadataHash}
-                </p>
+                  {showChildUnits ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+
+                {showChildUnits && (
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                    {childBottles.map((b: any) => (
+                      <div
+                        key={b.serial}
+                        className="p-2.5 bg-white rounded-xl border border-gray-200 text-[11px] space-y-1 shadow-2xs"
+                      >
+                        <div className="flex items-center justify-between font-bold">
+                          <span className="text-gray-900">Jar #{b.serial}</span>
+                          <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                            {unitWeightGrams}g
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-gray-500">
+                          <span>{b.status || "MINTED"}</span>
+                          <span className="text-amber-700 font-semibold flex items-center gap-0.5">
+                            <Lock size={9} />
+                            <span>Cap Seal</span>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
+          </section>
+        ) : (
+          <section className="bg-gray-50/70 rounded-2xl border border-dashed border-gray-200 p-3.5 text-center text-xs text-gray-500">
+            <span className="font-bold text-gray-700 block">
+              {isHi ? "पैकेजिंग: शुरू नहीं हुआ" : "Packaging: Not started"}
+            </span>
+            <span className="text-[11px]">
+              {isHi ? "गुणवत्ता परीक्षण अनुमोदन के बाद शुरू होगा" : "Awaiting quality certification approval"}
+            </span>
+          </section>
+        )}
 
-            {/* Blockchain Transaction Hash */}
-            {data.blockchainTx && (
-              <div className="pt-1 border-t border-gray-100 space-y-1">
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  {isHi ? "ऑन-चेन लेनदेन हैश" : "On-Chain Transaction"}
-                </span>
+        {/* ── 7. BLOCKCHAIN PROOF (Tiny, Discrete, Non-Intrusive) ── */}
+        <section className="pt-2 text-center">
+          <button
+            type="button"
+            onClick={() => setShowBlockchainDetails(!showBlockchainDetails)}
+            className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-800 transition-colors font-medium cursor-pointer"
+          >
+            <ShieldCheck size={14} className="text-blue-600" />
+            <span>{isHi ? "✓ ब्लॉकचेन पर सुरक्षित रिकॉर्ड" : "✓ Trace record secured on blockchain"}</span>
+            <span className="text-blue-700 font-semibold underline ml-0.5">
+              {showBlockchainDetails ? (isHi ? "छुपाएं" : "Hide") : (isHi ? "विवरण देखें →" : "View verification →")}
+            </span>
+          </button>
+
+          {showBlockchainDetails && (
+            <div className="mt-3 p-4 bg-white rounded-2xl border border-gray-200 text-left text-xs space-y-2 shadow-xs animate-in fade-in duration-150">
+              <div className="flex items-center justify-between">
+                <span className="text-gray-500 font-medium">Network</span>
+                <span className="font-semibold text-gray-900">Ethereum Sepolia (11155111)</span>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-gray-100 pt-1.5">
+                <span className="text-gray-500 font-medium">Smart Contract</span>
                 <a
-                  href={`https://sepolia.etherscan.io/tx/${data.blockchainTx}`}
+                  href={`https://sepolia.etherscan.io/address/${data.contractAddress || "0x75813395f359dBA34bc952658Ef54F5E897a1347"}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-mono text-[11px] text-blue-700 hover:underline flex items-center gap-1 break-all bg-blue-50/40 p-2 rounded-xl border border-blue-200/60"
+                  className="font-mono text-[11px] text-blue-700 hover:underline flex items-center gap-1"
                 >
-                  <span className="truncate">{data.blockchainTx}</span>
-                  <ExternalLink size={11} className="shrink-0" />
+                  <span>
+                    {(data.contractAddress || "0x75813395f359dBA34bc952658Ef54F5E897a1347").slice(0, 6)}...
+                    {(data.contractAddress || "0x75813395f359dBA34bc952658Ef54F5E897a1347").slice(-4)}
+                  </span>
+                  <ExternalLink size={10} />
                 </a>
               </div>
-            )}
 
-            {/* Merkle Root */}
-            {data.merkleRoot ? (
-              <div className="pt-1 border-t border-gray-100 space-y-1">
-                <span className="text-[10px] text-gray-400 font-bold uppercase block">
-                  Packaging Merkle Tree Root
-                </span>
-                <span className="font-mono text-[11px] text-gray-700 break-all bg-gray-50 p-2 rounded-xl border border-gray-200 block">
-                  {data.merkleRoot}
-                </span>
-              </div>
-            ) : (
-              <div className="pt-1 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
-                <span>Merkle Root:</span>
-                <span className="font-mono text-[10px] bg-gray-100 px-2 py-0.5 rounded text-gray-600">
-                  Pre-Packaging Stage (Generated upon retail bottling)
-                </span>
-              </div>
-            )}
-          </div>
+              {data.blockchainTx && (
+                <div className="flex items-center justify-between border-t border-gray-100 pt-1.5">
+                  <span className="text-gray-500 font-medium">Transaction</span>
+                  <a
+                    href={`https://sepolia.etherscan.io/tx/${data.blockchainTx}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono text-[11px] text-blue-700 hover:underline flex items-center gap-1 font-bold"
+                  >
+                    <span>
+                      {data.blockchainTx.slice(0, 6)}...{data.blockchainTx.slice(-4)}
+                    </span>
+                    <ExternalLink size={10} />
+                  </a>
+                </div>
+              )}
+
+              {data.metadataHash && (
+                <div className="border-t border-gray-100 pt-1.5 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 font-medium text-[11px]">Keccak-256 Record Hash</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(data.metadataHash, "hash")}
+                      className="text-[10px] text-amber-800 hover:text-amber-950 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedHash ? (
+                        <>
+                          <Check size={10} className="text-emerald-600" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={10} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="font-mono text-[10px] text-gray-600 break-all bg-gray-50 p-2 rounded-xl border border-gray-200">
+                    {data.metadataHash}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>

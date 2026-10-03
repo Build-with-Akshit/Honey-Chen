@@ -708,6 +708,93 @@ export async function GET(
       retailMilestone,
     ];
 
+    // ── Dedicated Drum Milestones (4 Logical Stages: Harvest → Processing Intake → Lab Quality → Packaging) ──
+    const isProcessingIntakeCompleted = Boolean(isProcessingCompleted || isCustodyAccepted || isPackedCompleted);
+    const isProcessingIntakeInProgress = Boolean(!isProcessingIntakeCompleted && transferInitiatedEvent);
+
+    const drumMilestones = [
+      {
+        step: "01",
+        key: "HARVESTED",
+        title: "Harvested & Tagged",
+        titleHi: "निष्कर्षण एवं ड्रम सील",
+        status: "COMPLETED" as const,
+        isCompleted: true,
+        isCurrent: false,
+        date: dbBatch?.harvestDate || dbBatch?.createdAt,
+        location: dbBatch?.location || dbBatch?.hive?.location || (onChainBatch as any)?.originLocation || "Apiary Location",
+        actor: dbBatch?.beekeeper?.name || "Registered Beekeeper",
+        actorVerified: dbBatch?.beekeeper?.isVerified || false,
+        description: "Raw honey was ethically extracted and sealed in this bulk drum at the apiary.",
+        descriptionHi: "कच्चा शहद पंजीकृत मधुमक्खी फार्म पर शुद्धता से निकाला गया एवं आधिकारिक ड्रम में सील किया गया।",
+      },
+      {
+        step: "02",
+        key: "PROCESSING_INTAKE",
+        title: "Processing Center Intake",
+        titleHi: "प्रसंस्करण केंद्र पर आवक",
+        status: isProcessingIntakeCompleted
+          ? ("COMPLETED" as const)
+          : isProcessingIntakeInProgress
+          ? ("IN_PROGRESS" as const)
+          : ("PENDING" as const),
+        isCompleted: isProcessingIntakeCompleted,
+        isCurrent: isProcessingIntakeInProgress,
+        date: processingDate,
+        location: isProcessingIntakeCompleted ? processingLocation : null,
+        facilityName: isProcessingIntakeCompleted ? processorActor : null,
+        description: isProcessingIntakeCompleted
+          ? "Custody transferred and bulk drum received at authorized processing facility."
+          : isProcessingIntakeInProgress
+          ? "Custody transfer initiated by beekeeper. Drum is en route under transit custody."
+          : "Raw bulk drum sealed at apiary. Awaiting transit handover to authorized processing facility.",
+        descriptionHi: isProcessingIntakeCompleted
+          ? "कस्टडी हस्तांतरण पूर्ण और ड्रम अधिकृत प्रसंस्करण केंद्र पर प्राप्त किया गया।"
+          : isProcessingIntakeInProgress
+          ? "पालक द्वारा कस्टडी हस्तांतरण शुरू किया गया। ड्रम पारगमन में है।"
+          : "कच्चा ड्रम फार्म पर सील है। प्रसंस्करण केंद्र को सौंपने की प्रतीक्षा में।",
+      },
+      {
+        step: "03",
+        key: "QUALITY_TESTING",
+        title: "Certified Quality Testing",
+        titleHi: "राष्ट्रीय लैब गुणवत्ता विश्लेषण",
+        status: qualityStatus,
+        isCompleted: qualityStatus === "COMPLETED",
+        isCurrent: qualityStatus === "IN_PROGRESS",
+        testedBy: qualityMilestone.testedBy,
+        result: qualityMilestone.result,
+        date: qualityMilestone.date,
+        parameters: qualityMilestone.parameters,
+        certificateUrl: qualityMilestone.certificateUrl,
+        description: qualityDesc,
+        descriptionHi: isQualityCompleted
+          ? (isQualityPassed ? "राष्ट्रीय खाद्य सुरक्षा मानकों (FSSAI/CBRTI) के अनुरूप प्रयोगशाला परीक्षण में शुद्ध प्रमाणित।" : "प्रयोगशाला परीक्षण में मानक पूरे नहीं हुए।")
+          : (qualityStatus === "IN_PROGRESS" ? "नमूना मान्यता प्राप्त प्रयोगशाला में परीक्षण के अधीन है।" : "प्रसंस्करण केंद्र पर आवक के पश्चात गुणवत्ता परीक्षण निर्धारित है।"),
+      },
+      {
+        step: "04",
+        key: "PACKAGING",
+        title: "Packaging Lineage Created",
+        titleHi: "बोतलबंद व पैकेजिंग लीनेज",
+        status: isPackedCompleted
+          ? ("COMPLETED" as const)
+          : (isQualityCompleted && isQualityPassed ? ("IN_PROGRESS" as const) : ("PENDING" as const)),
+        isCompleted: isPackedCompleted,
+        isCurrent: !isPackedCompleted && isQualityCompleted && isQualityPassed,
+        date: isPackedCompleted ? (packagingMilestone.date || dbBatch?.events?.find((e) => e.stage === "PACKED")?.timestamp || null) : null,
+        totalUnits: isPackedCompleted ? (packagingInfo?.totalUnits || dbBatch?.bottleUnits?.length || 0) : 0,
+        unitWeightGrams: packagingInfo?.unitWeightGrams || 500,
+        merkleRoot: (onChainBatch as any)?.merkleRoot || packagingInfo?.merkleRoot || null,
+        description: isPackedCompleted
+          ? `Bulk drum was cold-filtered and packaged into ${packagingInfo?.totalUnits || dbBatch?.bottleUnits?.length || "serialized"} retail units. Drum lifecycle completed.`
+          : "Retail packaging and Merkle tree generation will take place after certified quality approval.",
+        descriptionHi: isPackedCompleted
+          ? `ड्रम का पूरा शहद कोल्ड-फ़िल्टर करके ${packagingInfo?.totalUnits || dbBatch?.bottleUnits?.length || 0} खुदरा बोतलों में पैक हो चुका है। ड्रम चक्र समाप्त।`
+          : "गुणवत्ता परीक्षण अनुमोदन के पश्चात खुदरा बोतलबंद एवं मर्कल ट्री जनरेट किया जाएगा।",
+      },
+    ];
+
     const completedMilestones = consumerMilestones.filter((m) => m.status === "COMPLETED");
     const currentActiveMilestone =
       consumerMilestones.find((m) => m.status === "IN_PROGRESS") ||
@@ -819,6 +906,7 @@ export async function GET(
         certificateUrl: qualityMilestone.certificateUrl || firstTest?.reportUrl || null,
       },
       consumerMilestones,
+      drumMilestones,
       trustScore,
       tampered: isTampered,
       recalled: isRecalled,
