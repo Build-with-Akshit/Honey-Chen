@@ -12,8 +12,8 @@ export default async function BottleTracePage(props: BottleTracePageProps) {
   const rawToken = resolvedParams?.traceToken || "";
   const decodedToken = decodeURIComponent(rawToken).trim();
 
-  // If this is an industrial bulk drum token (t_...), redirect to dedicated drum route
-  if (decodedToken.startsWith("t_")) {
+  // If this is an industrial bulk drum (HC-2026-... or legacy t_...), redirect to dedicated drum route
+  if (decodedToken.startsWith("HC-") || decodedToken.startsWith("t_")) {
     redirect(`/trace/${encodeURIComponent(decodedToken)}`);
   }
 

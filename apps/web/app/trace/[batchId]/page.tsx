@@ -18,6 +18,17 @@ export default async function TracePage(props: TracePageProps) {
     redirect(`/trace/bottle/${encodeURIComponent(rawParam)}`);
   }
 
+  // Canonical Drum Trace Enforcement:
+  // If legacy encrypted token (t_...) is hit, resolve to canonical batchId and 307 redirect
+  if (rawParam.startsWith("t_")) {
+    const { resolveTraceToken } = await import("@/lib/trace-token");
+    const resolved = resolveTraceToken(rawParam);
+    if (resolved.valid && resolved.batchId) {
+      const serialQuery = searchParams?.j || searchParams?.serial;
+      redirect(`/trace/${encodeURIComponent(resolved.batchId)}${serialQuery ? `?j=${encodeURIComponent(String(serialQuery))}` : ""}`);
+    }
+  }
+
   const queryParam = searchParams?.j || searchParams?.serial;
 
   return (

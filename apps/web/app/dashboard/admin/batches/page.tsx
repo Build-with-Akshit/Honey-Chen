@@ -476,7 +476,7 @@ export default function AdminBatchesPage() {
                                       <ExternalLink size={10} />
                                     </Link>
                                     <Link
-                                      href={`/trace/${batch.traceToken || batch.batchId}`}
+                                      href={`/trace/${batch.batchId}`}
                                       target="_blank"
                                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:text-amber-900"
                                     >

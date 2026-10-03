@@ -23,8 +23,8 @@ export async function GET(
       return NextResponse.json({ error: "Invalid trace token" }, { status: 400 });
     }
 
-    // 1. Bulk Drum Protection: If a mother batch drum token (t_...) is supplied, reject with drum redirection
-    if (rawToken.startsWith("t_")) {
+    // 1. Bulk Drum Protection: If a mother batch drum identifier (HC-2026-... or legacy t_...) is supplied, reject with drum redirection
+    if (rawToken.startsWith("t_") || rawToken.startsWith("HC-")) {
       return NextResponse.json(
         {
           error: "This QR code belongs to an industrial bulk drum container (Mother Batch), not an individual retail bottle QR seal. Scan the QR code located on your bottle cap.",

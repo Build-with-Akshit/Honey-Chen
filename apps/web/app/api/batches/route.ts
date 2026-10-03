@@ -3,7 +3,6 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
-import { createTraceToken } from "@/lib/trace-token";
 
 export async function GET() {
   try {
@@ -60,7 +59,7 @@ export async function GET() {
 
     const enrichedBatches = batches.map((b) => ({
       ...b,
-      traceToken: createTraceToken(b.batchId),
+      traceToken: b.batchId,
     }));
 
     return NextResponse.json(enrichedBatches);
@@ -250,7 +249,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         ...newBatch,
-        traceToken: createTraceToken(newBatch.batchId),
+        traceToken: newBatch.batchId,
         jarCount: 0,
         jars: [],
       },
