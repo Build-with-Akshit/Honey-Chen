@@ -482,11 +482,11 @@ export default function BeekeeperBatchesPage() {
               return (
                 <div key={batch.id} className="p-5 hover:bg-amber-50/30 transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 w-full md:w-auto justify-between">
                       <span className="font-mono text-sm font-bold text-amber-900">
                         {batch.batchId || batch.id}
                       </span>
-                      <span className="badge badge-verified text-[10px]">{getDisplayStatus(batch, user)}</span>
+                      <span className="badge badge-verified !min-h-[auto] md:!text-[14px] !text-[10px] !font-bold">{getDisplayStatus(batch, user)}</span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -838,8 +838,8 @@ export default function BeekeeperBatchesPage() {
                                 key={fac.id}
                                 onClick={() => setSelectedFacility(fac)}
                                 className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${isSelected
-                                    ? "border-amber-500 bg-amber-50/80 shadow-xs ring-1 ring-amber-400"
-                                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                                  ? "border-amber-500 bg-amber-50/80 shadow-xs ring-1 ring-amber-400"
+                                  : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                                   }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">

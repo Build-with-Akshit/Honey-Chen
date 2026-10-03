@@ -284,7 +284,7 @@ export default function MarketplaceClient({ initialBatches }: MarketplaceClientP
               100% Genuine Honey Bottles
             </h1>
             <p className="text-gray-700 text-xs sm:text-sm mt-1.5 leading-relaxed">
-              Directly connect with certified KVIC Retailers & Wholesalers. Every bottle has passed official FSSAI lab purity tests (zero C4 sugar, moisture &lt; 20%) and carries an on-chain digital passport.
+              Directly connect with certified KVIC Retailers & Wholesalers. Every bottle has passed Lab purity tests (zero C4 sugar, moisture &lt; 20%) and carries an on-chain digital passport.
             </p>
           </div>
 
