@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await getSession();
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+    const { user, errorResponse } = await requireAuth();
+    if (errorResponse || !user) {
+      return errorResponse || NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
     }
 
-    const userId = session.user.id;
-    const userRole = (session.user.role || "").toUpperCase();
+    const userId = Number(user.id);
+    const userRole = (user.role || "").toUpperCase();
 
     // 1. Fetch available recipients for transfer (Distributors, Wholesalers, Retailers)
     const recipients = await prisma.user.findMany({

@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const session = await getSession();
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
+    const { user, errorResponse } = await requireAuth();
+    if (errorResponse || !user) {
+      return errorResponse || NextResponse.json({ error: "Unauthorized. Please log in." }, { status: 401 });
     }
 
     const body = await request.json();
@@ -56,8 +56,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "One or more bottle IDs were not found." }, { status: 404 });
     }
 
-    const userId = session.user.id;
-    const userRole = session.user.role?.toUpperCase();
+    const userId = Number(user.id);
+    const userRole = (user.role || "").toUpperCase();
 
     // Verify caller is either currentOwner, or if unset, belongs to the packaging processor/batch owner
     for (const bottle of bottles) {

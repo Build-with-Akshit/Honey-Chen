@@ -2179,9 +2179,13 @@ function PackagedInventoryPage({
       if (res.ok) {
         const data = await res.json();
         setBottleInventory(data.bottlesInCustody || []);
-        setRecipients(data.recipients || []);
-        if (data.recipients && data.recipients.length > 0 && !selectedRecipientId) {
-          setSelectedRecipientId(data.recipients[0].id);
+        const loadedRecipients = data.recipients || [];
+        setRecipients(loadedRecipients);
+        if (loadedRecipients.length > 0) {
+          setSelectedRecipientId((prev) => {
+            const exists = loadedRecipients.some((r: any) => r.id === prev);
+            return exists && prev ? prev : loadedRecipients[0].id;
+          });
         }
       }
     } catch (err) {
@@ -2248,8 +2252,11 @@ function PackagedInventoryPage({
     setBottlesToTransfer(targetBottles);
     setTransferStep("SELECT");
     setTransferNotes("");
-    if (recipients.length > 0 && !selectedRecipientId) {
-      setSelectedRecipientId(recipients[0].id);
+    if (recipients.length > 0) {
+      const exists = recipients.some((r) => r.id === selectedRecipientId);
+      if (!exists || !selectedRecipientId) {
+        setSelectedRecipientId(recipients[0].id);
+      }
     }
     setTransferModalOpen(true);
   };
@@ -2734,19 +2741,32 @@ function PackagedInventoryPage({
               <div className="space-y-4">
                 {/* Recipient Selection */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    Recipient (Distributor / Wholesaler / Retailer)
-                  </label>
+                  <div className="flex items-center justify-between text-xs">
+                    <label className="font-bold text-gray-700 block">
+                      Recipient (Distributor / Wholesaler / Retailer)
+                    </label>
+                    {recipients.length > 0 && (
+                      <span className="text-[11px] text-emerald-700 font-semibold">
+                        {recipients.length} certified downstream partners
+                      </span>
+                    )}
+                  </div>
                   <select
-                    value={selectedRecipientId || ""}
+                    value={selectedRecipientId || (recipients[0]?.id ?? "")}
                     onChange={(e) => setSelectedRecipientId(Number(e.target.value))}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs font-semibold focus:outline-none focus:border-amber-500 bg-white"
                   >
-                    {recipients.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} — {r.role} ({r.email})
+                    {recipients.length === 0 ? (
+                      <option value="" disabled>
+                        No authorized recipients found (Distributor / Wholesaler / Retailer)
                       </option>
-                    ))}
+                    ) : (
+                      recipients.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} — {r.role} ({r.walletAddress ? `${r.walletAddress.slice(0, 6)}...${r.walletAddress.slice(-4)}` : r.email})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -2842,7 +2862,7 @@ function PackagedInventoryPage({
                   <div className="space-y-1.5">
                     <div>
                       <span className="text-gray-500 text-[10px] block">From (Current Custodian):</span>
-                      <span className="font-bold text-gray-900 block">{user.name} (ABC Honey Processor)</span>
+                      <span className="font-bold text-gray-900 block">{user.name} ({user.role || "Processor"})</span>
                     </div>
 
                     <div>
@@ -2850,6 +2870,11 @@ function PackagedInventoryPage({
                       <span className="font-bold text-emerald-800 block">
                         {selectedRecipient?.name} ({selectedRecipient?.role})
                       </span>
+                      {selectedRecipient?.walletAddress && (
+                        <span className="text-[10px] font-mono text-gray-500 block">
+                          Wallet: {selectedRecipient.walletAddress}
+                        </span>
+                      )}
                     </div>
 
                     <div>
