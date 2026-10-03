@@ -66,7 +66,7 @@ export default function AdminOrganizationsPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div>
-        <h1 className="font-[family-name:var(--font-outfit)] text-2xl font-bold text-[var(--text-primary)]">
+        <h1 className="font-[family-name:var(--font-outfit)] text-xl sm:text-2xl font-bold text-[var(--text-primary)]">
           {isHindi ? "आपूर्ति श्रृंखला संगठन एवं हितधारक" : "Supply Chain Organizations & Stakeholders"}
         </h1>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
@@ -77,7 +77,7 @@ export default function AdminOrganizationsPage() {
       </div>
 
       {/* Role Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-[var(--border-default)]">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 sm:pb-1 border-b border-[var(--border-default)] no-scrollbar">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -85,13 +85,13 @@ export default function AdminOrganizationsPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? "bg-amber-500 text-white shadow-2xs"
                   : "bg-white text-gray-700 hover:bg-gray-50 border border-gray-200"
               }`}
             >
-              <Icon size={14} />
+              <Icon size={14} className="shrink-0" />
               <span>{tab.label}</span>
             </button>
           );
@@ -101,11 +101,11 @@ export default function AdminOrganizationsPage() {
       {/* Organizations List */}
       <Card className="!p-0 overflow-hidden">
         {loading ? (
-          <div className="p-12 flex justify-center items-center">
+          <div className="p-8 sm:p-12 flex justify-center items-center">
             <div className="w-8 h-8 rounded-full border-[3px] border-[var(--honey-500)] border-t-transparent animate-spin" />
           </div>
         ) : organizations.length === 0 ? (
-          <div className="p-12 text-center">
+          <div className="p-8 sm:p-12 text-center">
             <Building2 size={32} className="mx-auto text-gray-400 mb-2" />
             <p className="text-sm font-semibold text-gray-700">No organizations registered under this role.</p>
             <p className="text-xs text-gray-500 mt-0.5">New actors will appear here upon registration & KYC accreditation.</p>
@@ -129,46 +129,46 @@ export default function AdminOrganizationsPage() {
               return (
                 <div
                   key={org.id}
-                  className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[var(--bg-muted)] transition-colors"
+                  className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4 hover:bg-[var(--bg-muted)] transition-colors"
                 >
-                  <div className="flex items-start gap-3.5 min-w-[260px]">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-white font-bold flex items-center justify-center text-sm shadow-2xs">
+                  <div className="flex items-start gap-3.5 min-w-0 w-full md:w-auto md:min-w-[260px]">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-white font-bold flex items-center justify-center text-sm shadow-2xs shrink-0">
                       {org.name.charAt(0).toUpperCase()}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-gray-900">{org.name}</h3>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${roleBadgeColor}`}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-gray-900 truncate">{org.name}</h3>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider shrink-0 ${roleBadgeColor}`}>
                           {org.role}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 mt-1">
-                        <span className="flex items-center gap-1">
-                          <Mail size={12} className="text-gray-400" />
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 mt-1">
+                        <span className="flex items-center gap-1 break-all sm:break-normal">
+                          <Mail size={12} className="text-gray-400 shrink-0" />
                           {org.email}
                         </span>
                         {org.phone && (
-                          <span className="flex items-center gap-1">
-                            <Phone size={12} className="text-gray-400" />
+                          <span className="flex items-center gap-1 shrink-0">
+                            <Phone size={12} className="text-gray-400 shrink-0" />
                             {org.phone}
                           </span>
                         )}
-                        <span className="flex items-center gap-1">
-                          <Calendar size={12} className="text-gray-400" />
+                        <span className="flex items-center gap-1 shrink-0">
+                          <Calendar size={12} className="text-gray-400 shrink-0" />
                           Joined {new Date(org.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
                         </span>
                       </div>
 
                       {org.walletAddress ? (
-                        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 w-fit">
-                          <Wallet size={12} />
-                          <span>{org.walletAddress.slice(0, 10)}...{org.walletAddress.slice(-8)}</span>
+                        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 w-fit max-w-full">
+                          <Wallet size={12} className="shrink-0" />
+                          <span className="truncate">{org.walletAddress.slice(0, 10)}...{org.walletAddress.slice(-8)}</span>
                           <a
                             href={`https://sepolia.etherscan.io/address/${org.walletAddress}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-emerald-700 hover:text-emerald-900 ml-1"
+                            className="text-emerald-700 hover:text-emerald-900 ml-1 shrink-0"
                             title="View on Sepolia Etherscan"
                           >
                             <ExternalLink size={10} />
@@ -182,36 +182,38 @@ export default function AdminOrganizationsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-6 text-xs">
-                    <div className="text-right">
-                      <span className="text-gray-400 text-[11px] block flex items-center gap-1 justify-end">
-                        <Package size={12} />
-                        {org.role === "BEEKEEPER"
-                          ? isHindi
-                            ? "कुल बैच"
-                            : "Batches"
-                          : isHindi
-                            ? "हैंडल किए गए बैच"
-                            : "Batches Handled"}
-                      </span>
-                      <span className="text-sm font-bold text-gray-900">{org.batchesHandled}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6 text-xs w-full md:w-auto pt-3 md:pt-0 border-t border-gray-100 md:border-0">
+                    <div className="flex items-center gap-4 sm:gap-6">
+                      <div className="text-left md:text-right">
+                        <span className="text-gray-400 text-[11px] flex items-center gap-1 justify-start md:justify-end">
+                          <Package size={12} />
+                          {org.role === "BEEKEEPER"
+                            ? isHindi
+                              ? "कुल बैच"
+                              : "Batches"
+                            : isHindi
+                              ? "हैंडल किए गए बैच"
+                              : "Batches Handled"}
+                        </span>
+                        <span className="text-sm font-bold text-gray-900">{org.batchesHandled}</span>
+                      </div>
+
+                      {org.hivesCount > 0 && (
+                        <div className="text-left md:text-right">
+                          <span className="text-gray-400 text-[11px] block">Active Hives</span>
+                          <span className="text-sm font-bold text-amber-700">{org.hivesCount}</span>
+                        </div>
+                      )}
+
+                      {org.testsConducted > 0 && (
+                        <div className="text-left md:text-right">
+                          <span className="text-gray-400 text-[11px] block">Lab Tests</span>
+                          <span className="text-sm font-bold text-emerald-700">{org.testsConducted}</span>
+                        </div>
+                      )}
                     </div>
 
-                    {org.hivesCount > 0 && (
-                      <div className="text-right">
-                        <span className="text-gray-400 text-[11px] block">Active Hives</span>
-                        <span className="text-sm font-bold text-amber-700">{org.hivesCount}</span>
-                      </div>
-                    )}
-
-                    {org.testsConducted > 0 && (
-                      <div className="text-right">
-                        <span className="text-gray-400 text-[11px] block">Lab Tests</span>
-                        <span className="text-sm font-bold text-emerald-700">{org.testsConducted}</span>
-                      </div>
-                    )}
-
-                    <div>
+                    <div className="shrink-0">
                       {org.isVerified ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                           <CheckCircle2 size={13} className="text-emerald-600" />
