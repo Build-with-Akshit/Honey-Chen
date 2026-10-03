@@ -454,7 +454,7 @@ export default function BeekeeperBatchesPage() {
         </div>
         <Link
           href="/dashboard/beekeeper/harvest"
-          className="btn-primary !text-xs !py-2.5 sm:!py-2 !px-4 shadow-sm whitespace-nowrap w-full sm:w-auto text-center justify-center shrink-0"
+          className="btn-primary !min-h-0 !text-xs !py-2 !px-4 shadow-sm whitespace-nowrap w-full sm:w-auto text-center justify-center shrink-0"
         >
           + Create New Batch
         </Link>
