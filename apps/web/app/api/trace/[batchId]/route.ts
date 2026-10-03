@@ -62,32 +62,9 @@ export async function GET(
         targetBottleSerial = matchedBottle.serial;
         isEncryptedToken = true;
       } else {
-        // Direct Batch ID provided (e.g. HC-2026-167492)
-        // Check if user has explicit demo/preview bypass or active session
-        const allowRaw = url.searchParams.get("allowRaw") === "1" || url.searchParams.get("demo") === "1";
-        const session = await getSession();
-
-      if (!allowRaw && !session) {
-        // Enforce anti-enumeration defense
-        const generatedSecureToken = createTraceToken(rawParam, url.searchParams.get("j"));
-        return NextResponse.json(
-          {
-            error: "Direct batch enumeration blocked.",
-            code: "ENUMERATION_BLOCKED",
-            isRawBatchId: true,
-            rawBatchId: rawParam,
-            message:
-              "To prevent counterfeit sticker cloning and sequential scraping, consumer provenance requires scanning the authentic physical QR code on the bottle.",
-            verifyUrl: `/verify/${rawParam}`,
-            secureTokenUrl: `/trace/bottle/${generatedSecureToken}`,
-            generatedToken: generatedSecureToken,
-          },
-          { status: 403 }
-        );
-      }
-
-      targetBatchId = rawParam;
-      targetBottleSerial = url.searchParams.get("j") || null;
+        // Direct Batch ID provided (e.g. HC-2026-618221) for bulk industrial drum traceability
+        targetBatchId = rawParam;
+        targetBottleSerial = url.searchParams.get("j") || null;
       }
     }
 

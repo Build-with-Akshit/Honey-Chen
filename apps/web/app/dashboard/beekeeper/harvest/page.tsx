@@ -379,10 +379,10 @@ export default function BeekeeperHarvestPage() {
     }
   };
 
-  const consumerTraceUrl = createdBatch
+  const drumTraceUrl = createdBatch
     ? typeof window !== "undefined"
-      ? `${window.location.origin}/trace/${createdBatch.traceToken || createdBatch.batchId}`
-      : `http://localhost:3000/trace/${createdBatch.traceToken || createdBatch.batchId}`
+      ? `${window.location.origin}/trace/${createdBatch.batchId}`
+      : `http://localhost:3000/trace/${createdBatch.batchId}`
     : "";
 
   const auditLedgerUrl = createdBatch
@@ -390,7 +390,9 @@ export default function BeekeeperHarvestPage() {
       ? `${window.location.origin}/verify/${createdBatch.batchId}`
       : `http://localhost:3000/verify/${createdBatch.batchId}`
     : "";
-  const verificationUrl = auditLedgerUrl;
+
+  // The physical QR code & link on the bulk drum tag must point to the Industrial Drum Traceability Page (/trace/[batchId])
+  const verificationUrl = drumTraceUrl;
 
   const drumSealId = createdBatch
     ? `KVIC-DRUM-${(createdBatch.batchId || "").replace(/[^0-9]/g, "").slice(-6) || "343034"}`
@@ -1935,13 +1937,13 @@ export default function BeekeeperHarvestPage() {
                 <div className="border-b border-amber-200 pb-3">
                   <div className="flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-amber-800 mb-0.5">
                     <ShieldCheck size={13} className="text-amber-800" />
-                    <span>HONEY BATCH VERIFICATION PASSPORT</span>
+                    <span>HONEY DRUM PROVENANCE PASSPORT</span>
                   </div>
                   <h4 className="text-base font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
                     {createdBatch.honeyType || formData.honeyType}
                   </h4>
                   <span className="text-[10px] text-amber-800 font-semibold block uppercase tracking-wider">
-                    {isHi ? "प्रमाणित प्राकृतिक शहद • डिजिटल सत्यापन पासपोर्ट" : "Certified Natural Honey • Digital Verification Passport"}
+                    {isHi ? "प्रमाणित कच्चा शहद • डिजिटल ड्रम टैग पासपोर्ट" : "Certified Raw Honey • Digital Drum Tag Passport"}
                   </span>
                 </div>
 
@@ -1972,12 +1974,12 @@ export default function BeekeeperHarvestPage() {
                     {copiedTransitUrl ? (
                       <>
                         <Check size={12} className="text-emerald-600" />
-                        <span className="font-semibold text-emerald-700">Verification Link Copied!</span>
+                        <span className="font-semibold text-emerald-700">{isHi ? "ड्रम ट्रेस लिंक कॉपी हो गया!" : "Drum Trace Link Copied!"}</span>
                       </>
                     ) : (
                       <>
                         <Share2 size={12} />
-                        <span>{isHi ? "सत्यापन लिंक कॉपी करें" : "Copy Verification Link"}</span>
+                        <span>{isHi ? "ड्रम ट्रेस लिंक कॉपी करें" : "Copy Drum Trace Link"}</span>
                       </>
                     )}
                   </button>
