@@ -153,13 +153,13 @@ export default async function MarketplacePage() {
       batch.status || ""
     );
 
-    const retailEvent = batch.events.find(
-      (e) => e.actor?.role === "RETAILER" || e.stage === "RETAIL"
+    const retailEvent = (batch.events || []).find(
+      (e: any) => e.actor?.role === "RETAILER" || e.stage === "RETAIL"
     );
-    const wholesaleEvent = batch.events.find(
-      (e) => e.actor?.role === "WHOLESALER" || e.stage === "WHOLESALE" || e.stage === "DISTRIBUTED"
+    const wholesaleEvent = (batch.events || []).find(
+      (e: any) => e.actor?.role === "WHOLESALER" || e.stage === "WHOLESALE" || e.stage === "DISTRIBUTED"
     );
-    const latestEventWithActor = batch.events.find((e) => e.actor);
+    const latestEventWithActor = (batch.events || []).find((e: any) => e.actor);
 
     let seller: MarketplaceSeller;
     let packagingType: "RETAIL_BOTTLE" | "WHOLESALE_BULK" = "RETAIL_BOTTLE";
@@ -203,7 +203,7 @@ export default async function MarketplacePage() {
       };
     }
 
-    const latestTest = batch.qualityTests[0];
+    const latestTest = batch.qualityTests?.[0];
     const honeyTypeStr = batch.honeyType || "Multifloral Forest Blend";
     const quantityVal = batch.quantity ? batch.quantity.toString() : "0";
     const imageUrl = getProductImage(honeyTypeStr, packagingType);
@@ -220,7 +220,7 @@ export default async function MarketplacePage() {
         }
       : null;
 
-    const bottles: MarketplaceBottleItem[] = (batch.bottleUnits || []).map((b) => ({
+    const bottles: MarketplaceBottleItem[] = (batch.bottleUnits || []).map((b: any) => ({
       id: b.id,
       serial: b.serial,
       status: b.status || "MINTED",

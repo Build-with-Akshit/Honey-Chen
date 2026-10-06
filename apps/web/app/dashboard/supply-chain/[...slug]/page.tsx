@@ -2967,7 +2967,7 @@ function PackagedInventoryPage({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 active:scale-95 border border-amber-300 text-amber-900 text-xs font-semibold transition-all shadow-2xs hover:shadow-xs group cursor-pointer"
                 title="Open live consumer provenance passport in a new tab"
               >
-                <span>Open Consumer Passport</span>
+                <span>Consumer Trace Page</span>
                 <ExternalLink size={12} className="text-amber-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </a>
             </div>
