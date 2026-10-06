@@ -30,18 +30,16 @@ import {
 
 interface ConsumerTraceClientProps {
   initialToken: string;
-  jarSerial?: string | null;
   isBottleRoute?: boolean;
 }
 
 export default function ConsumerTraceClient({
   initialToken,
-  jarSerial,
   isBottleRoute = false,
 }: ConsumerTraceClientProps) {
   const router = useRouter();
   const [data, setData] = useState<any>(null);
-  const [selectedBottleSerial, setSelectedBottleSerial] = useState<string | null>(jarSerial || null);
+  const [selectedBottleSerial, setSelectedBottleSerial] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
@@ -70,7 +68,7 @@ export default function ConsumerTraceClient({
   // Client safety check: if token doesn't start with t_, auto-replace with token API
   useEffect(() => {
     if (initialToken && !initialToken.startsWith("t_")) {
-      fetch(`/api/trace/token?batchId=${encodeURIComponent(initialToken)}${jarSerial ? `&j=${encodeURIComponent(jarSerial)}` : ""}`)
+      fetch(`/api/trace/token?batchId=${encodeURIComponent(initialToken)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((tokenData) => {
           if (tokenData?.token) {
@@ -79,14 +77,14 @@ export default function ConsumerTraceClient({
         })
         .catch(() => {});
     }
-  }, [initialToken, jarSerial, router, isBottleRoute]);
+  }, [initialToken, router, isBottleRoute]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // 0ms instant display from session cache
   useEffect(() => {
     if (typeof window !== "undefined" && initialToken) {
-      const cacheKey = `honeychain_trace_${initialToken}_${jarSerial || "batch"}`;
+      const cacheKey = `honeychain_trace_${initialToken}`;
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
         try {
@@ -98,7 +96,7 @@ export default function ConsumerTraceClient({
         } catch {}
       }
     }
-  }, [initialToken, jarSerial]);
+  }, [initialToken]);
 
   const fetchConsumerPassport = useCallback(async (isBackground = false) => {
     if (!initialToken) return;
@@ -106,10 +104,7 @@ export default function ConsumerTraceClient({
       if (!isBackground) setLoading(true);
       setError(null);
 
-      const q = new URLSearchParams();
-      if (jarSerial) q.set("j", jarSerial);
-
-      const url = `/api/trace/${encodeURIComponent(initialToken)}${q.toString() ? `?${q.toString()}` : ""}`;
+      const url = `/api/trace/${encodeURIComponent(initialToken)}`;
       const res = await fetch(url, { cache: "no-store" });
 
       if (!res.ok) {
@@ -126,7 +121,7 @@ export default function ConsumerTraceClient({
       }
 
       if (typeof window !== "undefined" && initialToken) {
-        const cacheKey = `honeychain_trace_${initialToken}_${jarSerial || "batch"}`;
+        const cacheKey = `honeychain_trace_${initialToken}`;
         try {
           sessionStorage.setItem(cacheKey, JSON.stringify(json));
         } catch {}
@@ -137,7 +132,7 @@ export default function ConsumerTraceClient({
     } finally {
       setLoading(false);
     }
-  }, [initialToken, jarSerial, isHi]);
+  }, [initialToken, isHi]);
 
   useEffect(() => {
     fetchConsumerPassport(Boolean(data));
@@ -145,7 +140,7 @@ export default function ConsumerTraceClient({
 
   const handleRefresh = async () => {
     if (typeof window !== "undefined" && initialToken) {
-      const cacheKey = `honeychain_trace_${initialToken}_${jarSerial || "batch"}`;
+      const cacheKey = `honeychain_trace_${initialToken}`;
       try {
         sessionStorage.removeItem(cacheKey);
       } catch {}

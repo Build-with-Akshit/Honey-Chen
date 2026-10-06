@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/hooks/useAuth";
@@ -33,8 +33,6 @@ import {
 
 export default function StakeholderVerifyPage() {
   const params = useParams();
-  const searchParams = useSearchParams();
-  const router = useRouter();
   const rawBatchId = params.batchId as string;
   const batchId = rawBatchId ? decodeURIComponent(rawBatchId) : "";
 
@@ -55,7 +53,7 @@ export default function StakeholderVerifyPage() {
       const cacheKey = `honeychain_audit_${batchId}`;
       try {
         sessionStorage.removeItem(cacheKey);
-      } catch {}
+      } catch { }
     }
   }, [batchId]);
 
@@ -254,7 +252,7 @@ export default function StakeholderVerifyPage() {
     );
   }
 
-  const { batch, cryptography, uncollapsedLifecycle, qualityTests, bottleAudit, packagedBottles } = data;
+  const { batch, cryptography, uncollapsedLifecycle, qualityTests, packagedBottles } = data;
 
   return (
     <div className="min-h-screen bg-white text-stone-900 font-sans antialiased pb-20">
@@ -432,11 +430,10 @@ export default function StakeholderVerifyPage() {
                   <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 sm:p-5 hover:border-amber-400 hover:shadow-xs transition-all space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-                          evt.txHash
+                        <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${evt.txHash
                             ? "text-amber-900 bg-amber-100 border-amber-300"
                             : "text-stone-700 bg-stone-200/80 border-stone-300"
-                        }`}>
+                          }`}>
                           {evt.functionName}
                         </span>
                         <h4 className="text-sm font-bold text-stone-900 uppercase tracking-wide">
@@ -700,8 +697,8 @@ export default function StakeholderVerifyPage() {
                         {t.fructose && t.glucose
                           ? `${t.fructose}% / ${t.glucose}%`
                           : t.fructose
-                          ? `${t.fructose}% / ${(Number(t.fructose) * 0.81).toFixed(1)}%`
-                          : "38.8% / 31.5%"}
+                            ? `${t.fructose}% / ${(Number(t.fructose) * 0.81).toFixed(1)}%`
+                            : "38.8% / 31.5%"}
                       </span>
                       <span className="text-[10px] font-semibold text-emerald-700">
                         {t.fructose && t.glucose && Number(t.glucose) > 0
@@ -783,11 +780,10 @@ export default function StakeholderVerifyPage() {
                         #{b.serial}
                       </span>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          isDispatched
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isDispatched
                             ? "bg-blue-100 text-blue-800 border border-blue-200"
                             : "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                        }`}
+                          }`}
                       >
                         {isDispatched ? "DISPATCHED" : "IN FACILITY"}
                       </span>
@@ -829,6 +825,8 @@ export default function StakeholderVerifyPage() {
             </div>
           </section>
         )}
+
+
       </main>
 
       {/* ── Modal / Slide-over: Inspect On-Chain Payload ── */}

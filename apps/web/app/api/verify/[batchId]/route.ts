@@ -43,7 +43,7 @@ export async function GET(
       );
     }
 
-    const url = new URL(request.url);
+
 
     // 2 & 3. Fetch database record AND on-chain smart contract data in PARALLEL!
     const [dbBatch, onChainData] = await Promise.all([
@@ -154,10 +154,10 @@ export async function GET(
     );
     const isWalletMatched = Boolean(
       userWallet &&
-        (dbBatch?.beekeeper?.walletAddress?.toLowerCase() === userWallet ||
-          dbBatch?.events?.some((e) => e.actor?.walletAddress?.toLowerCase() === userWallet) ||
-          dbBatch?.qualityTests?.some((q) => q.lab?.walletAddress?.toLowerCase() === userWallet) ||
-          onChainHistory.some((h) => (h.actor || "").toLowerCase() === userWallet))
+      (dbBatch?.beekeeper?.walletAddress?.toLowerCase() === userWallet ||
+        dbBatch?.events?.some((e) => e.actor?.walletAddress?.toLowerCase() === userWallet) ||
+        dbBatch?.qualityTests?.some((q) => q.lab?.walletAddress?.toLowerCase() === userWallet) ||
+        onChainHistory.some((h) => (h.actor || "").toLowerCase() === userWallet))
     );
 
     const isAuthorized =
@@ -190,8 +190,8 @@ export async function GET(
       dbBatch?.hives && dbBatch.hives.length > 0
         ? dbBatch.hives.map((bh) => bh.hive.hiveCode)
         : dbBatch?.hive?.hiveCode
-        ? [dbBatch.hive.hiveCode]
-        : [];
+          ? [dbBatch.hive.hiveCode]
+          : [];
 
     let currentDataHash = "";
     if (dbBatch) {
@@ -230,8 +230,7 @@ export async function GET(
       };
     }
 
-    // Serialized Bottle Units are traced via dedicated /trace/bottle/[token]
-    const bottleAudit = null;
+
 
     // 7. Full Uncollapsed Lifecycle Sequence
     // Preserves every single event: createBatch, initiateTransfer, acceptTransfer, processing,
@@ -298,17 +297,17 @@ export async function GET(
           functionName = "initiateTransfer()";
           displayType = "TRANSFER_INITIATED";
           milestoneTitle = "Custody Transfer Initiated";
-        // 2. Custody Transfer Rejection
+          // 2. Custody Transfer Rejection
         } else if (stageUpper === "REJECTED" || stageUpper === "TRANSFER_REJECTED" || notesLower.includes("rejected")) {
           functionName = "rejectTransfer()";
           displayType = "TRANSFER_REJECTED";
           milestoneTitle = "Transfer Rejected";
-        // 3. Collection Center Custody Acceptance
+          // 3. Collection Center Custody Acceptance
         } else if (stageUpper === "COLLECTION" || stageUpper === "COLLECTED") {
           functionName = "acceptTransfer()";
           displayType = "COLLECTION_ACCEPTED";
           milestoneTitle = "Collection Center Custody Accepted";
-        // 4. Packaging & Bottling (Merkle Tree Root Anchor) — High priority before generic facility processing
+          // 4. Packaging & Bottling (Merkle Tree Root Anchor) — High priority before generic facility processing
         } else if (
           stageUpper === "PACKED" ||
           stageUpper === "PACKAGING" ||
@@ -321,22 +320,22 @@ export async function GET(
           functionName = "recordPackaging()";
           displayType = "PACKAGING_RECORDED";
           milestoneTitle = "Unit Bottling & Merkle Tree Anchored";
-        // 5. Quality Testing Sample Dispatch
+          // 5. Quality Testing Sample Dispatch
         } else if (stageUpper === "TEST_REQUESTED" || notesLower.includes("sample sent") || notesLower.includes("sample dispatched")) {
           functionName = "Sample Custody Dispatch";
           displayType = "TEST_REQUESTED";
           milestoneTitle = "Quality Testing Sample Dispatched";
-        // 6. Quality Testing Analysis Passed/Verified
+          // 6. Quality Testing Analysis Passed/Verified
         } else if (stageUpper === "QUALITY_TESTED" || stageUpper === "LAB_TESTING" || stageUpper === "TESTED" || notesLower.includes("lab quality test")) {
           functionName = "submitQualityTest()";
           displayType = "QUALITY_TEST_SUBMITTED";
           milestoneTitle = "Laboratory Quality Analysis Verified";
-        // 7. Cold Micro-Filtration & Settling SOP
+          // 7. Cold Micro-Filtration & Settling SOP
         } else if (stageUpper === "FILTERED" || notesLower.includes("filtration") || notesLower.includes("settling")) {
           functionName = "Facility SOP (Off-Chain)";
           displayType = "PROCESSING_FILTERED";
           milestoneTitle = "Cold Micro-Filtration & Settling Verified";
-        // 8. Processing Facility Custody Acceptance
+          // 8. Processing Facility Custody Acceptance
         } else if (
           stageUpper === "PROCESSING" ||
           locationLower.includes("accepted transfer") ||
@@ -346,12 +345,12 @@ export async function GET(
           functionName = "acceptTransfer()";
           displayType = "TRANSFER_ACCEPTED";
           milestoneTitle = "Processing Facility Custody Accepted";
-        // 9. Distribution Logistics
+          // 9. Distribution Logistics
         } else if (stageUpper === "DISTRIBUTED" || stageUpper === "DISTRIBUTION") {
           functionName = "acceptTransfer()";
           displayType = "DISTRIBUTION";
           milestoneTitle = "Distribution Logistics Custody";
-        // 10. Retail Sale & Settlement
+          // 10. Retail Sale & Settlement
         } else if (stageUpper === "RETAIL" || stageUpper === "SOLD" || stageUpper === "COMPLETED") {
           functionName = "completeRetailSale()";
           displayType = "RETAIL_SALE";
@@ -490,7 +489,7 @@ export async function GET(
         packagingInfo,
         merkleRoot: packagingInfo?.merkleRoot || null,
       },
-      bottleAudit,
+
       packagedBottles: (dbBatch?.bottleUnits || []).map((b) => ({
         id: b.id,
         serial: b.serial,

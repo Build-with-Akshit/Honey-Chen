@@ -241,8 +241,8 @@ model BatchHive {
   @@map("batch_hives")
 }
 
-/// One physical bottle of a batch. Serialized QR codes point at a specific
-/// BottleUnit serialized under ?j=<serial> linked to parent batch Merkle Tree
+/// One physical bottle of a batch. Serialized QR codes point to /trace/bottle/<traceToken>
+/// BottleUnit verified on-chain via Merkle Tree leaf proof
 model BottleUnit {
   id            Int       @id @default(autoincrement())
   batchId       Int       @map("batch_id")

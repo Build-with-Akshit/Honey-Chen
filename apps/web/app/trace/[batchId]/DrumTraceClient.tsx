@@ -82,9 +82,9 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
           const errData = await res.json().catch(() => ({}));
           setError(
             errData.error ||
-              (isHi
-                ? "औद्योगिक ड्रम टैग का रिकॉर्ड नहीं मिला।"
-                : "Industrial bulk drum record not found on registry.")
+            (isHi
+              ? "औद्योगिक ड्रम टैग का रिकॉर्ड नहीं मिला।"
+              : "Industrial bulk drum record not found on registry.")
           );
           setLoading(false);
           return;
@@ -350,9 +350,8 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
             {/* Audio Voice Assistant */}
             <button
               onClick={handleSpeak}
-              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
-                speaking ? "bg-rose-100 text-rose-700 animate-pulse" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-              }`}
+              className={`p-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${speaking ? "bg-rose-100 text-rose-700 animate-pulse" : "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                }`}
               title={isHi ? "ऑडियो सुनें" : "Listen to Status"}
             >
               {speaking ? <VolumeX size={14} /> : <Volume2 size={14} />}
@@ -630,19 +629,18 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
               </h2>
             </div>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                isQualityPassed
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${isQualityPassed
                   ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                   : isQualityFailed
-                  ? "bg-rose-50 text-rose-800 border-rose-200"
-                  : "bg-amber-50 text-amber-800 border-amber-200"
-              }`}
+                    ? "bg-rose-50 text-rose-800 border-rose-200"
+                    : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
             >
               {isQualityPassed
                 ? (isHi ? "✓ स्वीकृत (पास)" : "✓ Approved")
                 : isQualityFailed
-                ? (isHi ? "✕ अस्वीकृत (फेल)" : "✕ Failed")
-                : (isHi ? "लंबित" : "Pending")}
+                  ? (isHi ? "✕ अस्वीकृत (फेल)" : "✕ Failed")
+                  : (isHi ? "लंबित" : "Pending")}
             </span>
           </div>
 

@@ -23,6 +23,7 @@ interface PricingInput {
   honeyType?: string | null;
   packagingType: "RETAIL_BOTTLE" | "RETAIL_JAR" | "WHOLESALE_BULK";
   quantityKg?: number | string | null;
+  unitWeightGrams?: number | null;
   notes?: string | null;
 }
 
@@ -31,6 +32,9 @@ export function calculateHoneyMarketPrice(input: PricingInput): HoneyPricingResu
   const honeyType = (input.honeyType || "").toLowerCase();
   const quantityNum = Math.max(0.1, parseFloat(String(input.quantityKg || "1")) || 1);
   const isWholesale = input.packagingType === "WHOLESALE_BULK";
+  const unitWeightGrams =
+    input.unitWeightGrams ||
+    (quantityNum < 5 ? Math.round(quantityNum * 1000) : 500);
 
   // 1. Inspect if an explicit verified price tag exists in batch metadata or notes
   const explicitPriceMatch = notes.match(/(?:₹|rs\.?|inr)\s*([0-9,]+)/i);
@@ -40,12 +44,12 @@ export function calculateHoneyMarketPrice(input: PricingInput): HoneyPricingResu
       return {
         price: rawVal,
         formattedPrice: `₹${rawVal.toLocaleString("en-IN")}`,
-        unitPriceLabel: isWholesale ? `${quantityNum} KG Wholesale Lot` : "500g Glass Bottle",
+        unitPriceLabel: isWholesale ? `${quantityNum} KG Wholesale Lot` : `${unitWeightGrams}g Glass Bottle`,
         pricePerUnit: isWholesale
           ? `₹${Math.round(rawVal / quantityNum).toLocaleString("en-IN")} / KG`
-          : `₹${(rawVal / 5).toFixed(1)} / 100g`,
+          : `₹${(rawVal / (unitWeightGrams / 100)).toFixed(1)} / 100g`,
         pricingBasis: "PRODUCER_CUSTOM",
-        ratePerKg: Math.round(isWholesale ? rawVal / quantityNum : rawVal * 2),
+        ratePerKg: Math.round(isWholesale ? rawVal / quantityNum : (rawVal * 1000) / unitWeightGrams),
       };
     }
   }
@@ -93,12 +97,13 @@ export function calculateHoneyMarketPrice(input: PricingInput): HoneyPricingResu
     };
   }
 
-  // Standard retail 500g bottle
+  // 3. Proportional retail bottle pricing (dynamically calculated from actual bottle weight, e.g. 250g, 500g)
+  const proportionalPrice = Math.round((retail500gRate / 500) * unitWeightGrams);
   return {
-    price: retail500gRate,
-    formattedPrice: `₹${retail500gRate.toLocaleString("en-IN")}`,
-    unitPriceLabel: "500g Glass Bottle",
-    pricePerUnit: `₹${(retail500gRate / 5).toFixed(1)} / 100g`,
+    price: proportionalPrice,
+    formattedPrice: `₹${proportionalPrice.toLocaleString("en-IN")}`,
+    unitPriceLabel: `${unitWeightGrams}g Glass Bottle`,
+    pricePerUnit: `₹${((retail500gRate / 500) * 100).toFixed(1)} / 100g`,
     pricingBasis: "KVIC_BENCHMARK",
     ratePerKg: retail500gRate * 2,
   };

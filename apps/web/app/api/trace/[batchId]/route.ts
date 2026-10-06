@@ -650,41 +650,41 @@ export async function GET(
         : (testRequestedEvent?.timestamp || null),
       parameters: isQualityCompleted
         ? {
-            moisture: {
-              value: firstTest?.moisture !== null && firstTest?.moisture !== undefined ? Number(firstTest.moisture) : null,
-              status: firstTest && firstTest.moisture !== null ? (Number(firstTest.moisture) <= 20 ? "PASS" : "FAIL") : null,
-              label: "Moisture Content",
-              guideline: "< 20% (FSSAI Limit)",
-            },
-            hmf: {
-              value: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined ? Number(firstTest.hfmContent) : null,
-              status: firstTest && firstTest.hfmContent !== null ? (Number(firstTest.hfmContent) <= 80 ? "PASS" : "FAIL") : null,
-              label: "HMF Freshness",
-              guideline: "< 80 mg/kg",
-            },
-            fgRatio: {
-              value:
-                firstTest?.fructose && firstTest?.glucose
-                  ? Number((Number(firstTest.fructose) / Number(firstTest.glucose)).toFixed(2))
-                  : null,
-              status: "PASS",
-              label: "Fructose / Glucose Ratio",
-              guideline: "Natural Floral Balance",
-            },
-            sucrose: {
-              value: firstTest?.sucrose !== null && firstTest?.sucrose !== undefined ? Number(firstTest.sucrose) : null,
-              status: firstTest && firstTest.sucrose !== null ? (Number(firstTest.sucrose) <= 5 ? "PASS" : "FAIL") : null,
-              label: "Sucrose Content",
-              guideline: "< 5% (Pure Floral)",
-            },
-          }
+          moisture: {
+            value: firstTest?.moisture !== null && firstTest?.moisture !== undefined ? Number(firstTest.moisture) : null,
+            status: firstTest && firstTest.moisture !== null ? (Number(firstTest.moisture) <= 20 ? "PASS" : "FAIL") : null,
+            label: "Moisture Content",
+            guideline: "< 20% (FSSAI Limit)",
+          },
+          hmf: {
+            value: firstTest?.hfmContent !== null && firstTest?.hfmContent !== undefined ? Number(firstTest.hfmContent) : null,
+            status: firstTest && firstTest.hfmContent !== null ? (Number(firstTest.hfmContent) <= 80 ? "PASS" : "FAIL") : null,
+            label: "HMF Freshness",
+            guideline: "< 80 mg/kg",
+          },
+          fgRatio: {
+            value:
+              firstTest?.fructose && firstTest?.glucose
+                ? Number((Number(firstTest.fructose) / Number(firstTest.glucose)).toFixed(2))
+                : null,
+            status: "PASS",
+            label: "Fructose / Glucose Ratio",
+            guideline: "Natural Floral Balance",
+          },
+          sucrose: {
+            value: firstTest?.sucrose !== null && firstTest?.sucrose !== undefined ? Number(firstTest.sucrose) : null,
+            status: firstTest && firstTest.sucrose !== null ? (Number(firstTest.sucrose) <= 5 ? "PASS" : "FAIL") : null,
+            label: "Sucrose Content",
+            guideline: "< 5% (Pure Floral)",
+          },
+        }
         : null,
       certificateUrl: isQualityCompleted
         ? getPinataGatewayUrl(
-            firstTest?.reportUrl ||
-            firstTest?.reportHash ||
-            (dbBatch as any)?.qualityCertificate
-          )
+          firstTest?.reportUrl ||
+          firstTest?.reportHash ||
+          (dbBatch as any)?.qualityCertificate
+        )
         : null,
     };
 
@@ -821,8 +821,8 @@ export async function GET(
         status: isProcessingIntakeCompleted
           ? ("COMPLETED" as const)
           : isProcessingIntakeInProgress
-          ? ("IN_PROGRESS" as const)
-          : ("PENDING" as const),
+            ? ("IN_PROGRESS" as const)
+            : ("PENDING" as const),
         isCompleted: isProcessingIntakeCompleted,
         isCurrent: isProcessingIntakeInProgress,
         date: processingDate,
@@ -831,13 +831,13 @@ export async function GET(
         description: isProcessingIntakeCompleted
           ? "Custody transferred and bulk drum received at authorized processing facility."
           : isProcessingIntakeInProgress
-          ? "Custody transfer initiated by beekeeper. Drum is en route under transit custody."
-          : "Raw bulk drum sealed at apiary. Awaiting transit handover to authorized processing facility.",
+            ? "Custody transfer initiated by beekeeper. Drum is en route under transit custody."
+            : "Raw bulk drum sealed at apiary. Awaiting transit handover to authorized processing facility.",
         descriptionHi: isProcessingIntakeCompleted
           ? "कस्टडी हस्तांतरण पूर्ण और ड्रम अधिकृत प्रसंस्करण केंद्र पर प्राप्त किया गया।"
           : isProcessingIntakeInProgress
-          ? "पालक द्वारा कस्टडी हस्तांतरण शुरू किया गया। ड्रम पारगमन में है।"
-          : "कच्चा ड्रम फार्म पर सील है। प्रसंस्करण केंद्र को सौंपने की प्रतीक्षा में।",
+            ? "पालक द्वारा कस्टडी हस्तांतरण शुरू किया गया। ड्रम पारगमन में है।"
+            : "कच्चा ड्रम फार्म पर सील है। प्रसंस्करण केंद्र को सौंपने की प्रतीक्षा में।",
       },
       {
         step: "03",
@@ -945,9 +945,9 @@ export async function GET(
         // Omit traceToken so physical cap QR seal scanning is mandatory
         currentOwner: (b as any).currentOwner
           ? {
-              name: (b as any).currentOwner.name,
-              role: (b as any).currentOwner.role,
-            }
+            name: (b as any).currentOwner.name,
+            role: (b as any).currentOwner.role,
+          }
           : null,
         custodyEvents: ((b as any).custodyEvents || []).map((evt: any) => ({
           action: evt.action,

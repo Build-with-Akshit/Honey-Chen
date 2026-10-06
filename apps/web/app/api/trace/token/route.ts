@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const batchId = url.searchParams.get("batchId")?.trim();
-    const serial = url.searchParams.get("j")?.trim() || url.searchParams.get("serial")?.trim() || null;
+    const serial = url.searchParams.get("serial")?.trim() || null;
 
     if (!batchId) {
       return NextResponse.json({ error: "batchId parameter required" }, { status: 400 });

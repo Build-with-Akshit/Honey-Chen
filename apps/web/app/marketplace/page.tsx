@@ -162,15 +162,26 @@ export default async function MarketplacePage() {
     );
     const latestEventWithActor = (batch.events || []).find((e: any) => e.actor);
 
+    // Extract authentic packaging unit weight per bottle from DB (PACKED event notes or mass conservation)
+    const packedEvent = (batch.events || []).find((e: any) => e.stage === "PACKED");
+    const weightMatch = packedEvent?.notes?.match(/(\d+(\.\d+)?)\s*(kg|g)/i);
+    let unitWeightGrams = 500;
+    if (weightMatch) {
+      const val = parseFloat(weightMatch[1]);
+      unitWeightGrams = weightMatch[3].toLowerCase() === "kg" ? Math.round(val * 1000) : Math.round(val);
+    } else if (batch.quantity && batch.bottleUnits && batch.bottleUnits.length > 0) {
+      unitWeightGrams = Math.round((Number(batch.quantity) * 1000) / batch.bottleUnits.length);
+    }
+
     let seller: MarketplaceSeller;
     let packagingType: "RETAIL_BOTTLE" | "WHOLESALE_BULK" = "RETAIL_BOTTLE";
-    let packSizeLabel = "500g Glass Honey Bottle";
+    let packSizeLabel = `${unitWeightGrams}g Glass Honey Bottle`;
 
     if (hasBottles || isRetailStatus || retailEvent) {
       packagingType = "RETAIL_BOTTLE";
       packSizeLabel = hasBottles
-        ? `${batch.bottleUnits.length} Bottles (500g Glass)`
-        : "500g Hexagonal Honey Bottle";
+        ? `${batch.bottleUnits.length} Bottles (${unitWeightGrams}g Glass)`
+        : `${unitWeightGrams}g Hexagonal Honey Bottle`;
 
       const actor = retailEvent?.actor || latestEventWithActor?.actor || defaultRetailer;
       seller = {
@@ -209,19 +220,23 @@ export default async function MarketplacePage() {
     const quantityVal = batch.quantity ? batch.quantity.toString() : "0";
     const imageUrl = getProductImage(honeyTypeStr, packagingType);
 
-    const pricing = calculateHoneyMarketPrice({
-      honeyType: honeyTypeStr,
-      packagingType,
-      quantityKg: batch.quantity ? batch.quantity.toString() : "1",
-      notes: batch.notes,
-    });
-
     const bottlePricing = calculateHoneyMarketPrice({
       honeyType: honeyTypeStr,
       packagingType: "RETAIL_BOTTLE",
-      quantityKg: "0.5",
+      quantityKg: (unitWeightGrams / 1000).toString(),
+      unitWeightGrams,
       notes: batch.notes,
     });
+
+    const pricing =
+      packagingType === "RETAIL_BOTTLE"
+        ? bottlePricing
+        : calculateHoneyMarketPrice({
+            honeyType: honeyTypeStr,
+            packagingType: "WHOLESALE_BULK",
+            quantityKg: batch.quantity ? batch.quantity.toString() : "1",
+            notes: batch.notes,
+          });
 
     const qualityMetric = latestTest
       ? {
@@ -245,6 +260,7 @@ export default async function MarketplacePage() {
       leafHash: b.leafHash,
       batchId: batch.batchId,
       honeyType: honeyTypeStr,
+      unitWeightGrams,
       harvestDate: batch.harvestDate ? batch.harvestDate.toISOString().split("T")[0] : null,
       location: batch.location || seller.location,
       qualityPassed: latestTest ? (latestTest.result === "PASS" || latestTest.result === "PASSED") : true,
@@ -271,6 +287,7 @@ export default async function MarketplacePage() {
       seller,
       packagingType,
       packSizeLabel,
+      unitWeightGrams,
       imageUrl,
       bottles,
       price: pricing.price,

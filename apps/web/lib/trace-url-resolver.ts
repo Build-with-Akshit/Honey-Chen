@@ -3,7 +3,7 @@
  *
  * Dynamically resolves any input format entered by a consumer or judge:
  * - Direct Batch ID: e.g. "HC-2026-520115" -> "/trace/HC-2026-520115"
- * - Full URLs: e.g. "https://domain.com/trace/HC-2026-520115" -> "/trace/HC-2026-520115"
+ * - Full Drum URLs: e.g. "https://domain.com/trace/HC-2026-520115" -> "/trace/HC-2026-520115"
  * - Full Bottle URLs: e.g. "https://domain.com/trace/bottle/<token>" -> "/trace/bottle/<token>"
  * - Relative paths: e.g. "trace/HC-2026-520115" or "trace/bottle/<token>"
  * - 64-char Hexadecimal Bottle Tokens: e.g. "8b1933a928e4..." -> "/trace/bottle/<token>"
@@ -19,6 +19,9 @@ export function resolveTraceUrl(input: string): string {
     if (str.startsWith("http://") || str.startsWith("https://")) {
       const parsed = new URL(str);
       const path = parsed.pathname;
+      if (path.startsWith("/trace/bottle/")) {
+        return path;
+      }
       if (path.startsWith("/trace/") || path.startsWith("/verify/")) {
         return path;
       }
@@ -43,18 +46,16 @@ export function resolveTraceUrl(input: string): string {
     return `/${str.split("?")[0]}`;
   }
 
-  // 4. Strip any query params if present (e.g. ?j=0009 or &j=0009)
+  // 4. Strip any query params if present (completely removing any legacy query string)
   if (str.includes("?")) {
     str = str.split("?")[0];
   }
-  if (str.includes("&")) {
-    str = str.split("&")[0];
-  }
 
-  // 5. Check if user typed Batch ID together with accidental serial/hash (e.g. "HC-2026-520115 #0009"):
-  const batchMatch = str.match(/^(HC-?\d{4}-?\d{6})/i);
-  if (batchMatch) {
-    let cleanBatch = batchMatch[1].toUpperCase();
+  // 5. Check if user typed Batch ID together with a bottle serial:
+  // e.g. "HC-2026-520115 #0009", "HC-2026-520115 0009", "HC-2026-520115/0009"
+  const batchSerialMatch = str.match(/^(HC-?\d{4}-?\d{6})[\s\/#_-]+(\d{1,4})$/i);
+  if (batchSerialMatch) {
+    let cleanBatch = batchSerialMatch[1].toUpperCase();
     if (!cleanBatch.includes("-")) {
       cleanBatch = `HC-${cleanBatch.slice(2, 6)}-${cleanBatch.slice(6)}`;
     }
@@ -70,6 +71,15 @@ export function resolveTraceUrl(input: string): string {
   // 7. Check if it's an encrypted token (starts with t_)
   if (str.startsWith("t_")) {
     return `/trace/${encodeURIComponent(str)}`;
+  }
+
+  // 8. Check if it's a standard Batch ID (e.g. HC-2026-520115 or HC2026520115)
+  if (/^HC-?\d{4}-?\d{6}$/i.test(str)) {
+    let cleanBatch = str.toUpperCase();
+    if (!cleanBatch.includes("-")) {
+      cleanBatch = `HC-${cleanBatch.slice(2, 6)}-${cleanBatch.slice(6)}`;
+    }
+    return `/trace/${cleanBatch}`;
   }
 
   // Default: Treat as batch ID / trace identifier

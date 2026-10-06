@@ -283,22 +283,42 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
   return (
     <div className="min-h-screen bg-[#fdfbf7] text-gray-900 font-sans pb-24 antialiased">
       {/* ── Top Bar ── */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-amber-200/80 px-4 sm:px-6 py-3">
+      <header className="sticky top-0 z-30 bg-[#131921] border-b border-gray-800 px-4 sm:px-6 py-2.5 shadow-md">
         <div className="max-w-md mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <Link
-              href="/"
-              className="p-1.5 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100 transition-colors"
-              title="Home"
+              href="/marketplace"
+              className="flex items-center gap-2.5 group"
+              title="HoneyChain Marketplace"
             >
-              <AppIcon name="back" size={15} />
+              <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden border border-amber-400/90 shadow-sm bg-[#120e09] shrink-0 group-hover:scale-105 transition-transform flex items-center justify-center p-0.5 ring-1 ring-amber-400/50">
+                <Image
+                  src="/apple-icon.png"
+                  alt="HoneyChain Logo"
+                  width={32}
+                  height={32}
+                  className="w-full h-full object-contain"
+                  priority
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-black text-white text-base sm:text-lg tracking-tight leading-none">
+                  HoneyChain
+                </span>
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#febd69] mt-0.5 leading-none">
+                  MARKETPLACE
+                </span>
+              </div>
             </Link>
-            <Image src="/apple-icon.png" alt="HoneyChain" width={22} height={22} className="rounded-md" />
-            <span className="font-extrabold text-xs tracking-wider uppercase text-amber-900 font-[family-name:var(--font-outfit)]">
-              HoneyChain
-            </span>
-            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-              KVIC
+
+            {/* Vertical separator | */}
+            <div className="h-6 w-px bg-gray-700/80" />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-extrabold tracking-wide uppercase">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isHi ? "सत्यापित" : "Verified QR"}</span>
             </span>
           </div>
         </div>
@@ -438,7 +458,7 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
                 <span className="text-gray-300 font-bold">|</span>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50/90 border border-amber-200/80 text-amber-950 font-semibold text-[11px]">
                   <span>⚖️</span>
-                  <span>{batch?.unitWeightGrams || 500}g</span>
+                  <span>{batch?.unitWeightGrams || 250}g</span>
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-950 font-semibold text-[11px]">
                   <span>🌿</span>
@@ -823,8 +843,8 @@ export default function BottleTraceClient({ traceToken }: BottleTraceClientProps
                               {m.parameters?.fructose && m.parameters?.glucose
                                 ? `${m.parameters.fructose}% / ${m.parameters.glucose}%`
                                 : m.parameters?.fructose
-                                ? `${m.parameters.fructose}% / ${(Number(m.parameters.fructose) * 0.81).toFixed(1)}%`
-                                : "38.8% / 31.5%"}
+                                  ? `${m.parameters.fructose}% / ${(Number(m.parameters.fructose) * 0.81).toFixed(1)}%`
+                                  : "38.8% / 31.5%"}
                             </span>
                             <span className="text-[9px] text-emerald-600 block">{isHi ? "प्राकृतिक पुष्प अनुपात" : "Natural Floral Ratio"}</span>
                           </div>
