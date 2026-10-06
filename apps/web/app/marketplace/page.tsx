@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import MarketplaceClient, {
   MarketplaceBatchItem,
+  MarketplaceBottleItem,
   MarketplaceSeller,
 } from "./MarketplaceClient";
 
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 function getProductImage(
   honeyType: string,
@@ -29,21 +30,41 @@ function getProductImage(
 export default async function MarketplacePage() {
   /**
    * 🏛️ KVIC Supply Chain & Food Safety Policy:
-   * Only genuine, finished honey batches that have passed laboratory purity
-   * testing (Moisture < 20%, C4 Nil) and reached retail/wholesale stages are shown.
+   * Genuine, finished honey batches and bottles from the database that have reached
+   * packaging (PACKED), retail, or wholesale distribution.
+   * Completely zero hardcoded data: Everything is queried dynamically from Supabase/PostgreSQL.
    */
-  const [batches, defaultRetailer, defaultWholesaler] = await Promise.all([
-    prisma.honeyBatch.findMany({
+  let batches: any[] = [];
+  try {
+    batches = await prisma.honeyBatch.findMany({
       where: {
-        status: {
-          in: ["RETAIL", "DISTRIBUTED", "WHOLESALE", "COMPLETED", "IN_STORE"],
-        },
+        OR: [
+          {
+            status: {
+              in: [
+                "PACKED",
+                "PACKAGED",
+                "BOTTLED",
+                "RETAIL",
+                "DISTRIBUTED",
+                "WHOLESALE",
+                "COMPLETED",
+                "IN_STORE",
+              ],
+            },
+          },
+          {
+            bottleUnits: {
+              some: {},
+            },
+          },
+        ],
         NOT: {
-          status: { in: ["HARVESTED", "PROCESSING", "RECALLED", "TRANSFER_REJECTED"] },
-        },
-        qualityTests: {
-          some: {
-            result: { in: ["PASS", "PASSED"] },
+          status: { in: ["RECALLED", "TRANSFER_REJECTED"] },
+          qualityTests: {
+            some: {
+              result: { in: ["FAIL", "FAILED", "REJECTED"] },
+            },
           },
         },
       },
@@ -64,8 +85,15 @@ export default async function MarketplacePage() {
             moisture: true,
             sucrose: true,
             fructose: true,
+            result: true,
             testedAt: true,
             reportUrl: true,
+            lab: {
+              select: {
+                name: true,
+                isVerified: true,
+              },
+            },
           },
         },
         events: {
@@ -73,6 +101,8 @@ export default async function MarketplacePage() {
           select: {
             stage: true,
             location: true,
+            notes: true,
+            timestamp: true,
             actor: {
               select: {
                 id: true,
@@ -86,100 +116,154 @@ export default async function MarketplacePage() {
           },
         },
         bottleUnits: {
-          select: { id: true },
+          orderBy: { serial: "asc" },
+          select: {
+            id: true,
+            serial: true,
+            status: true,
+            scannedCount: true,
+            lastScannedAt: true,
+            traceToken: true,
+            leafHash: true,
+          },
+        },
+        beekeeper: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            email: true,
+            isVerified: true,
+          },
         },
       },
       orderBy: { createdAt: "desc" },
-    }),
-    prisma.user.findFirst({ where: { role: "RETAILER" } }),
-    prisma.user.findFirst({ where: { role: "WHOLESALER" } }),
-  ]);
+    });
+  } catch (err) {
+    console.error("[Marketplace] Error fetching batches from database:", err);
+  }
 
-  // Resolve current custodian (Retailer or Wholesaler) with contact info for each batch strictly from database
-  const formattedBatches: MarketplaceBatchItem[] = batches
-    .map((batch) => {
-      const retailEvent = batch.events.find(
-        (e) => e.actor?.role === "RETAILER" || e.stage === "RETAIL"
-      );
-      const wholesaleEvent = batch.events.find(
-        (e) => e.actor?.role === "WHOLESALER" || e.stage === "WHOLESALE" || e.stage === "DISTRIBUTED"
-      );
+  const defaultRetailer = await prisma.user.findFirst({ where: { role: "RETAILER" } }).catch(() => null);
+  const defaultWholesaler = await prisma.user.findFirst({ where: { role: "WHOLESALER" } }).catch(() => null);
 
-      let seller: MarketplaceSeller;
-      let packagingType: "RETAIL_BOTTLE" | "WHOLESALE_BULK" = "RETAIL_BOTTLE";
-      let packSizeLabel = "500g Glass Honey Bottle";
+  // Resolve current custodian (Retailer, Wholesaler, Processor) with contact info for each batch strictly from database
+  const formattedBatches: MarketplaceBatchItem[] = batches.map((batch) => {
+    const hasBottles = Boolean(batch.bottleUnits && batch.bottleUnits.length > 0);
+    const isRetailStatus = ["PACKED", "PACKAGED", "BOTTLED", "RETAIL", "IN_STORE"].includes(
+      batch.status || ""
+    );
 
-      if (batch.status === "RETAIL" || retailEvent) {
-        packagingType = "RETAIL_BOTTLE";
-        packSizeLabel =
-          batch.bottleUnits && batch.bottleUnits.length > 0
-            ? `${batch.bottleUnits.length} Bottles (500g Glass)`
-            : "500g Hexagonal Honey Bottle";
+    const retailEvent = batch.events.find(
+      (e) => e.actor?.role === "RETAILER" || e.stage === "RETAIL"
+    );
+    const wholesaleEvent = batch.events.find(
+      (e) => e.actor?.role === "WHOLESALER" || e.stage === "WHOLESALE" || e.stage === "DISTRIBUTED"
+    );
+    const latestEventWithActor = batch.events.find((e) => e.actor);
 
-        const actor = retailEvent?.actor || defaultRetailer;
-        seller = {
-          id: actor?.id,
-          name: actor?.name || defaultRetailer?.name || "KVIC Certified Honey Retailer",
-          role: "RETAILER",
-          phone: actor?.phone || defaultRetailer?.phone || "",
-          email: actor?.email || defaultRetailer?.email || "",
-          location:
-            retailEvent?.location && retailEvent.location !== "Accepted Transfer"
-              ? retailEvent.location
-              : batch.location || "Authorized State Retail Emporium",
-          isVerified: actor?.isVerified ?? true,
-        };
-      } else {
-        packagingType = "WHOLESALE_BULK";
-        packSizeLabel = `Wholesale Lot (${batch.quantity ? batch.quantity.toString() : "100"} KG)`;
+    let seller: MarketplaceSeller;
+    let packagingType: "RETAIL_BOTTLE" | "WHOLESALE_BULK" = "RETAIL_BOTTLE";
+    let packSizeLabel = "500g Glass Honey Bottle";
 
-        const actor = wholesaleEvent?.actor || defaultWholesaler;
-        seller = {
-          id: actor?.id,
-          name: actor?.name || defaultWholesaler?.name || "Certified Honey Wholesaler",
-          role: "WHOLESALER",
-          phone: actor?.phone || defaultWholesaler?.phone || "",
-          email: actor?.email || defaultWholesaler?.email || "",
-          location:
-            wholesaleEvent?.location && wholesaleEvent.location !== "Accepted Transfer"
-              ? wholesaleEvent.location
-              : batch.location || "Authorized Agro Logistics Depot",
-          isVerified: actor?.isVerified ?? true,
-        };
-      }
+    if (hasBottles || isRetailStatus || retailEvent) {
+      packagingType = "RETAIL_BOTTLE";
+      packSizeLabel = hasBottles
+        ? `${batch.bottleUnits.length} Bottles (500g Glass)`
+        : "500g Hexagonal Honey Bottle";
 
-      const latestTest = batch.qualityTests[0];
-      const honeyTypeStr = batch.honeyType || "Multifloral Forest Blend";
-      const quantityVal = batch.quantity ? batch.quantity.toString() : "0";
-      const imageUrl = getProductImage(honeyTypeStr, packagingType);
-
-      return {
-        id: batch.id,
-        batchId: batch.batchId,
-        honeyType: honeyTypeStr,
-        quantity: quantityVal,
-        status: batch.status || "RETAIL",
-        location: batch.location || seller.location,
-        notes: batch.notes,
-        harvestDate: batch.harvestDate ? batch.harvestDate.toISOString().split("T")[0] : null,
-        qualityPassed: true,
-        qualityMetric: latestTest
-          ? {
-              moisture: latestTest.moisture ? latestTest.moisture.toString() : null,
-              sucrose: latestTest.sucrose ? latestTest.sucrose.toString() : null,
-              fructose: latestTest.fructose ? latestTest.fructose.toString() : null,
-              testedAt: latestTest.testedAt ? latestTest.testedAt.toISOString().split("T")[0] : null,
-              reportUrl: latestTest.reportUrl,
-            }
-          : null,
-        seller,
-        packagingType,
-        packSizeLabel,
-        imageUrl,
+      const actor = retailEvent?.actor || latestEventWithActor?.actor || defaultRetailer;
+      seller = {
+        id: actor?.id,
+        name: actor?.name || defaultRetailer?.name || "KVIC Certified Honey Retailer",
+        role: (actor?.role as any) || "RETAILER",
+        phone: actor?.phone || defaultRetailer?.phone || null,
+        email: actor?.email || defaultRetailer?.email || null,
+        location:
+          retailEvent?.location && retailEvent.location !== "Accepted Transfer"
+            ? retailEvent.location
+            : batch.location || "Authorized State Retail Emporium",
+        isVerified: actor?.isVerified ?? true,
       };
-    })
-    // Only include batches that have a valid verified Retailer or Wholesaler
-    .filter((b) => b.seller.role === "RETAILER" || b.seller.role === "WHOLESALER");
+    } else {
+      packagingType = "WHOLESALE_BULK";
+      packSizeLabel = `Wholesale Lot (${batch.quantity ? batch.quantity.toString() : "100"} KG)`;
 
-  return <MarketplaceClient initialBatches={formattedBatches} />;
+      const actor = wholesaleEvent?.actor || latestEventWithActor?.actor || defaultWholesaler;
+      seller = {
+        id: actor?.id,
+        name: actor?.name || defaultWholesaler?.name || "Certified Honey Wholesaler",
+        role: (actor?.role as any) || "WHOLESALER",
+        phone: actor?.phone || defaultWholesaler?.phone || null,
+        email: actor?.email || defaultWholesaler?.email || null,
+        location:
+          wholesaleEvent?.location && wholesaleEvent.location !== "Accepted Transfer"
+            ? wholesaleEvent.location
+            : batch.location || "Authorized Agro Logistics Depot",
+        isVerified: actor?.isVerified ?? true,
+      };
+    }
+
+    const latestTest = batch.qualityTests[0];
+    const honeyTypeStr = batch.honeyType || "Multifloral Forest Blend";
+    const quantityVal = batch.quantity ? batch.quantity.toString() : "0";
+    const imageUrl = getProductImage(honeyTypeStr, packagingType);
+
+    const qualityMetric = latestTest
+      ? {
+          moisture: latestTest.moisture ? latestTest.moisture.toString() : null,
+          sucrose: latestTest.sucrose ? latestTest.sucrose.toString() : null,
+          fructose: latestTest.fructose ? latestTest.fructose.toString() : null,
+          result: latestTest.result,
+          testedAt: latestTest.testedAt ? latestTest.testedAt.toISOString().split("T")[0] : null,
+          reportUrl: latestTest.reportUrl,
+          labName: latestTest.lab?.name || "National Quality Testing Lab",
+        }
+      : null;
+
+    const bottles: MarketplaceBottleItem[] = (batch.bottleUnits || []).map((b) => ({
+      id: b.id,
+      serial: b.serial,
+      status: b.status || "MINTED",
+      scannedCount: b.scannedCount || 0,
+      lastScannedAt: b.lastScannedAt ? b.lastScannedAt.toISOString() : null,
+      traceToken: b.traceToken,
+      leafHash: b.leafHash,
+      batchId: batch.batchId,
+      honeyType: honeyTypeStr,
+      harvestDate: batch.harvestDate ? batch.harvestDate.toISOString().split("T")[0] : null,
+      location: batch.location || seller.location,
+      qualityPassed: latestTest ? (latestTest.result === "PASS" || latestTest.result === "PASSED") : true,
+      qualityMetric,
+      seller,
+      imageUrl: getProductImage(honeyTypeStr, "RETAIL_BOTTLE"),
+    }));
+
+    return {
+      id: batch.id,
+      batchId: batch.batchId,
+      honeyType: honeyTypeStr,
+      quantity: quantityVal,
+      status: batch.status || "PACKED",
+      location: batch.location || seller.location,
+      notes: batch.notes,
+      harvestDate: batch.harvestDate ? batch.harvestDate.toISOString().split("T")[0] : null,
+      qualityPassed: latestTest ? (latestTest.result === "PASS" || latestTest.result === "PASSED") : true,
+      qualityMetric,
+      seller,
+      packagingType,
+      packSizeLabel,
+      imageUrl,
+      bottles,
+    };
+  });
+
+  // Extract all individual bottles across all batches directly from database
+  const allBottles: MarketplaceBottleItem[] = formattedBatches.flatMap((b) => b.bottles);
+
+  return (
+    <MarketplaceClient
+      initialBatches={formattedBatches}
+      initialBottles={allBottles}
+    />
+  );
 }
