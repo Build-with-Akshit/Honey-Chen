@@ -67,7 +67,7 @@ export async function GET(
         );
       }
       targetBatchId = tokenResolution.batchId;
-      targetBottleSerial = tokenResolution.serial || url.searchParams.get("j") || null;
+      targetBottleSerial = tokenResolution.serial || null;
       isEncryptedToken = true;
     } else if (rawParam.length >= 32 && /^[0-9a-fA-F]+$/.test(rawParam)) {
       // Check if it's a database-anchored individual bottle trace token
@@ -82,12 +82,12 @@ export async function GET(
         isEncryptedToken = true;
       } else {
         targetBatchId = rawParam;
-        targetBottleSerial = url.searchParams.get("j") || null;
+        targetBottleSerial = null;
       }
     } else {
       // Direct Batch ID provided (e.g. HC-2026-520115) for bulk industrial drum traceability
       targetBatchId = rawParam;
-      targetBottleSerial = url.searchParams.get("j") || null;
+      targetBottleSerial = null;
     }
 
     // ── Telemetry Metadata (Resolved directly from headers) ──

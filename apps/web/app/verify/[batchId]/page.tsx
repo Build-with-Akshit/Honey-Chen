@@ -37,7 +37,6 @@ export default function StakeholderVerifyPage() {
   const router = useRouter();
   const rawBatchId = params.batchId as string;
   const batchId = rawBatchId ? decodeURIComponent(rawBatchId) : "";
-  const jarSerial = searchParams.get("j");
 
   const { user, isLoading: authLoading } = useAuth();
 
@@ -53,12 +52,12 @@ export default function StakeholderVerifyPage() {
   // Clear any legacy stale session cache to guarantee real-time synchronization
   useEffect(() => {
     if (typeof window !== "undefined" && batchId) {
-      const cacheKey = `honeychain_audit_${batchId}_${jarSerial || "batch"}`;
+      const cacheKey = `honeychain_audit_${batchId}`;
       try {
         sessionStorage.removeItem(cacheKey);
       } catch {}
     }
-  }, [batchId, jarSerial]);
+  }, [batchId]);
 
   const fetchAuditData = useCallback(async () => {
     if (!batchId) return;
@@ -67,10 +66,7 @@ export default function StakeholderVerifyPage() {
       setErrorStatus(null);
       setErrorMessage("");
 
-      const q = new URLSearchParams();
-      if (jarSerial) q.set("j", jarSerial);
-
-      const url = `/api/verify/${encodeURIComponent(batchId)}${q.toString() ? `?${q.toString()}` : ""}`;
+      const url = `/api/verify/${encodeURIComponent(batchId)}`;
       const res = await fetch(url, { cache: "no-store" });
 
       if (res.status === 401) {
@@ -106,7 +102,7 @@ export default function StakeholderVerifyPage() {
     } finally {
       setLoading(false);
     }
-  }, [batchId, jarSerial]);
+  }, [batchId]);
 
   useEffect(() => {
     fetchAuditData();
@@ -171,7 +167,7 @@ export default function StakeholderVerifyPage() {
 
           <div className="pt-2 flex flex-col gap-2.5">
             <Link
-              href={`/login?redirect=${encodeURIComponent(`/verify/${batchId}${jarSerial ? `?j=${jarSerial}` : ""}`)}`}
+              href={`/login?redirect=${encodeURIComponent(`/verify/${batchId}`)}`}
               className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer"
             >
               <User size={16} />
@@ -774,18 +770,13 @@ export default function StakeholderVerifyPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {packagedBottles.map((b: any) => {
                 const isDispatched = b.currentOwner && b.currentOwner.role !== "PROCESSOR";
-                const isSelectedSerial = jarSerial && jarSerial.padStart(4, "0") === b.serial;
                 const ownerName = b.currentOwner?.name || "Processing Facility";
                 const ownerRole = b.currentOwner?.role || "PROCESSOR";
 
                 return (
                   <div
                     key={b.id || b.serial}
-                    className={`rounded-2xl border p-4 space-y-3 transition-all ${
-                      isSelectedSerial
-                        ? "bg-amber-50/90 border-amber-500 ring-2 ring-amber-400/40 shadow-sm"
-                        : "bg-stone-50/60 border-stone-200 hover:border-amber-300 bg-white"
-                    }`}
+                    className="rounded-2xl border p-4 space-y-3 transition-all bg-stone-50/60 border-stone-200 hover:border-amber-300 bg-white"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-black text-sm text-stone-900 bg-stone-100 px-2.5 py-0.5 rounded-lg border border-stone-200">
@@ -835,36 +826,6 @@ export default function StakeholderVerifyPage() {
                   </div>
                 );
               })}
-            </div>
-          </section>
-        )}
-
-        {/* ── Serialized Bottle Unit Audit (If ?j= query is present) ── */}
-        {bottleAudit && (
-          <section className="bg-white border border-stone-200 rounded-3xl p-5 sm:p-7 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Package size={20} className="text-amber-600" />
-                <h2 className="text-base sm:text-lg font-black text-stone-900 font-[family-name:var(--font-outfit)]">
-                  Serialized Unit Merkle Audit (Bottle #{bottleAudit.serial})
-                </h2>
-              </div>
-              <span className="text-xs font-mono font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-md border border-emerald-300">
-                {bottleAudit.onChainMerkleVerified ? "MERKLE PROOF: VALID ON-CHAIN" : "MERKLE AUDITED"}
-              </span>
-            </div>
-
-            <div className="space-y-3 text-xs font-mono bg-stone-50 p-4 rounded-2xl border border-stone-200">
-              <div>
-                <span className="text-[10px] text-stone-500 uppercase block">Bottle Leaf Hash (keccak256)</span>
-                <span className="text-amber-800 break-all font-semibold">{bottleAudit.leafHash || "—"}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-stone-500 uppercase block">Merkle Proof Array</span>
-                <span className="text-stone-700 break-all">
-                  {JSON.stringify(bottleAudit.merkleProof || [])}
-                </span>
-              </div>
             </div>
           </section>
         )}

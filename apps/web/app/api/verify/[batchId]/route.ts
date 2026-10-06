@@ -44,7 +44,6 @@ export async function GET(
     }
 
     const url = new URL(request.url);
-    const bottleSerial = url.searchParams.get("j");
 
     // 2 & 3. Fetch database record AND on-chain smart contract data in PARALLEL!
     const [dbBatch, onChainData] = await Promise.all([
@@ -231,54 +230,8 @@ export async function GET(
       };
     }
 
-    // Optional Bottle Unit lookup (?j=serial)
-    let bottleAudit: any = null;
-
-    if (bottleSerial && dbBatch) {
-      const cleanSerial = bottleSerial.trim().padStart(4, "0");
-      const bottleUnit = await prisma.bottleUnit.findUnique({
-        where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
-      });
-
-      if (bottleUnit) {
-        let onChainMerkleVerified = false;
-        let offChainMerkleVerified = false;
-
-        if (packagingInfo?.merkleRoot && bottleUnit.leafHash && bottleUnit.merkleProof) {
-          offChainMerkleVerified = verifyBottleMerkleProof(
-            packagingInfo.merkleRoot,
-            bottleUnit.leafHash,
-            bottleUnit.merkleProof as string[]
-          );
-          try {
-            onChainMerkleVerified = await verifyBottleUnitOnChain(
-              decodedBatchId,
-              cleanSerial,
-              packagingInfo.unitWeightGrams || 500,
-              bottleUnit.merkleProof as string[]
-            );
-          } catch {}
-        }
-
-        let onChainBottleScan: any = null;
-        try {
-          onChainBottleScan = await getBottleScanInfoOnChain(decodedBatchId, cleanSerial);
-        } catch {}
-
-        bottleAudit = {
-          serial: bottleUnit.serial,
-          status: bottleUnit.status,
-          scannedCount: bottleUnit.scannedCount,
-          lastScannedAt: bottleUnit.lastScannedAt,
-          leafHash: bottleUnit.leafHash,
-          merkleProof: bottleUnit.merkleProof,
-          merkleRoot: packagingInfo?.merkleRoot || null,
-          offChainMerkleVerified,
-          onChainMerkleVerified,
-          onChainBottleScan,
-        };
-      }
-    }
+    // Serialized Bottle Units are traced via dedicated /trace/bottle/[token]
+    const bottleAudit = null;
 
     // 7. Full Uncollapsed Lifecycle Sequence
     // Preserves every single event: createBatch, initiateTransfer, acceptTransfer, processing,

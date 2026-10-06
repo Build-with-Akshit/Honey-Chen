@@ -35,10 +35,9 @@ import {
 
 interface DrumTraceClientProps {
   token: string;
-  jarSerial?: string | null;
 }
 
-export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientProps) {
+export default function DrumTraceClient({ token }: DrumTraceClientProps) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +75,7 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
         if (!isBackground) setLoading(true);
         setError(null);
 
-        const url = `/api/trace/${encodeURIComponent(token)}${jarSerial ? `?j=${encodeURIComponent(jarSerial)}` : ""}`;
+        const url = `/api/trace/${encodeURIComponent(token)}`;
         const res = await fetch(url, { cache: "no-store" });
 
         if (!res.ok) {
@@ -104,7 +103,7 @@ export default function DrumTraceClient({ token, jarSerial }: DrumTraceClientPro
         setLoading(false);
       }
     },
-    [token, jarSerial, isHi]
+    [token, isHi]
   );
 
   useEffect(() => {

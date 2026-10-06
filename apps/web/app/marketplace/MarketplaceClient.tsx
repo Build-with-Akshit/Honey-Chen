@@ -1287,7 +1287,7 @@ export default function MarketplaceClient({
                   {selectedBatchForModal.bottles.map((b) => (
                     <Link
                       key={b.id}
-                      href={`/trace/${selectedBatchForModal.batchId}?j=${b.serial}`}
+                      href={b.traceToken ? `/trace/bottle/${b.traceToken}` : `/trace/${selectedBatchForModal.batchId}`}
                       className="p-2 bg-amber-50/50 hover:bg-amber-100 border border-amber-200 rounded-xl text-center transition-all flex flex-col items-center justify-center shadow-2xs group cursor-pointer"
                       title={`Verify Bottle #${b.serial}`}
                     >
@@ -1411,7 +1411,7 @@ export default function MarketplaceClient({
                 </div>
 
                 <Link
-                  href={`/trace/${selectedBottleForModal.batchId}?j=${selectedBottleForModal.serial}`}
+                  href={selectedBottleForModal.traceToken ? `/trace/bottle/${selectedBottleForModal.traceToken}` : `/trace/${selectedBottleForModal.batchId}`}
                   className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
