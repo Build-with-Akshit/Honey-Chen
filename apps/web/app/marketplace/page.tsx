@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { calculateHoneyMarketPrice } from "@/lib/pricing";
 import MarketplaceClient, {
   MarketplaceBatchItem,
   MarketplaceBottleItem,
@@ -208,6 +209,20 @@ export default async function MarketplacePage() {
     const quantityVal = batch.quantity ? batch.quantity.toString() : "0";
     const imageUrl = getProductImage(honeyTypeStr, packagingType);
 
+    const pricing = calculateHoneyMarketPrice({
+      honeyType: honeyTypeStr,
+      packagingType,
+      quantityKg: batch.quantity ? batch.quantity.toString() : "1",
+      notes: batch.notes,
+    });
+
+    const bottlePricing = calculateHoneyMarketPrice({
+      honeyType: honeyTypeStr,
+      packagingType: "RETAIL_BOTTLE",
+      quantityKg: "0.5",
+      notes: batch.notes,
+    });
+
     const qualityMetric = latestTest
       ? {
           moisture: latestTest.moisture ? latestTest.moisture.toString() : null,
@@ -236,6 +251,10 @@ export default async function MarketplacePage() {
       qualityMetric,
       seller,
       imageUrl: getProductImage(honeyTypeStr, "RETAIL_BOTTLE"),
+      price: bottlePricing.price,
+      formattedPrice: bottlePricing.formattedPrice,
+      unitPriceLabel: bottlePricing.unitPriceLabel,
+      pricePerUnit: bottlePricing.pricePerUnit,
     }));
 
     return {
@@ -254,6 +273,11 @@ export default async function MarketplacePage() {
       packSizeLabel,
       imageUrl,
       bottles,
+      price: pricing.price,
+      formattedPrice: pricing.formattedPrice,
+      unitPriceLabel: pricing.unitPriceLabel,
+      pricePerUnit: pricing.pricePerUnit,
+      pricingBasis: pricing.pricingBasis,
     };
   });
 
