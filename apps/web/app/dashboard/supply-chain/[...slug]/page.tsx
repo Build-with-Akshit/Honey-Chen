@@ -1958,11 +1958,24 @@ function ReprintQRModal({
                     </span>
                   </div>
 
-                  <div
-                    id={`reprint-modal-qr-${serial}`}
-                    className="p-2.5 bg-white rounded-xl shadow-2xs border border-gray-100"
-                  >
-                    <QRCodeSVG value={qrUrl} size={115} level="M" />
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div
+                      id={`reprint-modal-qr-${serial}`}
+                      className="p-2.5 bg-white rounded-xl shadow-2xs border border-gray-100"
+                    >
+                      <QRCodeSVG value={qrUrl} size={115} level="M" />
+                    </div>
+
+                    <a
+                      href={`/trace/bottle/${encodeURIComponent(token)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer"
+                      title="View Consumer Passport"
+                    >
+                      <span>View Passport</span>
+                      <ExternalLink size={10} className="text-amber-700" />
+                    </a>
                   </div>
 
                   <div className="w-full bg-amber-50/80 rounded-xl p-2 text-center border border-amber-200/80 space-y-0.5">
@@ -2934,15 +2947,29 @@ function PackagedInventoryPage({
               </button>
             </div>
 
-            <div
-              id="single-bottle-qr-target"
-              className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 inline-block mx-auto"
-            >
-              <QRCodeSVG
-                value={`${typeof window !== "undefined" ? window.location.origin : ""}/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
-                size={160}
-                level="M"
-              />
+            <div className="flex flex-col items-center gap-2.5">
+              <div
+                id="single-bottle-qr-target"
+                className="p-4 bg-white rounded-2xl shadow-inner border border-gray-100 inline-block mx-auto"
+              >
+                <QRCodeSVG
+                  value={`${typeof window !== "undefined" ? window.location.origin : ""}/trace/bottle/${qrModalBottle.traceToken || qrModalBottle.id}`}
+                  size={160}
+                  level="M"
+                />
+              </div>
+
+              {/* Direct Provenance Passport Access Button */}
+              <a
+                href={`/trace/bottle/${encodeURIComponent(qrModalBottle.traceToken || qrModalBottle.id)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 active:scale-95 border border-amber-300 text-amber-900 text-xs font-semibold transition-all shadow-2xs hover:shadow-xs group cursor-pointer"
+                title="Open live consumer provenance passport in a new tab"
+              >
+                <span>Open Consumer Passport</span>
+                <ExternalLink size={12} className="text-amber-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </a>
             </div>
 
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs space-y-1">
@@ -2956,11 +2983,11 @@ function PackagedInventoryPage({
 
             <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 text-center space-y-1">
               <span className="text-[11px] font-bold text-amber-900 flex items-center justify-center gap-1">
-                <Lock size={12} className="text-amber-700" />
-                <span>Physical QR Scan Required</span>
+                <ShieldCheck size={12} className="text-amber-700" />
+                <span>Consumer Provenance Verification</span>
               </span>
               <p className="text-[10px] text-amber-800/80 leading-relaxed">
-                Direct dashboard access is disabled for tamper security. Scan this QR seal with a smartphone camera to view the consumer provenance passport.
+                Scan this tamper-evident QR seal with a smartphone camera or click above to inspect the live consumer provenance passport.
               </p>
             </div>
 
