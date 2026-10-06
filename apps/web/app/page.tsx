@@ -20,6 +20,7 @@ import AppIcon, { type IconKey } from "@/components/icons/AppIcon";
 import QRScannerWidget from "@/components/QRScannerWidget";
 import Footer from "@/components/Footer";
 import { ArrowRight, Store, Search } from "lucide-react";
+import { resolveTraceUrl } from "@/lib/trace-url-resolver";
 
 /** Journey strip (design.md §5.3 shape language; content.md §4.2 labels). */
 const JOURNEY: { icon: IconKey; key: string }[] = [
@@ -61,14 +62,10 @@ export default function Home() {
 
   const handleTraceSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    let id = batchInput.trim();
-    if (!id) return;
-    if (id.includes("/trace/")) {
-      id = id.split("/trace/")[1].split("?")[0].split("#")[0];
-    } else if (id.includes("/verify/")) {
-      id = id.split("/verify/")[1].split("?")[0].split("#")[0];
-    }
-    router.push(`/trace/bottle/${encodeURIComponent(id)}`);
+    const input = batchInput.trim();
+    if (!input) return;
+    const dest = resolveTraceUrl(input);
+    router.push(dest);
   };
 
   const header = (
@@ -210,12 +207,12 @@ export default function Home() {
           </div>
           <input
             type="text"
-            value={batchInput.toUpperCase()}
+            value={batchInput}
             onChange={(e) => setBatchInput(e.target.value)}
             placeholder={
               language === "hi"
-                ? "बैच नंबर लिखें (उदा. HC-2026-350525)"
-                : "Enter Batch ID (e.g. HC-2026-350525)"
+                ? "बैच ID, बॉटल कोड या QR लिंक लिखें (उदा. HC-2026-520115)"
+                : "Enter Batch ID, Bottle Code, or Link (e.g. HC-2026-520115)"
             }
             className="w-full pl-10 pr-28 py-3 bg-stone-50/70 hover:bg-white focus:bg-white border-2 border-amber-200/90 rounded-2xl text-xs sm:text-sm font-medium text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-amber-500 shadow-xs transition-all"
           />
@@ -424,13 +421,8 @@ export default function Home() {
                 showDemoBatches={true}
                 onScanSuccess={(scannedBatchId) => {
                   setScannerOpen(false);
-                  let id = scannedBatchId.trim();
-                  if (id.includes("/trace/")) {
-                    id = id.split("/trace/")[1].split("?")[0].split("#")[0];
-                  } else if (id.includes("/verify/")) {
-                    id = id.split("/verify/")[1].split("?")[0].split("#")[0];
-                  }
-                  router.push(`/trace/bottle/${encodeURIComponent(id)}`);
+                  const dest = resolveTraceUrl(scannedBatchId);
+                  router.push(dest);
                 }}
               />
             </div>

@@ -1,12 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import {
-  getOnChainBatch,
-  getOnChainHistory,
+  getOnChainFullBatch,
   verifyBatchHash,
   computeMetadataHash,
   getOnChainPackagingInfo,
-  verifyBottleUnitOnChain,
-  getBottleScanInfoOnChain,
 } from "@/lib/blockchain";
 import { prisma } from "@/lib/prisma";
 import { CONTRACT_ADDRESS } from "@/lib/contracts";
@@ -17,6 +14,28 @@ import { getPinataGatewayUrl } from "@/lib/pinata";
 import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+interface CachedTraceResponse {
+  payload: any;
+  cachedAt: number;
+  dbBatchId?: number | null;
+}
+
+// In-Memory Trace Cache (45s TTL for sub-10ms subsequent hits)
+const traceResponseCache = new Map<string, CachedTraceResponse>();
+const TRACE_CACHE_TTL_MS = 45_000;
+
+export function invalidateTraceCache(batchId?: string) {
+  if (batchId) {
+    for (const key of traceResponseCache.keys()) {
+      if (key.startsWith(`${batchId}:`)) {
+        traceResponseCache.delete(key);
+      }
+    }
+  } else {
+    traceResponseCache.clear();
+  }
+}
 
 export async function GET(
   request: Request,
@@ -35,7 +54,7 @@ export async function GET(
     let targetBottleSerial: string | null = null;
     let isEncryptedToken = false;
 
-    // ── Anti-Enumeration & Token Validation ──
+    // ── Anti-Enumeration & Fast Token/Batch Resolution ──
     if (rawParam.startsWith("t_")) {
       const tokenResolution = resolveTraceToken(rawParam);
       if (!tokenResolution.valid || !tokenResolution.batchId) {
@@ -50,11 +69,11 @@ export async function GET(
       targetBatchId = tokenResolution.batchId;
       targetBottleSerial = tokenResolution.serial || url.searchParams.get("j") || null;
       isEncryptedToken = true;
-    } else {
+    } else if (rawParam.length >= 32 && /^[0-9a-fA-F]+$/.test(rawParam)) {
       // Check if it's a database-anchored individual bottle trace token
       const matchedBottle = await prisma.bottleUnit.findFirst({
         where: { traceToken: rawParam },
-        include: { batch: true },
+        select: { serial: true, batch: { select: { batchId: true } } },
       });
 
       if (matchedBottle) {
@@ -62,74 +81,16 @@ export async function GET(
         targetBottleSerial = matchedBottle.serial;
         isEncryptedToken = true;
       } else {
-        // Direct Batch ID provided (e.g. HC-2026-618221) for bulk industrial drum traceability
         targetBatchId = rawParam;
         targetBottleSerial = url.searchParams.get("j") || null;
       }
+    } else {
+      // Direct Batch ID provided (e.g. HC-2026-520115) for bulk industrial drum traceability
+      targetBatchId = rawParam;
+      targetBottleSerial = url.searchParams.get("j") || null;
     }
 
-    // 1. Fetch complete metadata from database
-    const dbBatch = await prisma.honeyBatch.findFirst({
-      where: { batchId: targetBatchId },
-      include: {
-        beekeeper: true,
-        hive: {
-          include: {
-            cluster: true,
-            sensorReadings: {
-              orderBy: { timestamp: "desc" },
-              take: 1,
-            },
-          },
-        },
-        hives: { include: { hive: { include: { cluster: true } } } },
-        events: {
-          include: { actor: true },
-          orderBy: { timestamp: "asc" },
-        },
-        qualityTests: {
-          include: { lab: true },
-          orderBy: { testedAt: "desc" },
-        },
-        bottleUnits: {
-          include: {
-            currentOwner: { select: { id: true, name: true, role: true } },
-            custodyEvents: {
-              include: {
-                fromUser: { select: { id: true, name: true, role: true } },
-                toUser: { select: { id: true, name: true, role: true } },
-              },
-              orderBy: { timestamp: "asc" },
-            },
-          },
-          orderBy: { serial: "asc" },
-        },
-      },
-    });
-
-    // 2. Fetch on-chain smart contract data
-    let onChainBatch: any = null;
-    let onChainHistory: any[] = [];
-    let onChainVerified = false;
-
-    try {
-      onChainBatch = await getOnChainBatch(targetBatchId);
-      if (onChainBatch) {
-        onChainHistory = await getOnChainHistory(targetBatchId);
-        onChainVerified = true;
-      }
-    } catch (e) {
-      console.warn("Could not fetch on-chain batch directly:", e);
-    }
-
-    if (!dbBatch && !onChainBatch) {
-      return NextResponse.json(
-        { error: "Batch not found in HoneyChain registry or blockchain" },
-        { status: 404 }
-      );
-    }
-
-    // 3. QR Scan Tracking & Anti-Counterfeit (Excessive scan velocity detection)
+    // ── Telemetry Metadata (Resolved directly from headers) ──
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
     const userAgent = request.headers.get("user-agent") || "unknown";
     const city = request.headers.get("x-vercel-ip-city");
@@ -163,104 +124,224 @@ export async function GET(
       location = "Localhost (Dev Scan)";
     }
 
-    let anomalyWarning = false;
-    let anomalyReason: string | null = null;
+    // ── In-Memory Response Cache Check ──
+    const isRefreshRequested =
+      url.searchParams.get("refresh") === "true" ||
+      request.headers.get("cache-control")?.includes("no-cache") ||
+      false;
+    const cacheKey = `${targetBatchId}:${targetBottleSerial || ""}`;
 
-    if (dbBatch) {
-      try {
-        await prisma.qRScan.create({
-          data: {
-            batchId: dbBatch.id,
-            ipAddress: ip,
-            userAgent: userAgent,
-            location: location,
-          },
-        });
-
-        const recentScans = await prisma.qRScan.findMany({
-          where: {
-            batchId: dbBatch.id,
-            scannedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-          },
-          select: { ipAddress: true, location: true, scannedAt: true },
-          orderBy: { scannedAt: "desc" },
-          take: 20,
-        });
-
-        const uniqueIps = new Set(recentScans.map((s) => s.ipAddress));
-        if (uniqueIps.size > 5) {
-          anomalyWarning = true;
-          anomalyReason = `High scan velocity detected: scanned from ${uniqueIps.size} distinct IP locations within 24 hours.`;
-        } else if (recentScans.length > 25) {
-          anomalyWarning = true;
-          anomalyReason = `Abnormally high scan frequency (${recentScans.length} scans in 24 hours). Possible label duplicate.`;
+    if (!isRefreshRequested) {
+      const cached = traceResponseCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAt < TRACE_CACHE_TTL_MS) {
+        if (cached.dbBatchId) {
+          after(async () => {
+            try {
+              await prisma.qRScan.create({
+                data: {
+                  batchId: cached.dbBatchId!,
+                  ipAddress: ip,
+                  userAgent: userAgent,
+                  location: location,
+                },
+              });
+            } catch (bgScanErr) {
+              console.warn("Background cached scan recording error:", bgScanErr);
+            }
+          });
         }
-      } catch (scanErr) {
-        console.warn("Scan recording error:", scanErr);
+        return NextResponse.json(cached.payload);
       }
     }
 
-    // 4. Serialized Bottle Unit Check
+    // ── 1 & 2. Concurrent DB Metadata + On-Chain Smart Contract Execution ──
+    const [dbBatch, fullOnChain] = await Promise.all([
+      prisma.honeyBatch.findUnique({
+        where: { batchId: targetBatchId },
+        select: {
+          id: true,
+          batchId: true,
+          hashVersion: true,
+          honeyType: true,
+          quantity: true,
+          harvestDate: true,
+          location: true,
+          notes: true,
+          metadataHash: true,
+          blockchainTx: true,
+          status: true,
+          createdAt: true,
+          beekeeper: {
+            select: {
+              name: true,
+              isVerified: true,
+            },
+          },
+          hive: {
+            select: {
+              hiveCode: true,
+              location: true,
+              cluster: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          },
+          hives: {
+            select: {
+              hive: {
+                select: {
+                  hiveCode: true,
+                },
+              },
+            },
+          },
+          events: {
+            select: {
+              stage: true,
+              location: true,
+              notes: true,
+              timestamp: true,
+              actor: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+            orderBy: { timestamp: "asc" },
+          },
+          qualityTests: {
+            select: {
+              result: true,
+              testedAt: true,
+              moisture: true,
+              hfmContent: true,
+              fructose: true,
+              glucose: true,
+              sucrose: true,
+              reportUrl: true,
+              reportHash: true,
+              lab: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+            orderBy: { testedAt: "desc" },
+          },
+          bottleUnits: {
+            select: {
+              id: true,
+              serial: true,
+              status: true,
+              scannedCount: true,
+              leafHash: true,
+              lastScannedAt: true,
+              currentOwner: {
+                select: {
+                  name: true,
+                  role: true,
+                },
+              },
+            },
+            orderBy: { serial: "asc" },
+          },
+        },
+      }),
+      getOnChainFullBatch(targetBatchId).catch((e) => {
+        console.warn("Could not fetch on-chain batch directly:", e);
+        return { batch: null, history: [], packaging: null };
+      }),
+    ]);
+
+    const onChainBatch = fullOnChain.batch;
+    const onChainHistory = fullOnChain.history || [];
+    const packagingInfo = fullOnChain.packaging?.isPackaged ? fullOnChain.packaging : null;
+    const onChainVerified = Boolean(onChainBatch);
+
+    if (!dbBatch && !onChainBatch) {
+      return NextResponse.json(
+        { error: "Batch not found in HoneyChain registry or blockchain" },
+        { status: 404 }
+      );
+    }
+
+    let anomalyWarning = false;
+    let anomalyReason: string | null = null;
+    let matchedBottleId: number | null = null;
+    let updatedScannedCount: number = 0;
+
+    // ── 3. Serialized Bottle Unit Check (In-memory lookup) ──
     let jarCheck: any = null;
 
     if (targetBottleSerial && dbBatch) {
-      try {
-        const cleanSerial = targetBottleSerial.trim().padStart(4, "0");
-        const bottle = await prisma.bottleUnit.findUnique({
-          where: { batchId_serial: { batchId: dbBatch.id, serial: cleanSerial } },
-        });
+      const cleanSerial = targetBottleSerial.trim().padStart(4, "0");
+      const bottle = (dbBatch.bottleUnits || []).find((b) => b.serial === cleanSerial);
 
-        if (!bottle) {
-          jarCheck = {
-            serial: cleanSerial,
-            status: "INVALID",
-            message: "Unit serial number not found in this batch.",
-          };
+      if (!bottle) {
+        jarCheck = {
+          serial: cleanSerial,
+          status: "INVALID",
+          message: "Unit serial number not found in this batch.",
+        };
+        anomalyWarning = true;
+        anomalyReason = "Bottle unit serial number is not registered for this batch.";
+      } else {
+        matchedBottleId = bottle.id;
+        updatedScannedCount = bottle.scannedCount + 1;
+        const isHighScan = updatedScannedCount > 3;
+        if (isHighScan) {
           anomalyWarning = true;
-          anomalyReason = "Bottle unit serial number is not registered for this batch.";
-        } else {
-          const newCount = bottle.scannedCount + 1;
-          await prisma.bottleUnit.update({
-            where: { id: bottle.id },
-            data: { scannedCount: newCount, lastScannedAt: new Date() },
-          });
-          const isHighScan = newCount > 3;
-          if (isHighScan) {
-            anomalyWarning = true;
-            anomalyReason = `This individual bottle code has been scanned ${newCount} times. Suspected duplicate QR sticker.`;
-          }
-          jarCheck = {
-            serial: cleanSerial,
-            status: newCount === 1 ? "OK" : isHighScan ? "CLONE_SUSPECTED" : "RESCAN",
-            scannedCount: newCount,
-            message:
-              newCount === 1
-                ? "First time opened! Factory tamper-seal genuine."
-                : isHighScan
-                  ? `Previously scanned ${newCount - 1} times across different devices. Potential duplicate.`
-                  : `Previously verified ${newCount - 1} times.`,
-          };
+          anomalyReason = `This individual bottle code has been scanned ${updatedScannedCount} times. Suspected duplicate QR sticker.`;
         }
-      } catch (jarErr) {
-        console.warn("Jar check error:", jarErr);
+        jarCheck = {
+          serial: cleanSerial,
+          status: updatedScannedCount === 1 ? "OK" : isHighScan ? "CLONE_SUSPECTED" : "RESCAN",
+          scannedCount: updatedScannedCount,
+          message:
+            updatedScannedCount === 1
+              ? "First time opened! Factory tamper-seal genuine."
+              : isHighScan
+                ? `Previously scanned ${updatedScannedCount - 1} times across different devices. Potential duplicate.`
+                : `Previously verified ${updatedScannedCount - 1} times.`,
+        };
       }
     }
 
-    // 5. Packaging info from smart contract
-    let packagingInfo: any = null;
-    try {
-      const pkgInfo = await getOnChainPackagingInfo(targetBatchId);
-      if (pkgInfo?.isPackaged) {
-        packagingInfo = {
-          totalUnits: pkgInfo.totalUnits,
-          unitWeightGrams: pkgInfo.unitWeightGrams,
-          packagingTimestamp: pkgInfo.packagingTimestamp,
-          isPackaged: pkgInfo.isPackaged,
-        };
-      }
-    } catch { }
+    // ── 4. Non-blocking Asynchronous Scan Recording & Counter Persistence ──
+    if (dbBatch) {
+      after(async () => {
+        try {
+          const ops: Promise<any>[] = [
+            prisma.qRScan.create({
+              data: {
+                batchId: dbBatch.id,
+                ipAddress: ip,
+                userAgent: userAgent,
+                location: location,
+              },
+            }),
+          ];
+          if (matchedBottleId && updatedScannedCount > 0) {
+            ops.push(
+              prisma.bottleUnit.update({
+                where: { id: matchedBottleId },
+                data: {
+                  scannedCount: updatedScannedCount,
+                  lastScannedAt: new Date(),
+                },
+              })
+            );
+          }
+          await Promise.all(ops);
+        } catch (scanErr) {
+          console.warn("Background scan recording error:", scanErr);
+        }
+      });
+    }
 
-    // 6. Verification Verdict & Trust Score Calculation
+    // ── 5. Verification Verdict & Trust Score Calculation ──
     const hiveCodes =
       dbBatch?.hives && dbBatch.hives.length > 0
         ? dbBatch.hives.map((bh) => bh.hive.hiveCode)
@@ -285,11 +366,15 @@ export async function GET(
     let hashMatch = false;
     if (onChainBatch) {
       if (currentDataHash) {
-        try {
-          const verifyResult = await verifyBatchHash(targetBatchId, currentDataHash);
-          hashMatch = verifyResult.verified;
-        } catch {
-          hashMatch = onChainBatch.metadataHash?.toLowerCase() === currentDataHash.toLowerCase();
+        if (onChainBatch.metadataHash && onChainBatch.metadataHash.toLowerCase() === currentDataHash.toLowerCase()) {
+          hashMatch = true;
+        } else {
+          try {
+            const verifyResult = await verifyBatchHash(targetBatchId, currentDataHash);
+            hashMatch = verifyResult.verified;
+          } catch {
+            hashMatch = onChainBatch.metadataHash?.toLowerCase() === currentDataHash.toLowerCase();
+          }
         }
       } else {
         // Batch is anchored on Sepolia blockchain
@@ -834,7 +919,7 @@ export async function GET(
         : 500);
 
     // Build Bulk Drum Payload
-    return NextResponse.json({
+    const payload = {
       isDrumTrace: true,
       entityType: "BULK_INDUSTRIAL_DRUM",
       isPackaged,
@@ -917,7 +1002,16 @@ export async function GET(
       jarCheck,
       scannedLocation: location,
       scanCoords,
+    };
+
+    // Cache the verified response for instantaneous repeated lookups
+    traceResponseCache.set(cacheKey, {
+      payload,
+      cachedAt: Date.now(),
+      dbBatchId: dbBatch?.id ?? null,
     });
+
+    return NextResponse.json(payload);
   } catch (error: any) {
     console.error("Trace API Error:", error);
     return NextResponse.json(

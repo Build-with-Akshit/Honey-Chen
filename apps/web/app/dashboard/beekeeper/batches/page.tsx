@@ -968,7 +968,7 @@ export default function BeekeeperBatchesPage() {
                 <div>
                   <h2 className="text-base font-bold text-gray-900">KVIC Bulk Transit Drum Tag</h2>
                   <p className="text-[11px] text-gray-500">
-                    Official Raw Honey Gate Pass • SIH PS 26021
+                    Official Raw Honey Gate Pass • Digital Chain of Custody
                   </p>
                 </div>
               </div>
@@ -1007,6 +1007,19 @@ export default function BeekeeperBatchesPage() {
                       excavate: true,
                     }}
                   />
+                </div>
+
+                {/* Trace Batch Direct Action */}
+                <div className="flex justify-center print:hidden">
+                  <Link
+                    href={`/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs hover:shadow hover:scale-105 cursor-pointer"
+                  >
+                    <span>Trace Batch</span>
+                    <ExternalLink size={12} />
+                  </Link>
                 </div>
 
                 <div>

@@ -324,11 +324,10 @@ export default function MarketplaceClient({
                 setSelectedFlora("ALL");
                 setSearchQuery("");
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${
-                activeCategory === "ALL"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${activeCategory === "ALL"
                   ? "bg-amber-500 text-gray-950 shadow-xs"
                   : "text-gray-200 hover:text-white hover:bg-white/10"
-              }`}
+                }`}
             >
               <Layers className="w-3.5 h-3.5" />
               <span>All Products &amp; Batches ({initialBatches.length})</span>
@@ -337,11 +336,10 @@ export default function MarketplaceClient({
             <button
               type="button"
               onClick={() => setActiveCategory("BOTTLES")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${
-                activeCategory === "BOTTLES"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${activeCategory === "BOTTLES"
                   ? "bg-amber-500 text-gray-950 shadow-xs"
                   : "text-gray-200 hover:text-white hover:bg-white/10"
-              }`}
+                }`}
             >
               <span>🍾 Traceable Bottles</span>
               <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full font-black">
@@ -352,11 +350,10 @@ export default function MarketplaceClient({
             <button
               type="button"
               onClick={() => setActiveCategory("BATCHES")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${
-                activeCategory === "BATCHES"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${activeCategory === "BATCHES"
                   ? "bg-amber-500 text-gray-950 shadow-xs"
                   : "text-gray-200 hover:text-white hover:bg-white/10"
-              }`}
+                }`}
             >
               <span>🍯 Packaged Lots</span>
               <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">
@@ -368,11 +365,10 @@ export default function MarketplaceClient({
               <button
                 type="button"
                 onClick={() => setActiveCategory("WHOLESALE")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${
-                  activeCategory === "WHOLESALE"
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-bold ${activeCategory === "WHOLESALE"
                     ? "bg-amber-500 text-gray-950 shadow-xs"
                     : "text-gray-200 hover:text-white hover:bg-white/10"
-                }`}
+                  }`}
               >
                 <span>📦 Wholesale Lots</span>
                 <span className="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">
@@ -388,11 +384,10 @@ export default function MarketplaceClient({
                 onClick={() => {
                   setSelectedFlora(selectedFlora === f ? "ALL" : f);
                 }}
-                className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${
-                  selectedFlora === f
+                className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs transition-colors ${selectedFlora === f
                     ? "bg-amber-400 text-gray-950 font-bold"
                     : "text-gray-300 hover:text-white hover:bg-white/10"
-                }`}
+                  }`}
               >
                 <Sparkles className="w-3 h-3 text-amber-300" />
                 <span>{f}</span>
@@ -520,11 +515,10 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setActiveCategory("ALL")}
-                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${
-                      activeCategory === "ALL"
+                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${activeCategory === "ALL"
                         ? "bg-amber-100 text-amber-950 font-bold"
                         : "text-gray-700 hover:bg-gray-50"
-                    }`}
+                      }`}
                   >
                     <span>All Products &amp; Batches</span>
                     <span className="text-gray-400 text-[11px] font-mono">{initialBatches.length}</span>
@@ -533,11 +527,10 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setActiveCategory("BOTTLES")}
-                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${
-                      activeCategory === "BOTTLES"
+                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${activeCategory === "BOTTLES"
                         ? "bg-amber-100 text-amber-950 font-bold"
                         : "text-gray-700 hover:bg-gray-50"
-                    }`}
+                      }`}
                   >
                     <span className="flex items-center gap-1.5">
                       <span>🍾 Traceable Bottles</span>
@@ -550,11 +543,10 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setActiveCategory("BATCHES")}
-                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${
-                      activeCategory === "BATCHES"
+                    className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${activeCategory === "BATCHES"
                         ? "bg-amber-100 text-amber-950 font-bold"
                         : "text-gray-700 hover:bg-gray-50"
-                    }`}
+                      }`}
                   >
                     <span>🍯 Packaged Lots</span>
                     <span className="text-gray-400 text-[11px] font-mono">{retailBatchesCount}</span>
@@ -564,11 +556,10 @@ export default function MarketplaceClient({
                     <button
                       type="button"
                       onClick={() => setActiveCategory("WHOLESALE")}
-                      className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${
-                        activeCategory === "WHOLESALE"
+                      className={`w-full text-left py-1.5 px-2 rounded-lg font-medium transition-colors flex items-center justify-between ${activeCategory === "WHOLESALE"
                           ? "bg-amber-100 text-amber-950 font-bold"
                           : "text-gray-700 hover:bg-gray-50"
-                      }`}
+                        }`}
                     >
                       <span>Wholesale Depots (Bulk)</span>
                       <span className="text-gray-400 text-[11px] font-mono">{wholesaleCount}</span>
@@ -585,11 +576,10 @@ export default function MarketplaceClient({
                     <button
                       type="button"
                       onClick={() => setSelectedFlora("ALL")}
-                      className={`w-full text-left py-1 px-2 rounded font-medium transition-colors ${
-                        selectedFlora === "ALL"
+                      className={`w-full text-left py-1 px-2 rounded font-medium transition-colors ${selectedFlora === "ALL"
                           ? "bg-amber-100 text-amber-950 font-bold"
                           : "text-gray-700 hover:bg-gray-50"
-                      }`}
+                        }`}
                     >
                       All Varieties
                     </button>
@@ -598,11 +588,10 @@ export default function MarketplaceClient({
                         key={f}
                         type="button"
                         onClick={() => setSelectedFlora(f)}
-                        className={`w-full text-left py-1 px-2 rounded font-medium transition-colors flex items-center gap-1.5 ${
-                          selectedFlora === f
+                        className={`w-full text-left py-1 px-2 rounded font-medium transition-colors flex items-center gap-1.5 ${selectedFlora === f
                             ? "bg-amber-100 text-amber-950 font-bold"
                             : "text-gray-700 hover:bg-gray-50"
-                        }`}
+                          }`}
                       >
                         <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
                         <span className="truncate">{f}</span>
@@ -681,11 +670,10 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setViewMode("GRID")}
-                    className={`p-1.5 rounded transition-colors cursor-pointer ${
-                      viewMode === "GRID"
+                    className={`p-1.5 rounded transition-colors cursor-pointer ${viewMode === "GRID"
                         ? "bg-white text-gray-900 shadow-2xs"
                         : "text-gray-500 hover:text-gray-900"
-                    }`}
+                      }`}
                     title="Grid View"
                     aria-label="Grid View"
                   >
@@ -694,11 +682,10 @@ export default function MarketplaceClient({
                   <button
                     type="button"
                     onClick={() => setViewMode("LIST")}
-                    className={`p-1.5 rounded transition-colors cursor-pointer ${
-                      viewMode === "LIST"
+                    className={`p-1.5 rounded transition-colors cursor-pointer ${viewMode === "LIST"
                         ? "bg-white text-gray-900 shadow-2xs"
                         : "text-gray-500 hover:text-gray-900"
-                    }`}
+                      }`}
                     title="Detailed List View"
                     aria-label="Detailed List View"
                   >
@@ -775,9 +762,8 @@ export default function MarketplaceClient({
                       <div
                         key={bottleKey}
                         onClick={() => setSelectedBottleForModal(bottle)}
-                        className={`bg-white rounded-2xl border border-gray-200/90 hover:border-amber-400 hover:shadow-lg transition-all duration-200 overflow-hidden group p-4 flex flex-col justify-between cursor-pointer ${
-                          viewMode === "LIST" ? "md:flex-row md:items-center gap-5" : ""
-                        }`}
+                        className={`bg-white rounded-2xl border border-gray-200/90 hover:border-amber-400 hover:shadow-lg transition-all duration-200 overflow-hidden group p-4 flex flex-col justify-between cursor-pointer ${viewMode === "LIST" ? "md:flex-row md:items-center gap-5" : ""
+                          }`}
                       >
                         {/* Top / Image Area */}
                         <div>
@@ -789,13 +775,12 @@ export default function MarketplaceClient({
                             </span>
 
                             <span
-                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider uppercase flex items-center gap-1 ${
-                                isCustody
+                              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md tracking-wider uppercase flex items-center gap-1 ${isCustody
                                   ? "bg-amber-100 text-amber-900 border border-amber-300"
                                   : isMinted
-                                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                                  : "bg-gray-100 text-gray-700 border border-gray-300"
-                              }`}
+                                    ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                                    : "bg-gray-100 text-gray-700 border border-gray-300"
+                                }`}
                             >
                               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                               <span>{bottle.status || "MINTED"}</span>
@@ -804,9 +789,8 @@ export default function MarketplaceClient({
 
                           {/* Image */}
                           <div
-                            className={`relative bg-gradient-to-b from-amber-50/30 to-amber-100/20 rounded-xl overflow-hidden flex items-center justify-center p-3 border border-amber-100/60 group-hover:bg-amber-50/40 transition-colors ${
-                              viewMode === "LIST" ? "w-full md:w-48 h-44 shrink-0" : "w-full h-48"
-                            }`}
+                            className={`relative bg-gradient-to-b from-amber-50/30 to-amber-100/20 rounded-xl overflow-hidden flex items-center justify-center p-3 border border-amber-100/60 group-hover:bg-amber-50/40 transition-colors ${viewMode === "LIST" ? "w-full md:w-48 h-44 shrink-0" : "w-full h-48"
+                              }`}
                           >
                             <Image
                               src={bottle.imageUrl || "/products/multiflora.jpg"}
@@ -943,20 +927,18 @@ export default function MarketplaceClient({
                       <div
                         key={item.id}
                         onClick={() => setSelectedBatchForModal(item)}
-                        className={`bg-white rounded-2xl border border-gray-200/90 hover:border-amber-400 hover:shadow-lg transition-all duration-200 overflow-hidden group p-4 flex flex-col justify-between cursor-pointer ${
-                          viewMode === "LIST" ? "md:flex-row md:items-center gap-6" : ""
-                        }`}
+                        className={`bg-white rounded-2xl border border-gray-200/90 hover:border-amber-400 hover:shadow-lg transition-all duration-200 overflow-hidden group p-4 flex flex-col justify-between cursor-pointer ${viewMode === "LIST" ? "md:flex-row md:items-center gap-6" : ""
+                          }`}
                       >
                         {/* Upper Content Area */}
                         <div>
                           {/* Top Badges */}
                           <div className="flex items-center justify-between gap-2 mb-2.5">
                             <span
-                              className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-md tracking-wide uppercase flex items-center gap-1 ${
-                                isRetailer
+                              className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-md tracking-wide uppercase flex items-center gap-1 ${isRetailer
                                   ? "bg-emerald-600 text-white"
                                   : "bg-amber-700 text-white"
-                              }`}
+                                }`}
                             >
                               {isRetailer ? <Store className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
                               <span>{isRetailer ? "Retail Honey Product" : "Wholesale Bulk Stock"}</span>
@@ -970,9 +952,8 @@ export default function MarketplaceClient({
 
                           {/* Product Image Container */}
                           <div
-                            className={`relative bg-gradient-to-b from-amber-50/30 to-amber-100/20 rounded-xl overflow-hidden flex items-center justify-center p-3 border border-amber-100/60 group-hover:bg-amber-50/40 transition-colors ${
-                              viewMode === "LIST" ? "w-full md:w-56 h-48 shrink-0" : "w-full h-48 sm:h-52"
-                            }`}
+                            className={`relative bg-gradient-to-b from-amber-50/30 to-amber-100/20 rounded-xl overflow-hidden flex items-center justify-center p-3 border border-amber-100/60 group-hover:bg-amber-50/40 transition-colors ${viewMode === "LIST" ? "w-full md:w-56 h-48 shrink-0" : "w-full h-48 sm:h-52"
+                              }`}
                           >
                             <Image
                               src={item.imageUrl || "/products/multiflora.jpg"}

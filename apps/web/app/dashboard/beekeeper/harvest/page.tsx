@@ -2052,7 +2052,7 @@ export default function BeekeeperHarvestPage() {
                   HoneyChain™ Provenance Network
                 </h1>
                 <p className="text-[10px] font-bold tracking-widest text-amber-800 uppercase">
-                  Decentralized Apiculture Traceability Protocol • SIH PS 26021
+                  Decentralized Apiculture Traceability Protocol • Digital Chain of Custody
                 </p>
               </div>
             </div>

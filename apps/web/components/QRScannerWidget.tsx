@@ -14,6 +14,7 @@ import jsQR from "jsqr";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/context/LanguageContext";
 import AppIcon from "@/components/icons/AppIcon";
+import { resolveTraceUrl } from "@/lib/trace-url-resolver";
 
 export interface QRScannerWidgetProps {
   defaultOpen?: boolean;
@@ -96,41 +97,14 @@ export default function QRScannerWidget({
     stopCamera();
     setScanning(false);
 
-    let batchId = decodedText.trim();
-    let queryParams = "";
-    let isTraceUrl = false;
-    if (decodedText.includes("/verify/")) {
-      const parts = decodedText.split("/verify/")[1].split("#")[0];
-      const qIdx = parts.indexOf("?");
-      if (qIdx !== -1) {
-        batchId = parts.substring(0, qIdx);
-        queryParams = parts.substring(qIdx);
-      } else {
-        batchId = parts;
-      }
-      if (onScanSuccess) {
-        onScanSuccess(batchId);
-      } else {
-        router.push(`/verify/${encodeURIComponent(batchId)}${queryParams}`);
-      }
+    const trimmed = decodedText.trim();
+    if (onScanSuccess) {
+      onScanSuccess(trimmed);
       return;
-    } else if (decodedText.includes("/trace/")) {
-      const parts = decodedText.split("/trace/")[1].split("#")[0];
-      const qIdx = parts.indexOf("?");
-      if (qIdx !== -1) {
-        batchId = parts.substring(0, qIdx);
-        queryParams = parts.substring(qIdx);
-      } else {
-        batchId = parts;
-      }
-      isTraceUrl = true;
     }
 
-    if (onScanSuccess) {
-      onScanSuccess(batchId);
-    } else {
-      router.push(`/trace/bottle/${encodeURIComponent(batchId)}${queryParams}`);
-    }
+    const dest = resolveTraceUrl(trimmed);
+    router.push(dest);
   };
 
   const submitManual = (e: React.FormEvent) => {

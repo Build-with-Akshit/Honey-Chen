@@ -386,104 +386,6 @@ export default function StakeholderVerifyPage() {
           </div>
         </section>
 
-        {/* ── Cryptographic Evidence Panel ── */}
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Keccak-256 Hash Verification */}
-          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Database size={16} className="text-amber-600" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-stone-900">
-                  Keccak-256 Metadata Anchor
-                </h3>
-              </div>
-              <span
-                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${cryptography.hashMatch
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
-                  : "bg-rose-50 text-rose-800 border border-rose-300"
-                  }`}
-              >
-                {cryptography.hashMatch ? "VERIFIED MATCH" : "TAMPER ALERT"}
-              </span>
-            </div>
-
-            <div className="space-y-2 text-xs font-mono">
-              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
-                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
-                  <span>Computed Hash (Database State)</span>
-                  <button
-                    onClick={() => copyToClipboard(cryptography.computedKeccak256, "computed")}
-                    className="hover:text-amber-700 cursor-pointer"
-                  >
-                    {copiedHash === "computed" ? "Copied!" : <Copy size={11} />}
-                  </button>
-                </div>
-                <div className="text-[11px] text-stone-700 break-all">{cryptography.computedKeccak256 || "—"}</div>
-              </div>
-
-              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
-                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
-                  <span>On-Chain Stored Hash (Sepolia Contract)</span>
-                  <button
-                    onClick={() => copyToClipboard(cryptography.onChainMetadataHash, "onchain")}
-                    className="hover:text-amber-700 cursor-pointer"
-                  >
-                    {copiedHash === "onchain" ? "Copied!" : <Copy size={11} />}
-                  </button>
-                </div>
-                <div className="text-[11px] text-amber-800 break-all font-semibold">{cryptography.onChainMetadataHash || "—"}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Merkle Root & Packaging Proof */}
-          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Layers size={16} className="text-amber-600" />
-                <h3 className="text-xs font-black uppercase tracking-wider text-stone-900">
-                  Merkle Tree Packaging Root
-                </h3>
-              </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
-                {cryptography.packagingInfo?.isPackaged ? "SEALED ON-CHAIN" : "PRE-PACKAGING"}
-              </span>
-            </div>
-
-            <div className="space-y-2 text-xs font-mono">
-              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
-                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
-                  <span>Merkle Root Hash</span>
-                  {cryptography.merkleRoot && (
-                    <button
-                      onClick={() => copyToClipboard(cryptography.merkleRoot, "merkle")}
-                      className="hover:text-amber-700 cursor-pointer"
-                    >
-                      {copiedHash === "merkle" ? "Copied!" : <Copy size={11} />}
-                    </button>
-                  )}
-                </div>
-                <div className="text-[11px] text-blue-900 break-all font-semibold">{cryptography.merkleRoot || "Not packaged yet"}</div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
-                  <span className="text-[10px] text-stone-500 block">Total Packaged Units</span>
-                  <span className="font-bold text-stone-900 mt-0.5 block">
-                    {cryptography.packagingInfo?.totalUnits ? `${cryptography.packagingInfo.totalUnits} jars` : "—"}
-                  </span>
-                </div>
-                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
-                  <span className="text-[10px] text-stone-500 block">Unit Weight</span>
-                  <span className="font-bold text-stone-900 mt-0.5 block">
-                    {cryptography.packagingInfo?.unitWeightGrams ? `${cryptography.packagingInfo.unitWeightGrams} g` : "—"}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* ── Uncollapsed Blockchain Lifecycle (Core Requirement) ── */}
         <section className="bg-white border border-amber-200/80 rounded-3xl p-5 sm:p-7 space-y-6 shadow-xs">
           <div className="flex items-center justify-between">
@@ -641,6 +543,104 @@ export default function StakeholderVerifyPage() {
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* ── Cryptographic Evidence Panel ── */}
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Keccak-256 Hash Verification */}
+          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Database size={16} className="text-amber-600" />
+                <h3 className="text-xs font-black uppercase tracking-wider text-stone-900">
+                  Keccak-256 Metadata Anchor
+                </h3>
+              </div>
+              <span
+                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${cryptography.hashMatch
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
+                  : "bg-rose-50 text-rose-800 border border-rose-300"
+                  }`}
+              >
+                {cryptography.hashMatch ? "VERIFIED MATCH" : "TAMPER ALERT"}
+              </span>
+            </div>
+
+            <div className="space-y-2 text-xs font-mono">
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
+                  <span>Computed Hash (Database State)</span>
+                  <button
+                    onClick={() => copyToClipboard(cryptography.computedKeccak256, "computed")}
+                    className="hover:text-amber-700 cursor-pointer"
+                  >
+                    {copiedHash === "computed" ? "Copied!" : <Copy size={11} />}
+                  </button>
+                </div>
+                <div className="text-[11px] text-stone-700 break-all">{cryptography.computedKeccak256 || "—"}</div>
+              </div>
+
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
+                  <span>On-Chain Stored Hash (Sepolia Contract)</span>
+                  <button
+                    onClick={() => copyToClipboard(cryptography.onChainMetadataHash, "onchain")}
+                    className="hover:text-amber-700 cursor-pointer"
+                  >
+                    {copiedHash === "onchain" ? "Copied!" : <Copy size={11} />}
+                  </button>
+                </div>
+                <div className="text-[11px] text-amber-800 break-all font-semibold">{cryptography.onChainMetadataHash || "—"}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Merkle Root & Packaging Proof */}
+          <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Layers size={16} className="text-amber-600" />
+                <h3 className="text-xs font-black uppercase tracking-wider text-stone-900">
+                  Merkle Tree Packaging Root
+                </h3>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
+                {cryptography.packagingInfo?.isPackaged ? "SEALED ON-CHAIN" : "PRE-PACKAGING"}
+              </span>
+            </div>
+
+            <div className="space-y-2 text-xs font-mono">
+              <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="flex items-center justify-between text-[10px] text-stone-500 mb-1">
+                  <span>Merkle Root Hash</span>
+                  {cryptography.merkleRoot && (
+                    <button
+                      onClick={() => copyToClipboard(cryptography.merkleRoot, "merkle")}
+                      className="hover:text-amber-700 cursor-pointer"
+                    >
+                      {copiedHash === "merkle" ? "Copied!" : <Copy size={11} />}
+                    </button>
+                  )}
+                </div>
+                <div className="text-[11px] text-blue-900 break-all font-semibold">{cryptography.merkleRoot || "Not packaged yet"}</div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <span className="text-[10px] text-stone-500 block">Total Packaged Units</span>
+                  <span className="font-bold text-stone-900 mt-0.5 block">
+                    {cryptography.packagingInfo?.totalUnits ? `${cryptography.packagingInfo.totalUnits} jars` : "—"}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-stone-50 rounded-xl border border-stone-200">
+                  <span className="text-[10px] text-stone-500 block">Unit Weight</span>
+                  <span className="font-bold text-stone-900 mt-0.5 block">
+                    {cryptography.packagingInfo?.unitWeightGrams ? `${cryptography.packagingInfo.unitWeightGrams} g` : "—"}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
