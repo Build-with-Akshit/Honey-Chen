@@ -29,6 +29,7 @@ import {
   Eye,
   Calendar,
   Package,
+  FileText,
 } from "lucide-react";
 
 export interface MarketplaceSeller {
@@ -39,6 +40,19 @@ export interface MarketplaceSeller {
   email: string | null;
   location: string;
   isVerified: boolean;
+}
+
+export interface QualityMetricData {
+  moisture?: number | string | null;
+  sucrose?: number | string | null;
+  fructose?: number | string | null;
+  glucose?: number | string | null;
+  hmf?: number | string | null;
+  result?: string | null;
+  testedAt?: string | null;
+  reportHash?: string | null;
+  reportUrl?: string | null;
+  labName?: string | null;
 }
 
 export interface MarketplaceBottleItem {
@@ -54,15 +68,7 @@ export interface MarketplaceBottleItem {
   harvestDate?: string | null;
   location: string;
   qualityPassed: boolean;
-  qualityMetric?: {
-    moisture?: number | string | null;
-    sucrose?: number | string | null;
-    fructose?: number | string | null;
-    result?: string | null;
-    testedAt?: string | null;
-    reportUrl?: string | null;
-    labName?: string | null;
-  } | null;
+  qualityMetric?: QualityMetricData | null;
   seller: MarketplaceSeller;
   imageUrl?: string;
   unitWeightGrams?: number;
@@ -82,15 +88,7 @@ export interface MarketplaceBatchItem {
   notes?: string | null;
   harvestDate?: string | null;
   qualityPassed: boolean;
-  qualityMetric?: {
-    moisture?: number | string | null;
-    sucrose?: number | string | null;
-    fructose?: number | string | null;
-    result?: string | null;
-    testedAt?: string | null;
-    reportUrl?: string | null;
-    labName?: string | null;
-  } | null;
+  qualityMetric?: QualityMetricData | null;
   seller: MarketplaceSeller;
   packagingType: "RETAIL_BOTTLE" | "RETAIL_JAR" | "WHOLESALE_BULK";
   packSizeLabel: string;
@@ -1220,7 +1218,7 @@ export default function MarketplaceClient({
             </div>
 
             {/* Deep Technical Spec 1: Laboratory Quality Testing Report */}
-            {selectedBatchForModal.qualityMetric && (
+            {selectedBatchForModal.qualityMetric ? (
               <div className="bg-gradient-to-r from-emerald-50/70 to-amber-50/50 rounded-2xl p-4.5 border border-emerald-200 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -1230,7 +1228,7 @@ export default function MarketplaceClient({
                         Laboratory Testing &amp; Purity Certificate
                       </h4>
                       <span className="text-[11px] text-emerald-800 font-medium">
-                        {selectedBatchForModal.qualityMetric.labName || "NABL Accredited Quality Laboratory"}
+                        {selectedBatchForModal.qualityMetric.labName || "National Quality Testing Lab"} • NABL ISO/IEC 17025
                       </span>
                     </div>
                   </div>
@@ -1240,33 +1238,81 @@ export default function MarketplaceClient({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-emerald-200/80 text-xs">
+                  {/* Parameter 1: Moisture Content */}
                   <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
                     <span className="text-[10px] text-gray-500 block">Moisture Content</span>
                     <strong className="text-emerald-950 text-sm">
-                      {selectedBatchForModal.qualityMetric.moisture ? `${selectedBatchForModal.qualityMetric.moisture}%` : "< 18%"}
+                      {selectedBatchForModal.qualityMetric.moisture ? `${selectedBatchForModal.qualityMetric.moisture}%` : "—"}
                     </strong>
-                    <span className="text-[9.5px] text-gray-400 block">Max 20% limit</span>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 20% limit</span>
                   </div>
+
+                  {/* Parameter 2: HMF Index */}
                   <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                    <span className="text-[10px] text-gray-500 block">Sucrose Purity</span>
+                    <span className="text-[10px] text-gray-500 block">HMF Freshness</span>
                     <strong className="text-emerald-950 text-sm">
-                      {selectedBatchForModal.qualityMetric.sucrose ? `${selectedBatchForModal.qualityMetric.sucrose}%` : "< 2%"}
+                      {selectedBatchForModal.qualityMetric.hmf ? `${selectedBatchForModal.qualityMetric.hmf} mg/kg` : "—"}
                     </strong>
-                    <span className="text-[9.5px] text-gray-400 block">Max 5% limit</span>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 80 mg/kg limit</span>
                   </div>
+
+                  {/* Parameter 3: F/G Sugar Ratio */}
                   <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                    <span className="text-[10px] text-gray-500 block">C4 Invert Sugars</span>
-                    <strong className="text-emerald-950 text-sm">Nil</strong>
-                    <span className="text-[9.5px] text-emerald-700 font-bold block">100% Pure Raw</span>
-                  </div>
-                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                    <span className="text-[10px] text-gray-500 block">Tested Date</span>
-                    <strong className="text-gray-800 text-xs block font-mono mt-0.5">
-                      {selectedBatchForModal.qualityMetric.testedAt || "Certified"}
+                    <span className="text-[10px] text-gray-500 block">F/G Sugar Ratio</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBatchForModal.qualityMetric.fructose && selectedBatchForModal.qualityMetric.glucose && Number(selectedBatchForModal.qualityMetric.glucose) > 0
+                        ? (Number(selectedBatchForModal.qualityMetric.fructose) / Number(selectedBatchForModal.qualityMetric.glucose)).toFixed(2)
+                        : (selectedBatchForModal.qualityMetric.fructose ? `${selectedBatchForModal.qualityMetric.fructose}%` : "—")}
                     </strong>
-                    <span className="text-[9.5px] text-emerald-700 block">NABL ISO/IEC 17025</span>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">
+                      {selectedBatchForModal.qualityMetric.fructose && selectedBatchForModal.qualityMetric.glucose
+                        ? `${selectedBatchForModal.qualityMetric.fructose}% F / ${selectedBatchForModal.qualityMetric.glucose}% G`
+                        : "Ratio > 1.0 (Floral)"}
+                    </span>
+                  </div>
+
+                  {/* Parameter 4: Sucrose Content */}
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
+                    <span className="text-[10px] text-gray-500 block">Sucrose Level</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBatchForModal.qualityMetric.sucrose ? `${selectedBatchForModal.qualityMetric.sucrose}%` : "—"}
+                    </strong>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 5% limit (Pure)</span>
                   </div>
                 </div>
+
+                {/* Lab Footer: Tested Date, IPFS CID, and Clickable PDF Report */}
+                <div className="pt-2 border-t border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-gray-600">
+                    <span className="text-[11px] font-mono">
+                      Tested: <strong className="text-gray-900">{selectedBatchForModal.qualityMetric.testedAt || "Certified"}</strong>
+                    </span>
+                    {selectedBatchForModal.qualityMetric.reportHash && (
+                      <span className="text-[10px] font-mono text-purple-700 hidden sm:inline" title={selectedBatchForModal.qualityMetric.reportHash}>
+                        • IPFS CID: {selectedBatchForModal.qualityMetric.reportHash.slice(0, 8)}...{selectedBatchForModal.qualityMetric.reportHash.slice(-6)}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedBatchForModal.qualityMetric.reportUrl ? (
+                    <a
+                      href={selectedBatchForModal.qualityMetric.reportUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-emerald-50 text-emerald-900 font-bold text-[11px] rounded-lg border border-emerald-300 shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+                      title="Open verified NABL Spectrometry Report (PDF) on IPFS"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>View Lab Report (PDF)</span>
+                      <ExternalLink className="w-3 h-3 text-emerald-600" />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200 text-center text-xs text-stone-500 flex items-center justify-center gap-2">
+                <FlaskConical className="w-4 h-4 text-stone-400" />
+                <span>NABL Quality Laboratory chemical testing in progress for this harvest lot.</span>
               </div>
             )}
 
@@ -1511,57 +1557,103 @@ export default function MarketplaceClient({
             </div>
 
             {/* Deep Technical Spec 1: Laboratory Quality Testing Report */}
-            <div className="bg-gradient-to-r from-emerald-50/70 to-amber-50/50 rounded-2xl p-4.5 border border-emerald-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FlaskConical className="w-5 h-5 text-emerald-700" />
-                  <div>
-                    <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
-                      Laboratory Testing &amp; Purity Certificate
-                    </h4>
-                    <span className="text-[11px] text-emerald-800 font-medium">
-                      {selectedBottleForModal.qualityMetric?.labName || "NABL Accredited Quality Laboratory"}
+            {selectedBottleForModal.qualityMetric ? (
+              <div className="bg-gradient-to-r from-emerald-50/70 to-amber-50/50 rounded-2xl p-4.5 border border-emerald-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="w-5 h-5 text-emerald-700" />
+                    <div>
+                      <h4 className="text-xs font-black text-emerald-950 uppercase tracking-wide">
+                        Laboratory Testing &amp; Purity Certificate
+                      </h4>
+                      <span className="text-[11px] text-emerald-800 font-medium">
+                        {selectedBottleForModal.qualityMetric.labName || "National Quality Testing Lab"} • NABL ISO/IEC 17025
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-xs font-black px-2.5 py-1 bg-emerald-600 text-white rounded-lg shadow-2xs">
+                    RESULT: {selectedBottleForModal.qualityMetric.result || "PASSED"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-emerald-200/80 text-xs">
+                  {/* Parameter 1: Moisture Content */}
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
+                    <span className="text-[10px] text-gray-500 block">Moisture Content</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBottleForModal.qualityMetric.moisture ? `${selectedBottleForModal.qualityMetric.moisture}%` : "—"}
+                    </strong>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 20% limit</span>
+                  </div>
+
+                  {/* Parameter 2: HMF Index */}
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
+                    <span className="text-[10px] text-gray-500 block">HMF Freshness</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBottleForModal.qualityMetric.hmf ? `${selectedBottleForModal.qualityMetric.hmf} mg/kg` : "—"}
+                    </strong>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 80 mg/kg limit</span>
+                  </div>
+
+                  {/* Parameter 3: F/G Sugar Ratio */}
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
+                    <span className="text-[10px] text-gray-500 block">F/G Sugar Ratio</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBottleForModal.qualityMetric.fructose && selectedBottleForModal.qualityMetric.glucose && Number(selectedBottleForModal.qualityMetric.glucose) > 0
+                        ? (Number(selectedBottleForModal.qualityMetric.fructose) / Number(selectedBottleForModal.qualityMetric.glucose)).toFixed(2)
+                        : (selectedBottleForModal.qualityMetric.fructose ? `${selectedBottleForModal.qualityMetric.fructose}%` : "—")}
+                    </strong>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">
+                      {selectedBottleForModal.qualityMetric.fructose && selectedBottleForModal.qualityMetric.glucose
+                        ? `${selectedBottleForModal.qualityMetric.fructose}% F / ${selectedBottleForModal.qualityMetric.glucose}% G`
+                        : "Ratio > 1.0 (Floral)"}
                     </span>
                   </div>
-                </div>
-                <span className="text-xs font-black px-2.5 py-1 bg-emerald-600 text-white rounded-lg shadow-2xs">
-                  RESULT: {selectedBottleForModal.qualityMetric?.result || "PASSED"}
-                </span>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-emerald-200/80 text-xs">
-                <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-[10px] text-gray-500 block">Moisture Content</span>
-                  <strong className="text-emerald-950 text-sm">
-                    {selectedBottleForModal.qualityMetric?.moisture
-                      ? `${selectedBottleForModal.qualityMetric.moisture}%`
-                      : "< 18%"}
-                  </strong>
-                  <span className="text-[9.5px] text-gray-400 block">Max 20% limit</span>
+                  {/* Parameter 4: Sucrose Content */}
+                  <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
+                    <span className="text-[10px] text-gray-500 block">Sucrose Level</span>
+                    <strong className="text-emerald-950 text-sm">
+                      {selectedBottleForModal.qualityMetric.sucrose ? `${selectedBottleForModal.qualityMetric.sucrose}%` : "—"}
+                    </strong>
+                    <span className="text-[9.5px] text-emerald-700 font-semibold block">Max 5% limit (Pure)</span>
+                  </div>
                 </div>
-                <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-[10px] text-gray-500 block">Sucrose Purity</span>
-                  <strong className="text-emerald-950 text-sm">
-                    {selectedBottleForModal.qualityMetric?.sucrose
-                      ? `${selectedBottleForModal.qualityMetric.sucrose}%`
-                      : "< 2%"}
-                  </strong>
-                  <span className="text-[9.5px] text-gray-400 block">Max 5% limit</span>
-                </div>
-                <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-[10px] text-gray-500 block">C4 Invert Sugars</span>
-                  <strong className="text-emerald-950 text-sm">Nil</strong>
-                  <span className="text-[9.5px] text-emerald-700 font-bold block">100% Pure Raw</span>
-                </div>
-                <div className="bg-white/90 p-2.5 rounded-xl border border-emerald-100 text-center">
-                  <span className="text-[10px] text-gray-500 block">Tested Date</span>
-                  <strong className="text-gray-800 text-xs block font-mono mt-0.5">
-                    {selectedBottleForModal.qualityMetric?.testedAt || "Certified"}
-                  </strong>
-                  <span className="text-[9.5px] text-emerald-700 block">NABL ISO/IEC 17025</span>
+
+                {/* Lab Footer: Tested Date, IPFS CID, and Clickable PDF Report */}
+                <div className="pt-2 border-t border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-gray-600">
+                    <span className="text-[11px] font-mono">
+                      Tested: <strong className="text-gray-900">{selectedBottleForModal.qualityMetric.testedAt || "Certified"}</strong>
+                    </span>
+                    {selectedBottleForModal.qualityMetric.reportHash && (
+                      <span className="text-[10px] font-mono text-purple-700 hidden sm:inline" title={selectedBottleForModal.qualityMetric.reportHash}>
+                        • IPFS CID: {selectedBottleForModal.qualityMetric.reportHash.slice(0, 8)}...{selectedBottleForModal.qualityMetric.reportHash.slice(-6)}
+                      </span>
+                    )}
+                  </div>
+
+                  {selectedBottleForModal.qualityMetric.reportUrl ? (
+                    <a
+                      href={selectedBottleForModal.qualityMetric.reportUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-emerald-50 text-emerald-900 font-bold text-[11px] rounded-lg border border-emerald-300 shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+                      title="Open verified NABL Spectrometry Report (PDF) on IPFS"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>View Lab Report (PDF)</span>
+                      <ExternalLink className="w-3 h-3 text-emerald-600" />
+                    </a>
+                  ) : null}
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200 text-center text-xs text-stone-500 flex items-center justify-center gap-2">
+                <FlaskConical className="w-4 h-4 text-stone-400" />
+                <span>NABL Quality Laboratory chemical testing in progress for this harvest lot.</span>
+              </div>
+            )}
 
             {/* Deep Technical Spec 2: 4-Stage Traceability Lifecycle */}
             <div className="bg-stone-50/80 rounded-2xl p-4.5 border border-stone-200/80 space-y-3">

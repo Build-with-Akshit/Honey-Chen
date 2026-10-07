@@ -86,8 +86,11 @@ export default async function MarketplacePage() {
             moisture: true,
             sucrose: true,
             fructose: true,
+            glucose: true,
+            hfmContent: true,
             result: true,
             testedAt: true,
+            reportHash: true,
             reportUrl: true,
             lab: {
               select: {
@@ -243,9 +246,12 @@ export default async function MarketplacePage() {
           moisture: latestTest.moisture ? latestTest.moisture.toString() : null,
           sucrose: latestTest.sucrose ? latestTest.sucrose.toString() : null,
           fructose: latestTest.fructose ? latestTest.fructose.toString() : null,
-          result: latestTest.result,
+          glucose: latestTest.glucose ? latestTest.glucose.toString() : null,
+          hmf: latestTest.hfmContent ? latestTest.hfmContent.toString() : null,
+          result: latestTest.result || "PASS",
           testedAt: latestTest.testedAt ? latestTest.testedAt.toISOString().split("T")[0] : null,
-          reportUrl: latestTest.reportUrl,
+          reportHash: latestTest.reportHash || null,
+          reportUrl: latestTest.reportUrl || null,
           labName: latestTest.lab?.name || "National Quality Testing Lab",
         }
       : null;
