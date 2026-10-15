@@ -486,16 +486,39 @@ export default function BeekeeperAIPage() {
   return (
     <div className="space-y-5 sm:space-y-6 page-enter pb-16 relative w-full max-w-full min-w-0">
       {/* ─── Header & Hive Selector ─────────────────────────────────────── */}
-      <div className="bg-white p-4 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
-        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gray-100 border border-gray-200 flex items-center justify-center text-gray-800 shrink-0">
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
+        {/* Subtle decorative glowing ambient orbs */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Subtle decorative Honeycomb SVG lattice pattern */}
+        <svg
+          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id="honeycomb-header-ai" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
+              <path
+                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#honeycomb-header-ai)" />
+        </svg>
+
+        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 relative z-10">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shrink-0">
             <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl md:text-2xl font-black text-gray-900 tracking-tight truncate">
+            <h1 className="text-lg sm:text-xl md:text-2xl font-black text-amber-950 tracking-tight truncate">
               {isHi ? "एआई छत्ता सलाहकार" : "AI Hive Advisor"}
             </h1>
-            <p className="text-xs text-gray-500 font-medium mt-0.5 line-clamp-1 sm:line-clamp-none">
+            <p className="text-xs text-amber-900/70 font-medium mt-0.5 line-clamp-1 sm:line-clamp-none">
               {isHi
                 ? "लाइव टेलीमेट्री विश्लेषण एवं बायो-ध्वनि जांच (UrBAN ML)"
                 : "Live telemetry analysis & Bioacoustic audio diagnostics (UrBAN ML)"}
@@ -503,9 +526,9 @@ export default function BeekeeperAIPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0 relative z-10">
           {/* Hive Selector */}
-          <div className="flex items-center gap-2 bg-gray-50 px-3 sm:px-3.5 py-2 rounded-xl border border-gray-200 flex-1 min-w-0">
+          <div className="flex items-center gap-2 bg-white/95 px-3 sm:px-3.5 py-2 rounded-xl border border-gray-200 flex-1 min-w-0 shadow-2xs">
             <span className="text-xs font-semibold text-gray-500 shrink-0">Hive:</span>
             <select
               value={selectedHive}
@@ -540,7 +563,7 @@ export default function BeekeeperAIPage() {
                 window.dispatchEvent(new CustomEvent("honeychain:open-beebot"));
               }
             }}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200/80 border border-gray-200 text-gray-800 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white border border-gray-200 text-gray-800 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-2xs"
           >
             <Sparkles size={15} className="text-amber-500 shrink-0" />
             <span>AI Chatbot</span>

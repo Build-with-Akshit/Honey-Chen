@@ -179,8 +179,31 @@ export default function BeekeeperDashboard() {
   return (
     <div className="space-y-5 page-enter pb-12 w-full max-w-6xl mx-auto min-w-0">
       {/* ── Top Header: Welcoming Greeting ── */}
-      <section className="bg-gradient-to-r from-amber-500/10 via-amber-100/40 to-transparent p-4 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-start lg:items-center justify-between gap-4 shadow-2xs">
-        <div className="min-w-0">
+      <section className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-start lg:items-center justify-between gap-4 shadow-sm">
+        {/* Subtle decorative glowing ambient orbs */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Subtle decorative Honeycomb SVG lattice pattern */}
+        <svg
+          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id="honeycomb-header-home" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
+              <path
+                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#honeycomb-header-home)" />
+        </svg>
+
+        <div className="min-w-0 relative z-10">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-black text-gray-900 font-[family-name:var(--font-outfit)]">
               {isHi ? "नमस्ते" : "Namaste"}, {userName}
@@ -232,7 +255,7 @@ export default function BeekeeperDashboard() {
                 : (isHi ? "सेंसर स्थिति देखने के लिए क्लिक करें" : "Click to view IoT sensor status")
               : (isHi ? "लाइव टेलीमेट्री देखने के लिए क्लिक करें" : "Click to view live telemetry")
           }
-          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-2xl border shadow-2xs self-start sm:self-auto shrink-0 transition-all hover:scale-[1.02] cursor-pointer ${
+          className={`relative z-10 flex items-center gap-2 px-3.5 py-1.5 rounded-2xl border shadow-2xs self-start sm:self-auto shrink-0 transition-all hover:scale-[1.02] cursor-pointer ${
             !isIoTConnected
               ? totalHives === 0
                 ? "bg-stone-50/95 border-stone-200 text-stone-600 hover:border-stone-300"
