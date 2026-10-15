@@ -132,10 +132,23 @@ python api.py
 1. **Global View:** The Admin Dashboard gives a bird's-eye view of all Beekeepers, Processors, and Retailers.
 2. **Read-Only Access:** Admins can view the full provenance tree of every batch but **cannot edit** blockchain records, ensuring total decentralization and trust.
 
-### 7. 📱 End Consumer
-**Goal:** Verify the authenticity of their purchased honey.
-1. **Scan QR:** Scan the QR code on the honey jar using any smartphone.
-2. **Traceability:** View the entire journey from the Beekeeper's hive, the Lab test results, and the transaction hashes linking the custody chain!
+### 7. 📱 End Consumer & Verification Interfaces
+
+Honey Chain provides 3 distinct verification interfaces tailored to each stakeholder:
+
+1. **📱 Public Consumer Provenance (`/trace/bottle/[token]`) — No Login Needed:**
+   * End consumers scan the unique QR code on their retail honey bottle.
+   * Accesses the Consumer Honey Passport without entering passwords or connecting wallets.
+   * Verifies the cryptographic Merkle leaf proof against the on-chain Merkle Root, showing floral origin, harvest date, lab test summary, and authenticity status (✓ Authentic / ⚠️ Tamper Warning).
+
+2. **🏭 Factory & Processing Floor Status (`/trace/[code]`) — Public (No Login Needed):**
+   * Designed for factory workers, collection centre operators, and processing plant technicians.
+   * Workers scan the bulk drum QR tag to immediately see the current processing state: *Harvested*, *Lab Tested (PASS / FAIL)*, *Packaging Ready*, or *Recalled*.
+   * Eliminates processing bottlenecks without requiring field workers to manage user credentials.
+
+3. **🏛️ Internal Stakeholder & Auditor Ledger (`/verify/[batchId]`) — Login Required:**
+   * Dedicated audit ledger for KVIC officers, NABL inspectors, and supply chain managers.
+   * Provides deep technical inspection of raw Keccak-256 metadata hashes, multi-party MetaMask signatures, IPFS lab reports, and full custody transitions.
 
 ## License
 

@@ -1,0 +1,95 @@
+{
+  "manifest_version": "4.0.0",
+  "project": "HoneyChain Biological Digital Twin IoT Simulator",
+  "timestamp": "2026-10-15T12:45:00Z",
+  "publication_cadence_seconds": 900,
+  "inference_framework": "PyTorch v2.6.0+cpu",
+  "simulation_mode": "ML_GENERATIVE_ONLY",
+  "artifacts": {
+    "environmental_gru": {
+      "weights": {
+        "file": "env_gru.pt",
+        "size_bytes": 97266
+      },
+      "scaler": {
+        "file": "env_scaler.json",
+        "size_bytes": 271
+      },
+      "card": "env_model_card.json",
+      "architecture": "PyTorch 2-Layer Residual GRU (input=6, hidden=48, output=2)",
+      "training_dataset": "UrBAN (66k rows) + MSPB 1.0 (178k rows)",
+      "validation_partition": "Strict colony holdout (94 train colonies, 24 val colonies)",
+      "features": ["temp_norm", "hum_norm", "sin_hour", "cos_hour", "sin_month", "cos_month"],
+      "quality_gate": {
+        "temperature_rmse_c": 0.2366,
+        "temperature_persistence_rmse_c": 0.2434,
+        "humidity_rmse_pct": 0.7148,
+        "humidity_persistence_rmse_pct": 0.7157,
+        "normalized_val_mse": 0.00008381,
+        "persistence_baseline_val_mse": 0.00008617,
+        "beats_persistence": true
+      }
+    },
+    "weight_scale_gru": {
+      "weights": {
+        "file": "weight_gru.pt",
+        "size_bytes": 46370
+      },
+      "scaler": {
+        "file": "weight_scaler.json",
+        "size_bytes": 242
+      },
+      "dynamics": {
+        "file": "weight_dynamics.json",
+        "size_bytes": 8430
+      },
+      "card": "weight_model_card.json",
+      "architecture": "PyTorch 2-Layer Residual GRU (input=4, hidden=32, output=1)",
+      "hardware_spec": "Single 40kg Bosche H40A (18.0 - 42.0 kg single-box hive capacity)",
+      "training_dataset": "German BOB single-box trajectories (241,457 rows across 42 colonies)",
+      "validation_partition": "Strict colony holdout (33 train colonies, 9 val colonies)",
+      "features": ["weight_norm", "delta_norm", "sin_hour", "cos_hour"],
+      "quality_gate": {
+        "weight_rmse_kg": 0.4423,
+        "persistence_baseline_rmse_kg": 0.4423,
+        "normalized_val_mse": 0.00033961,
+        "persistence_baseline_val_mse": 0.00033968,
+        "beats_persistence": true
+      }
+    },
+    "bioacoustics_gru": {
+      "weights": {
+        "file": "acoustic_gru.pt",
+        "size_bytes": 179074
+      },
+      "scaler": {
+        "file": "acoustic_scaler.json",
+        "size_bytes": 1226
+      },
+      "profiles": {
+        "file": "acoustic_model.json",
+        "size_bytes": 4383
+      },
+      "card": "acoustic_model_card.json",
+      "architecture": "PyTorch 2-Layer Residual GRU (input=18, hidden=64, output=16)",
+      "hardware_sensor": "INMP441 MEMS microphone I2S DMA 16kHz",
+      "frequency_bins_count": 16,
+      "frequency_range_hz": [122.07, 579.83],
+      "training_dataset": "MSPB 1.0 & 2.0 (178,826 audio frames across D1 & D3)",
+      "quality_gate": {
+        "normalized_val_mse": 0.005061,
+        "persistence_baseline_val_mse": 0.006405,
+        "spectral_rmse_db": 2.521,
+        "persistence_baseline_rmse_db": 2.835,
+        "beats_persistence": true
+      }
+    }
+  },
+  "provenance_policy": {
+    "spectral_bins": "ML_GENERATED",
+    "microclimate": "ML_GENERATED",
+    "mass_dynamics": "ML_GENERATED",
+    "clinical_diagnostics": "HEURISTIC_DIAGNOSTICS",
+    "disclaimer": "Diagnostic disease risk levels and queen status are rule-based bioacoustic threshold decision support, not certified clinical lab veterinary assays."
+  }
+}

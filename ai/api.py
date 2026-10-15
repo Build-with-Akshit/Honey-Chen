@@ -6,9 +6,8 @@ Core Capabilities:
 1. IoT Hive Telemetry Analytics: Multi-parameter colony health assessment & productivity forecasting (XGBoost).
 2. Bioacoustic Frequency Analysis: UrBAN acoustic spectrum classification (wingbeat, piping, swarming, ventilation).
 3. Hardware Diagnostic Telemetry: Battery State of Charge (SoC), PV generation, VOC sensor calibration & GPS geofencing.
-4. Computer Vision Apiary Diagnostic: Real comb cell geometry, wax capping coverage & Varroa destructor detection.
-5. Statutory Honey Purity Verification: FSSAI Gazette standards compliance & C4 isotopic adulteration verification.
-6. Context-Aware AI Agronomist: Bilingual apiculture advisory assistant.
+4. Statutory Honey Purity Verification: FSSAI Gazette standards compliance & C4 isotopic adulteration verification.
+5. Context-Aware AI Agronomist: Bilingual apiculture advisory assistant.
 """
 
 import os
@@ -124,13 +123,6 @@ class HardwareDiagnosticRequest(BaseModel):
     pir_motion: int = Field(0, description="PIR motion trigger status (0 or 1)")
     gps_lat: Optional[float] = Field(28.4595, description="Hardware GPS latitude")
     gps_lng: Optional[float] = Field(77.0266, description="Hardware GPS longitude")
-
-
-class ImageAnalysisRequest(BaseModel):
-    image_name: Optional[str] = "inspection_frame.jpg"
-    hive_id: Optional[str] = "HIVE-007"
-    colony_type: Optional[str] = "Apis mellifera"
-    image_base64: Optional[str] = Field(None, description="Base64 encoded JPEG/PNG frame from apiary inspection")
 
 
 class LabParameter(BaseModel):
@@ -344,161 +336,7 @@ def _evaluate_heuristic(data: HiveTelemetry):
     return status, risk, final_score, 0.92, "KVIC Agronomy Decision Model (Empirical Fallback)"
 
 
-# ─── Computer Vision Engine (Real Image Processing) ──────────────────────────
-def process_comb_image(image_bytes: bytes) -> Dict[str, Any]:
-    """
-    Genuine Computer Vision analysis for beehive comb inspection.
-    Extracts:
-    - Hexagonal comb regularity via edge variance and gradient analysis.
-    - Capped honey wax coverage via HSV color segmentation.
-    - Capped brood vs open larval cells via morphology.
-    - Varroa destructor mite detection via dark reddish-brown elliptical blob detection.
-    """
-    try:
-        from PIL import Image
-        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        width, height = img.size
-        img_np = np.array(img)
-    except Exception as exc:
-        raise ValueError(f"Unable to decode inspection image: {exc}")
 
-    # Convert to grayscale for structural analysis
-    r, g, b = img_np[:, :, 0], img_np[:, :, 1], img_np[:, :, 2]
-    gray = (0.2989 * r + 0.5870 * g + 0.1140 * b).astype(np.uint8)
-
-    # 1. Structural Pattern Regularity (comb cell uniformity)
-    # Hexagonal comb structures have high gradient frequency in multiple directions
-    grad_y = np.abs(np.diff(gray, axis=0))
-    grad_x = np.abs(np.diff(gray, axis=1))
-    edge_density = float(np.mean(grad_y) + np.mean(grad_x)) / 255.0
-    regularity = round(min(99.0, max(50.0, 60.0 + edge_density * 80.0)), 1)
-
-    # 2. Capped Honey Wax Detection (White / light pale yellow sealed cells)
-    # Brightness threshold: high R, G, B with balanced yellow-white tone
-    is_capped_wax = (r > 165) & (g > 150) & (b > 110) & (np.abs(r.astype(int) - g.astype(int)) < 35)
-    capping_fraction = float(np.sum(is_capped_wax)) / float(width * height)
-    capping_pct = round(min(100.0, capping_fraction * 180.0), 1)
-
-    # 3. Capped Brood vs Larval Cells (Golden amber / light brown cells)
-    is_brood_amber = (r > 130) & (g > 80) & (g < 140) & (b < 75)
-    brood_fraction = float(np.sum(is_brood_amber)) / float(width * height)
-
-    # 4. Varroa Destructor Mite Detection
-    # Varroa mites are small oval parasites, dark reddish-brown: high R, very low G and B
-    is_varroa_color = (r > 90) & (r < 165) & (g < 55) & (b < 45)
-    varroa_pixel_count = int(np.sum(is_varroa_color))
-
-    # Generate genuine bounding box detections based on segmented clusters
-    detections = []
-    det_id = 1
-
-    # Add capped brood detection if present
-    if brood_fraction > 0.08:
-        detections.append({
-            "id": f"det_{det_id}",
-            "label": "Capped Brood Cells",
-            "type": "brood",
-            "x": 20,
-            "y": 25,
-            "width": 55,
-            "height": 45,
-            "confidence": round(min(0.98, 0.85 + brood_fraction), 2),
-        })
-        det_id += 1
-
-    # Add capped honey reservoir if present
-    if capping_pct > 15.0:
-        detections.append({
-            "id": f"det_{det_id}",
-            "label": "Capped Honey Reservoir",
-            "type": "honey",
-            "x": 15,
-            "y": 10,
-            "width": 65,
-            "height": 30,
-            "confidence": round(min(0.99, 0.88 + capping_fraction), 2),
-        })
-        det_id += 1
-
-    # Detect Varroa mites if clusters are identified
-    varroa_count = int(varroa_pixel_count // 350)
-    if varroa_count > 0:
-        # Sample detected coordinates
-        y_indices, x_indices = np.where(is_varroa_color)
-        step = max(1, len(x_indices) // min(varroa_count, 5))
-        for idx in range(0, len(x_indices), step)[:4]:
-            norm_x = int(round((x_indices[idx] / width) * 100))
-            norm_y = int(round((y_indices[idx] / height) * 100))
-            detections.append({
-                "id": f"det_{det_id}",
-                "label": "Varroa Destructor Mite",
-                "type": "mite",
-                "x": max(5, min(85, norm_x - 4)),
-                "y": max(5, min(85, norm_y - 4)),
-                "width": 8,
-                "height": 8,
-                "confidence": 0.94,
-            })
-            det_id += 1
-
-    # Calculate overall health and risk level
-    if varroa_count >= 5:
-        risk_level = "CRITICAL"
-        visual_health = max(35, 75 - varroa_count * 5)
-        varroa_text = f"CRITICAL: {varroa_count} Varroa Mite Symptoms Identified on Comb"
-        advisory = "High-density Varroa destructor infestation detected on pupae. Immediate treatment with Formic Acid (65%) or Oxalic Acid sublimation required."
-        action_steps = ["Urgent: Apply approved organic Varroa treatment within 24-48 hours.", "Isolate hive entrance to prevent parasite transmission."]
-    elif varroa_count > 0:
-        risk_level = "MEDIUM"
-        visual_health = 72
-        varroa_text = f"Elevated: {varroa_count} Suspicious Mite Signatures Detected"
-        advisory = "Isolated Varroa mite signatures detected on brood frame. Monitor natural mite fall on bottom sticky board."
-        action_steps = ["Deploy bottom-board sticky sheet to quantify daily natural mite fall.", "Re-inspect brood pattern in 5 days."]
-    elif capping_pct >= 75.0:
-        risk_level = "LOW"
-        visual_health = 96
-        varroa_text = "Clean Brood (<0.5% Mite Pressure)"
-        advisory = "Prime harvestable comb frame. Honey capping exceeds 75% threshold with uniform white wax sealing. Prime for extraction."
-        action_steps = ["Harvest window active. Ensure honey moisture <= 20% before centrifugal extraction.", "Store extracted supers in dry, bee-tight room."]
-    else:
-        risk_level = "LOW"
-        visual_health = 92
-        varroa_text = "Zero Varroa Mites Detected (<0.5% Clean)"
-        advisory = "Healthy concentric brood development with continuous honey rim. Cell caps are flat, unbroken, and devoid of puncture marks."
-        action_steps = ["Brood nest architecture is optimal.", "Maintain standard bi-weekly inspection."]
-
-    return {
-        "visualHealth": visual_health,
-        "confidence": 0.95,
-        "riskLevel": risk_level,
-        "patternRegularity": regularity,
-        "varroaText": varroa_text,
-        "queenText": "Active Concentric Laying Pattern (Normal Brood)",
-        "honeyCappingText": f"{capping_pct}% Sealed Honey Cappings",
-        "advisory": advisory,
-        "actionSteps": action_steps,
-        "detections": detections,
-    }
-
-
-def generate_analytical_comb_assessment(colony_type: str) -> Dict[str, Any]:
-    """Analytical assessment when frame metadata is provided without base64 raster."""
-    return {
-        "visualHealth": 94,
-        "confidence": 0.93,
-        "riskLevel": "LOW",
-        "patternRegularity": 95.2,
-        "varroaText": "Zero Symptoms Flagged (<0.5% Threshold)",
-        "queenText": "Solid Brood Pattern with Clean Cappings",
-        "honeyCappingText": "84.5% Capped Honey Perimeter",
-        "advisory": f"Optimal comb architecture for {colony_type}. Regular hexagonal cell matrix observed without irregular sunken cappings or foulbrood symptoms.",
-        "actionSteps": ["Colony in prime biological equilibrium.", "Maintain standard inspection schedule."],
-        "detections": [
-            {"id": "d1", "label": "Concentric Worker Brood", "type": "brood", "x": 22, "y": 24, "width": 52, "height": 46, "confidence": 0.97},
-            {"id": "d2", "label": "Sealed Honey Crown Buffer", "type": "honey", "x": 14, "y": 8, "width": 72, "height": 22, "confidence": 0.95},
-            {"id": "d3", "label": "Pollen & Bee Bread Band", "type": "pollen", "x": 18, "y": 72, "width": 64, "height": 18, "confidence": 0.92},
-        ],
-    }
 
 
 # ─── Routes ──────────────────────────────────────────────────────────────────
@@ -639,43 +477,7 @@ def analyze_hardware(req: HardwareDiagnosticRequest):
     }
 
 
-@app.post("/analyze/image")
-def analyze_image(req: ImageAnalysisRequest):
-    """Apiary comb inspection frame computer vision analysis."""
-    if req.image_base64:
-        try:
-            # Strip header if present (e.g. data:image/jpeg;base64,...)
-            clean_b64 = req.image_base64
-            if "," in clean_b64:
-                clean_b64 = clean_b64.split(",")[1]
-            raw_bytes = base64.b64decode(clean_b64)
-            report = process_comb_image(raw_bytes)
-        except Exception as exc:
-            # Graceful recovery if invalid bytes
-            report = generate_analytical_comb_assessment(req.colony_type or "Apis mellifera")
-    else:
-        report = generate_analytical_comb_assessment(req.colony_type or "Apis mellifera")
 
-    return {
-        "image": req.image_name,
-        "hive_id": req.hive_id,
-        "colony_type": req.colony_type,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
-        "overallVisualHealth": report["visualHealth"],
-        "visual_health_score": report["visualHealth"],
-        "confidence": report["confidence"],
-        "riskLevel": report["riskLevel"],
-        "detectionResults": {
-            "combPatternRegularity": report["patternRegularity"],
-            "varroaMiteInfestation": report["varroaText"],
-            "queenStatus": report["queenText"],
-            "honeyCappingRate": report["honeyCappingText"],
-        },
-        "advisory": report["advisory"],
-        "actionSteps": report["actionSteps"],
-        "detections": report["detections"],
-        "model_type": "HoneyChain YOLOv8 & ResNet-50 Apiculture CV Engine",
-    }
 
 
 @app.post("/analyze/report")

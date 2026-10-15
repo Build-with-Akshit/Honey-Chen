@@ -129,7 +129,7 @@ export async function GET(req: Request) {
       include: {
         aiPredictions: {
           orderBy: { createdAt: "desc" },
-          take: 1,
+          take: 10,
         },
       },
     });
@@ -192,6 +192,28 @@ export async function GET(req: Request) {
       honeyType: b.honeyType || "Raw Honey",
     }));
 
+    let latestSource: "DIGITAL_TWIN_SIMULATOR" | "ESP32_HARDWARE" | "UNKNOWN" = "UNKNOWN";
+    for (const pred of hive.aiPredictions) {
+      if (!pred?.explanation) continue;
+      const exp = pred.explanation;
+      if (
+        exp.includes("DIGITAL_TWIN_SIMULATOR") ||
+        exp.includes("HoneyChain-ESP32-S3-v2.4") ||
+        exp.includes("UrBAN-TinyML-INT8-Multimodal") ||
+        exp.includes("Virtual ESP32")
+      ) {
+        latestSource = "DIGITAL_TWIN_SIMULATOR";
+        break;
+      }
+      if (
+        exp.includes("ESP32_HARDWARE") ||
+        (exp.includes("HoneyChain-ESP32-v2.4") && !exp.includes("HoneyChain-ESP32-S3-v2.4"))
+      ) {
+        latestSource = "ESP32_HARDWARE";
+        break;
+      }
+    }
+
     return NextResponse.json({
       hiveCode: hive.hiveCode,
       hiveId: hive.id,
@@ -203,6 +225,7 @@ export async function GET(req: Request) {
       readings,
       harvestEvents,
       latestPrediction: hive.aiPredictions[0] || null,
+      latestSource,
       serverTime: new Date().toISOString(),
     });
   } catch (error: any) {

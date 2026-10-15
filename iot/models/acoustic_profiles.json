@@ -1,0 +1,135 @@
+{
+  "source": "MSPB 1.0 + MSPB 2.0 Harmonized (100000 records)",
+  "raw_mspb_means_db": {
+    "hz_122.0703125": 7.69,
+    "hz_152.587890625": 2.2,
+    "hz_183.10546875": 0.59,
+    "hz_213.623046875": 1.11,
+    "hz_244.140625": 1.37,
+    "hz_274.658203125": 0.98,
+    "hz_305.17578125": -1.02,
+    "hz_335.693359375": -0.65,
+    "hz_366.2109375": -1.61,
+    "hz_396.728515625": -2.89,
+    "hz_427.24609375": -3.7,
+    "hz_457.763671875": -6.05,
+    "hz_488.28125": -6.48,
+    "hz_518.798828125": -6.69,
+    "hz_549.31640625": -8.32,
+    "hz_579.833984375": -7.6
+  },
+  "frequency_bands": {
+    "fanning_100_200hz_mean_db": 3.5,
+    "harmony_200_300hz_mean_db": 1.16,
+    "preswarm_300_400hz_mean_db": -1.54,
+    "piping_400_500hz_mean_db": -5.41,
+    "high_500_600hz_mean_db": -7.54
+  },
+  "behavioral_acoustic_states": {
+    "HARVEST_PLATEAU": {
+      "phenotype": "FANNING_DEHYDRATION",
+      "dominant_hz_range": [
+        174.0,
+        192.0
+      ],
+      "spectral_entropy_range": [
+        0.26,
+        0.34
+      ],
+      "base_fft_weights": [
+        0.08,
+        0.88,
+        0.42,
+        0.18,
+        0.1,
+        0.06,
+        0.04,
+        0.02
+      ]
+    },
+    "QUEENRIGHT_HARMONY": {
+      "phenotype": "QUEENRIGHT_HARMONY",
+      "dominant_hz_range": [
+        215.0,
+        255.0
+      ],
+      "spectral_entropy_range": [
+        0.28,
+        0.38
+      ],
+      "base_fft_weights": [
+        0.08,
+        0.25,
+        0.94,
+        0.32,
+        0.12,
+        0.08,
+        0.04,
+        0.02
+      ]
+    },
+    "PRE_SWARM_SURGE": {
+      "phenotype": "PRE_SWARM_SURGE",
+      "dominant_hz_range": [
+        330.0,
+        385.0
+      ],
+      "spectral_entropy_range": [
+        0.52,
+        0.65
+      ],
+      "base_fft_weights": [
+        0.12,
+        0.28,
+        0.45,
+        0.92,
+        0.38,
+        0.15,
+        0.08,
+        0.04
+      ]
+    },
+    "QUEENLESS_PIPING": {
+      "phenotype": "QUEENLESS_PIPING",
+      "dominant_hz_range": [
+        430.0,
+        520.0
+      ],
+      "spectral_entropy_range": [
+        0.6,
+        0.72
+      ],
+      "base_fft_weights": [
+        0.08,
+        0.15,
+        0.22,
+        0.48,
+        0.89,
+        0.35,
+        0.12,
+        0.05
+      ]
+    },
+    "VARROA_STRESSED": {
+      "phenotype": "VARROA_STRESSED_NOISE",
+      "dominant_hz_range": [
+        230.0,
+        250.0
+      ],
+      "spectral_entropy_range": [
+        0.78,
+        0.94
+      ],
+      "base_fft_weights": [
+        0.45,
+        0.52,
+        0.48,
+        0.46,
+        0.44,
+        0.42,
+        0.38,
+        0.35
+      ]
+    }
+  }
+}

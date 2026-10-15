@@ -1,0 +1,19 @@
+{
+  "temperature": {
+    "min": 15.0,
+    "max": 42.0
+  },
+  "humidity": {
+    "min": 20.0,
+    "max": 95.0
+  },
+  "window_size": 16,
+  "features": [
+    "temp_norm",
+    "hum_norm",
+    "sin_hour",
+    "cos_hour",
+    "sin_month",
+    "cos_month"
+  ]
+}

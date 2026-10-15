@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "author": "HoneyChain Core Team",
+  "editor": "wokwi",
+  "notes": "wokwi-dht22 component used as functional simulation fixture for physical DHT11 single-bus protocol. HX711 24-bit ADC scale calibrated with tare=18.5kg and calibration=420.0 for 40kg load cell.",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht",
+      "top": -120,
+      "left": 140,
+      "attrs": { "temperature": "34.8", "humidity": "58" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "scale",
+      "top": 120,
+      "left": 180,
+      "attrs": { "tare": "18.5", "calibration": "420.0" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "status_led",
+      "top": -80,
+      "left": -60,
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": -30,
+      "left": -60,
+      "attrs": { "value": "220" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:3V3", "dht:VCC", "red", [ "v0" ] ],
+    [ "esp:GND.1", "dht:GND", "black", [ "v0" ] ],
+    [ "esp:21", "dht:SDA", "green", [ "v0" ] ],
+    [ "esp:3V3", "scale:VCC", "red", [ "v20" ] ],
+    [ "esp:GND.2", "scale:GND", "black", [ "v20" ] ],
+    [ "esp:16", "scale:DT", "orange", [ "v0" ] ],
+    [ "esp:4", "scale:SCK", "yellow", [ "v0" ] ],
+    [ "esp:2", "r1:1", "blue", [ "v0" ] ],
+    [ "r1:2", "status_led:A", "blue", [ "v0" ] ],
+    [ "status_led:C", "esp:GND.1", "black", [ "v0" ] ]
+  ],
+  "dependencies": {
+    "DHT sensor library for ESPx": "1.19",
+    "HX711": "0.7.5",
+    "ArduinoJson": "6.21.3"
+  }
+}

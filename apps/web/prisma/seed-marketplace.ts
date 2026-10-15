@@ -152,7 +152,6 @@ async function main() {
             data: {
               batchId: batch.id,
               serial,
-              secret: "",
               status: "MINTED",
               scannedCount: 0,
               leafHash,

@@ -1,0 +1,285 @@
+{
+  "version": "2.0.0-calibrated-statistical-baseline",
+  "description": "Validated empirical physics parameters from German BOB, MSPB 1.0, MSPB 2.0, and UrBAN datasets.",
+  "weight_dynamics": {
+    "source": "German BOB Honeybee Scale Dataset (1-minute load-cell telemetry)",
+    "sample_points_analyzed": 492717,
+    "colonies_analyzed_count": 13,
+    "plateau_noise_std_kg": 0.005073,
+    "empirical_foraging_daily_gain_kg": 0.4,
+    "empirical_nocturnal_dehydration_loss_kg": 0.2,
+    "swarm_departure_drops_measured_kg": [
+      2.25,
+      2.65,
+      2.9
+    ],
+    "swarm_departure_drop_mean_kg": 2.6,
+    "diurnal_hourly_drift": {
+      "0": {
+        "mean_delta_kg_per_min": -6.9e-05,
+        "std_delta_kg_per_min": 0.004658
+      },
+      "1": {
+        "mean_delta_kg_per_min": -3.3e-05,
+        "std_delta_kg_per_min": 0.004644
+      },
+      "2": {
+        "mean_delta_kg_per_min": 6e-06,
+        "std_delta_kg_per_min": 0.005021
+      },
+      "3": {
+        "mean_delta_kg_per_min": 0.000137,
+        "std_delta_kg_per_min": 0.005418
+      },
+      "4": {
+        "mean_delta_kg_per_min": 9.1e-05,
+        "std_delta_kg_per_min": 0.005134
+      },
+      "5": {
+        "mean_delta_kg_per_min": 0.000117,
+        "std_delta_kg_per_min": 0.005359
+      },
+      "6": {
+        "mean_delta_kg_per_min": 5.6e-05,
+        "std_delta_kg_per_min": 0.00544
+      },
+      "7": {
+        "mean_delta_kg_per_min": 0.000102,
+        "std_delta_kg_per_min": 0.005416
+      },
+      "8": {
+        "mean_delta_kg_per_min": 6.9e-05,
+        "std_delta_kg_per_min": 0.005444
+      },
+      "9": {
+        "mean_delta_kg_per_min": -0.000146,
+        "std_delta_kg_per_min": 0.00601
+      },
+      "10": {
+        "mean_delta_kg_per_min": -0.000251,
+        "std_delta_kg_per_min": 0.006419
+      },
+      "11": {
+        "mean_delta_kg_per_min": -0.000343,
+        "std_delta_kg_per_min": 0.006343
+      },
+      "12": {
+        "mean_delta_kg_per_min": -0.000306,
+        "std_delta_kg_per_min": 0.006586
+      },
+      "13": {
+        "mean_delta_kg_per_min": -0.00014,
+        "std_delta_kg_per_min": 0.006173
+      },
+      "14": {
+        "mean_delta_kg_per_min": -2.8e-05,
+        "std_delta_kg_per_min": 0.005511
+      },
+      "15": {
+        "mean_delta_kg_per_min": 5.1e-05,
+        "std_delta_kg_per_min": 0.004962
+      },
+      "16": {
+        "mean_delta_kg_per_min": -2.2e-05,
+        "std_delta_kg_per_min": 0.004677
+      },
+      "17": {
+        "mean_delta_kg_per_min": 3.1e-05,
+        "std_delta_kg_per_min": 0.004744
+      },
+      "18": {
+        "mean_delta_kg_per_min": -3e-06,
+        "std_delta_kg_per_min": 0.004493
+      },
+      "19": {
+        "mean_delta_kg_per_min": -3.8e-05,
+        "std_delta_kg_per_min": 0.004645
+      },
+      "20": {
+        "mean_delta_kg_per_min": 3.7e-05,
+        "std_delta_kg_per_min": 0.004754
+      },
+      "21": {
+        "mean_delta_kg_per_min": -3.2e-05,
+        "std_delta_kg_per_min": 0.004562
+      },
+      "22": {
+        "mean_delta_kg_per_min": 1.4e-05,
+        "std_delta_kg_per_min": 0.004556
+      },
+      "23": {
+        "mean_delta_kg_per_min": 5.1e-05,
+        "std_delta_kg_per_min": 0.004663
+      }
+    }
+  },
+  "microclimate": {
+    "source": "MSPB 1.0 + MSPB 2.0 Harmonized (100000 records)",
+    "sample_points": 100000,
+    "brood_temp_target_c": 34.8,
+    "brood_temp_bounds_c": [
+      33.5,
+      35.8
+    ],
+    "humidity_target_pct": 58.5,
+    "humidity_bounds_pct": [
+      42.0,
+      78.0
+    ],
+    "correlation_temp_hum": -0.577,
+    "ambient_temp_mean": 22.2,
+    "ambient_temp_std": 4.64,
+    "ambient_hum_mean": 46.0,
+    "ambient_hum_std": 30.3
+  },
+  "urban_diurnal": {
+    "source": "UrBAN Apiary Multimodal Dataset (2021 sensor series)",
+    "sample_points": 50000,
+    "hourly_diurnal": {
+      "0": {
+        "temp_mean": 32.93,
+        "temp_std": 3.288,
+        "hum_mean": 53.07,
+        "hum_std": 5.162
+      },
+      "1": {
+        "temp_mean": 32.91,
+        "temp_std": 3.346,
+        "hum_mean": 53.1,
+        "hum_std": 5.068
+      },
+      "2": {
+        "temp_mean": 32.84,
+        "temp_std": 3.433,
+        "hum_mean": 53.05,
+        "hum_std": 5.13
+      },
+      "3": {
+        "temp_mean": 32.83,
+        "temp_std": 3.436,
+        "hum_mean": 53.09,
+        "hum_std": 5.01
+      },
+      "4": {
+        "temp_mean": 32.8,
+        "temp_std": 3.468,
+        "hum_mean": 53.18,
+        "hum_std": 4.981
+      },
+      "5": {
+        "temp_mean": 32.72,
+        "temp_std": 3.51,
+        "hum_mean": 53.15,
+        "hum_std": 5.039
+      },
+      "6": {
+        "temp_mean": 32.71,
+        "temp_std": 3.591,
+        "hum_mean": 53.17,
+        "hum_std": 4.923
+      },
+      "7": {
+        "temp_mean": 32.65,
+        "temp_std": 3.679,
+        "hum_mean": 53.27,
+        "hum_std": 4.866
+      },
+      "8": {
+        "temp_mean": 32.58,
+        "temp_std": 3.738,
+        "hum_mean": 53.18,
+        "hum_std": 4.874
+      },
+      "9": {
+        "temp_mean": 32.53,
+        "temp_std": 3.818,
+        "hum_mean": 53.18,
+        "hum_std": 4.859
+      },
+      "10": {
+        "temp_mean": 32.53,
+        "temp_std": 3.843,
+        "hum_mean": 53.14,
+        "hum_std": 4.781
+      },
+      "11": {
+        "temp_mean": 32.46,
+        "temp_std": 3.912,
+        "hum_mean": 53.15,
+        "hum_std": 4.834
+      },
+      "12": {
+        "temp_mean": 32.38,
+        "temp_std": 3.919,
+        "hum_mean": 53.15,
+        "hum_std": 4.777
+      },
+      "13": {
+        "temp_mean": 32.37,
+        "temp_std": 3.934,
+        "hum_mean": 53.19,
+        "hum_std": 4.801
+      },
+      "14": {
+        "temp_mean": 32.52,
+        "temp_std": 3.945,
+        "hum_mean": 53.18,
+        "hum_std": 4.761
+      },
+      "15": {
+        "temp_mean": 32.68,
+        "temp_std": 3.933,
+        "hum_mean": 53.15,
+        "hum_std": 4.786
+      },
+      "16": {
+        "temp_mean": 32.8,
+        "temp_std": 3.932,
+        "hum_mean": 53.11,
+        "hum_std": 4.879
+      },
+      "17": {
+        "temp_mean": 32.92,
+        "temp_std": 3.814,
+        "hum_mean": 53.13,
+        "hum_std": 4.874
+      },
+      "18": {
+        "temp_mean": 32.97,
+        "temp_std": 3.72,
+        "hum_mean": 53.13,
+        "hum_std": 4.985
+      },
+      "19": {
+        "temp_mean": 33.1,
+        "temp_std": 3.573,
+        "hum_mean": 53.13,
+        "hum_std": 4.974
+      },
+      "20": {
+        "temp_mean": 33.17,
+        "temp_std": 3.474,
+        "hum_mean": 53.09,
+        "hum_std": 5.034
+      },
+      "21": {
+        "temp_mean": 33.0,
+        "temp_std": 3.551,
+        "hum_mean": 53.15,
+        "hum_std": 5.05
+      },
+      "22": {
+        "temp_mean": 33.02,
+        "temp_std": 3.437,
+        "hum_mean": 53.15,
+        "hum_std": 5.026
+      },
+      "23": {
+        "temp_mean": 33.02,
+        "temp_std": 3.276,
+        "hum_mean": 53.1,
+        "hum_std": 5.12
+      }
+    }
+  }
+}

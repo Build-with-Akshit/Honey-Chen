@@ -1,0 +1,32 @@
+{
+  "model_architecture": "PyTorch 2-Layer Residual GRU (input=18, hidden=64, output=16)",
+  "weights_file": "acoustic_gru.pt",
+  "scaler_file": "acoustic_scaler.json",
+  "training_sequences_count": 8421,
+  "validation_sequences_count": 1968,
+  "evaluation_metrics": {
+    "normalized_val_mse": 0.005061,
+    "persistence_baseline_val_mse": 0.006405,
+    "spectral_rmse_db": 2.521,
+    "persistence_baseline_rmse_db": 2.8346,
+    "beats_persistence_baseline": true
+  },
+  "frequency_bins_hz": [
+    122.07,
+    152.59,
+    183.11,
+    213.62,
+    244.14,
+    274.66,
+    305.18,
+    335.69,
+    366.21,
+    396.73,
+    427.25,
+    457.76,
+    488.28,
+    518.8,
+    549.32,
+    579.83
+  ]
+}

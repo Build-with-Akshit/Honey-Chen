@@ -140,10 +140,25 @@ export async function POST(req: Request) {
       const score = typeof p.healthScore === "number" ? Math.max(0, Math.min(100, Math.round(p.healthScore))) : null;
       const risk = typeof p.riskLevel === "string" ? p.riskLevel : null;
       const harvestKg = p.harvestReadiness?.extractableHoneyKg ?? p.productivityPrediction ?? null;
+      const isSimulated =
+        body.rawData?.source === "DIGITAL_TWIN_SIMULATOR" ||
+        body.rawData?.simulationMode === "ML_GENERATIVE_ONLY" ||
+        p.edgeMetadata?.firmwareVersion === "HoneyChain-ESP32-S3-v2.4" ||
+        p.edgeMetadata?.firmwareVersion === "HoneyChain-ESP32-S3-v4.0" ||
+        p.edgeMetadata?.modelArchitecture === "UrBAN-TinyML-INT8-Multimodal" ||
+        p.edgeMetadata?.modelArchitecture === "DeepLearning-Multimodal-GRU" ||
+        body.rawData?.source === "VIRTUAL_SIMULATOR" ||
+        body.rawData?.source === "WOKWI_SIMULATOR";
+
+      const telemetrySource = isSimulated ? "DIGITAL_TWIN_SIMULATOR" : "ESP32_HARDWARE";
       const explanation = JSON.stringify({
-        source: "ESP32_EDGE_TINYML",
+        source: telemetrySource,
+        simulationMode: body.rawData?.simulationMode || "HARDWARE",
+        sequenceNumber: body.rawData?.sequenceNumber ?? null,
+        provenance: body.rawData?.provenance || null,
         acoustics: body.rawData?.inmp441 || null,
-        bme280: body.rawData?.bme280 || null,
+        dht11: body.rawData?.dht11 || null,
+        bme280: body.rawData?.bme280 || body.rawData?.dht11 || null,
         hx711: body.rawData?.hx711 || null,
         varroa: p.varroaRisk || null,
         queen: p.queenStatus || null,
@@ -175,17 +190,35 @@ export async function POST(req: Request) {
       }
     }
 
-    const pipelineResult = await runPipeline(targetHive.id, telemetry);
+    let pipelineAlertsCount = 0;
+    let pipelinePred: any = null;
+    try {
+      const pipelineResult = await runPipeline(
+        targetHive.id,
+        telemetry,
+        body.rawData?.source === "DIGITAL_TWIN_SIMULATOR" ||
+        body.predictions?.edgeMetadata?.firmwareVersion === "HoneyChain-ESP32-S3-v2.4"
+          ? "DIGITAL_TWIN_SIMULATOR"
+          : "ESP32_HARDWARE",
+        Boolean(edgePrediction) // Skip duplicate DB write if edgePrediction was already saved!
+      );
+      pipelineAlertsCount = pipelineResult.alerts.length;
+      pipelinePred = pipelineResult.prediction;
+    } catch (pipelineErr) {
+      console.warn("[iot] Pipeline analysis warning (non-fatal):", pipelineErr);
+    }
 
     return NextResponse.json({
       success: true,
       reading: { id: reading.id, hiveId: targetHive.id, timestamp: reading.timestamp },
       edgePrediction: edgePrediction ? { id: edgePrediction.id, score: edgePrediction.healthScore, risk: edgePrediction.riskLevel } : null,
       pipeline: {
-        alerts: pipelineResult.alerts.length,
-        prediction: pipelineResult.prediction
-          ? { score: pipelineResult.prediction.healthScore, risk: pipelineResult.prediction.riskLevel }
-          : null,
+        alerts: pipelineAlertsCount,
+        prediction: pipelinePred
+          ? { score: pipelinePred.healthScore, risk: pipelinePred.riskLevel }
+          : edgePrediction
+            ? { score: edgePrediction.healthScore, risk: edgePrediction.riskLevel }
+            : null,
       },
     }, { status: 201 });
   } catch (error) {

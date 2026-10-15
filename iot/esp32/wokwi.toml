@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+firmware = "HoneyChain_IoT.ino"
+elf = "HoneyChain_IoT.ino.elf"

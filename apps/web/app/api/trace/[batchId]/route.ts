@@ -125,10 +125,7 @@ export async function GET(
     }
 
     // ── In-Memory Response Cache Check ──
-    const isRefreshRequested =
-      url.searchParams.get("refresh") === "true" ||
-      request.headers.get("cache-control")?.includes("no-cache") ||
-      false;
+    const isRefreshRequested = url.searchParams.get("refresh") === "true";
     const cacheKey = `${targetBatchId}:${targetBottleSerial || ""}`;
 
     if (!isRefreshRequested) {
@@ -488,20 +485,22 @@ export async function GET(
     };
 
     // Stage 2: Processing & Custody Transfer
-    const transferEvent = events.find(
-      (e) =>
-        e.stage === "PROCESSING" ||
-        e.stage === "COLLECTED" ||
-        e.stage === "COLLECTION" ||
-        e.location?.toLowerCase().includes("processing") ||
-        e.notes?.toLowerCase().includes("transferred") ||
-        e.notes?.toLowerCase().includes("accepted")
-    );
-
     const transferInitiatedEvent = events.find(
       (e) =>
         e.stage === "PENDING_TRANSFER" ||
+        e.stage === "TRANSFER_INITIATED" ||
         (e.notes && e.notes.toLowerCase().includes("transfer initiated"))
+    );
+
+    const transferEvent = events.find(
+      (e) =>
+        e.stage !== "PENDING_TRANSFER" &&
+        e.stage !== "TRANSFER_INITIATED" &&
+        (e.stage === "PROCESSING" ||
+          e.stage === "TRANSFER_ACCEPTED" ||
+          e.stage === "COLLECTED" ||
+          e.stage === "COLLECTION" ||
+          (e.notes && (e.notes.toLowerCase().includes("transfer accepted") || e.notes.toLowerCase().includes("accepted by"))))
     );
 
     const batchStatusUpper = (dbBatch?.status || "").toUpperCase();
@@ -614,7 +613,7 @@ export async function GET(
     );
 
     let qualityStatus: "COMPLETED" | "IN_PROGRESS" | "PENDING" | "FAILED" = "PENDING";
-    let qualityDesc = "Certified laboratory analysis (moisture, HMF, sugar ratios) scheduled after facility filtration.";
+    let qualityDesc = "Batch has not been dispatched for laboratory testing yet. Sample extraction will occur at authorized facility.";
 
     if (isQualityCompleted) {
       qualityStatus = isQualityPassed ? "COMPLETED" : "FAILED";
@@ -622,14 +621,9 @@ export async function GET(
     } else if (isTestRequested) {
       qualityStatus = "IN_PROGRESS";
       qualityDesc = "Sample dispatched to accredited NABL laboratory. Spectrometry analysis (moisture, HMF, sugar profile) in progress.";
-    } else if (isProcessingCompleted) {
-      // Step 2 is complete, now Step 3 is the active step awaiting lab testing
-      qualityStatus = "IN_PROGRESS";
-      qualityDesc = "Cold filtration complete. Batch sample queued for certified NABL spectrometry analysis.";
     } else {
-      // Step 2 is NOT complete yet! Step 3 must be PENDING!
       qualityStatus = "PENDING";
-      qualityDesc = "Certified laboratory analysis (moisture, HMF, sugar ratios) scheduled after cold micro-filtration completion.";
+      qualityDesc = "Batch has not been dispatched for laboratory testing yet. Sample extraction scheduled after facility intake.";
     }
 
     const qualityMilestone = {
@@ -644,7 +638,7 @@ export async function GET(
       testedBy: isQualityCompleted
         ? (firstTest?.lab?.name || qualityEvent?.actor?.name || "NABL Accredited Testing Facility")
         : (isTestRequested ? (testRequestedEvent?.actor?.name || "NABL Testing Facility") : null),
-      result: isQualityPassed ? "PASSED" : isQualityFailed ? "FAILED" : isQualityTested ? "TESTED" : "PENDING",
+      result: isQualityPassed ? "PASSED" : isQualityFailed ? "FAILED" : isTestRequested ? "PENDING" : "NOT_SENT",
       date: isQualityCompleted
         ? (firstTest?.testedAt || qualityEvent?.timestamp || null)
         : (testRequestedEvent?.timestamp || null),
@@ -818,22 +812,22 @@ export async function GET(
         key: "PROCESSING_INTAKE",
         title: "Processing Center Intake",
         titleHi: "प्रसंस्करण केंद्र पर आवक",
-        status: isProcessingIntakeCompleted
+        status: isCustodyAccepted
           ? ("COMPLETED" as const)
           : isProcessingIntakeInProgress
             ? ("IN_PROGRESS" as const)
-            : ("PENDING" as const),
-        isCompleted: isProcessingIntakeCompleted,
+            : ("NOT_STARTED" as const),
+        isCompleted: isCustodyAccepted,
         isCurrent: isProcessingIntakeInProgress,
-        date: processingDate,
-        location: isProcessingIntakeCompleted ? processingLocation : null,
-        facilityName: isProcessingIntakeCompleted ? processorActor : null,
-        description: isProcessingIntakeCompleted
+        date: isCustodyAccepted ? processingDate : (isProcessingIntakeInProgress ? transferInitiatedEvent?.timestamp : null),
+        location: isCustodyAccepted ? processingLocation : null,
+        facilityName: isCustodyAccepted ? processorActor : (isProcessingIntakeInProgress ? (transferInitiatedEvent?.actor?.name || "Designated Processing Facility") : null),
+        description: isCustodyAccepted
           ? "Custody transferred and bulk drum received at authorized processing facility."
           : isProcessingIntakeInProgress
             ? "Custody transfer initiated by beekeeper. Drum is en route under transit custody."
             : "Raw bulk drum sealed at apiary. Awaiting transit handover to authorized processing facility.",
-        descriptionHi: isProcessingIntakeCompleted
+        descriptionHi: isCustodyAccepted
           ? "कस्टडी हस्तांतरण पूर्ण और ड्रम अधिकृत प्रसंस्करण केंद्र पर प्राप्त किया गया।"
           : isProcessingIntakeInProgress
             ? "पालक द्वारा कस्टडी हस्तांतरण शुरू किया गया। ड्रम पारगमन में है।"
@@ -844,18 +838,30 @@ export async function GET(
         key: "QUALITY_TESTING",
         title: "Certified Quality Testing",
         titleHi: "राष्ट्रीय लैब गुणवत्ता विश्लेषण",
-        status: qualityStatus,
-        isCompleted: qualityStatus === "COMPLETED",
-        isCurrent: qualityStatus === "IN_PROGRESS",
+        status: isQualityCompleted
+          ? (isQualityPassed ? ("COMPLETED" as const) : ("FAILED" as const))
+          : isTestRequested
+            ? ("IN_PROGRESS" as const)
+            : ("NOT_STARTED" as const),
+        isCompleted: isQualityCompleted,
+        isCurrent: isTestRequested,
         testedBy: qualityMilestone.testedBy,
-        result: qualityMilestone.result,
-        date: qualityMilestone.date,
-        parameters: qualityMilestone.parameters,
-        certificateUrl: qualityMilestone.certificateUrl,
-        description: qualityDesc,
+        result: isQualityPassed ? "PASSED" : isQualityFailed ? "FAILED" : isTestRequested ? "PENDING" : "NOT_SENT",
+        date: isQualityCompleted
+          ? (firstTest?.testedAt || qualityEvent?.timestamp || null)
+          : (isTestRequested ? testRequestedEvent?.timestamp : null),
+        parameters: isQualityCompleted ? qualityMilestone.parameters : null,
+        certificateUrl: isQualityCompleted ? qualityMilestone.certificateUrl : null,
+        description: isQualityCompleted
+          ? qualityDesc
+          : isTestRequested
+            ? "Sample dispatched to accredited NABL laboratory. Spectrometry analysis (moisture, HMF, sugar profile) in progress."
+            : "Sample has not been dispatched for laboratory testing yet. Scheduled after facility intake.",
         descriptionHi: isQualityCompleted
           ? (isQualityPassed ? "राष्ट्रीय खाद्य सुरक्षा मानकों (FSSAI/CBRTI) के अनुरूप प्रयोगशाला परीक्षण में शुद्ध प्रमाणित।" : "प्रयोगशाला परीक्षण में मानक पूरे नहीं हुए।")
-          : (qualityStatus === "IN_PROGRESS" ? "नमूना मान्यता प्राप्त प्रयोगशाला में परीक्षण के अधीन है।" : "प्रसंस्करण केंद्र पर आवक के पश्चात गुणवत्ता परीक्षण निर्धारित है।"),
+          : isTestRequested
+            ? "नमूना मान्यता प्राप्त प्रयोगशाला में परीक्षण के अधीन है।"
+            : "प्रयोगशाला परीक्षण हेतु नमूना अभी भेजा नहीं गया है। प्रसंस्करण केंद्र पर आवक के पश्चात भेजा जाएगा।",
       },
       {
         step: "04",
@@ -864,7 +870,7 @@ export async function GET(
         titleHi: "बोतलबंद व पैकेजिंग लीनेज",
         status: isPackedCompleted
           ? ("COMPLETED" as const)
-          : (isQualityCompleted && isQualityPassed ? ("IN_PROGRESS" as const) : ("PENDING" as const)),
+          : (isQualityCompleted && isQualityPassed ? ("IN_PROGRESS" as const) : ("NOT_STARTED" as const)),
         isCompleted: isPackedCompleted,
         isCurrent: !isPackedCompleted && isQualityCompleted && isQualityPassed,
         date: isPackedCompleted ? (packagingMilestone.date || dbBatch?.events?.find((e) => e.stage === "PACKED")?.timestamp || null) : null,
@@ -979,9 +985,22 @@ export async function GET(
         cluster: dbBatch?.hive?.cluster?.name || null,
         isVerified: dbBatch?.beekeeper?.isVerified || false,
       },
+      transferStatus: isCustodyAccepted
+        ? "ACCEPTED"
+        : transferInitiatedEvent
+          ? "INITIATED"
+          : "NOT_INITIATED",
+      isTransferInitiated: Boolean(!isCustodyAccepted && transferInitiatedEvent),
+      isTransferAccepted: isCustodyAccepted,
+      transferInitiatedAt: transferInitiatedEvent?.timestamp || null,
+      transferAcceptedAt: isCustodyAccepted ? processingDate : null,
+      facilityName: (isCustodyAccepted || isProcessingCompleted) ? processorActor : null,
+      facilityLocation: (isCustodyAccepted || isProcessingCompleted) ? processingLocation : null,
+      isTestRequested,
       quality: {
         tested: isQualityTested,
-        status: isQualityPassed ? "PASS" : isQualityFailed ? "FAIL" : "PENDING",
+        requested: isTestRequested,
+        status: isQualityPassed ? "PASS" : isQualityFailed ? "FAIL" : isTestRequested ? "PENDING" : "NOT_SENT",
         labName: qualityMilestone.testedBy || firstTest?.lab?.name || null,
         moisture: qualityMilestone.parameters?.moisture?.value ?? (firstTest?.moisture ? Number(firstTest.moisture) : null),
         hmf: qualityMilestone.parameters?.hmf?.value ?? (firstTest?.hfmContent ? Number(firstTest.hfmContent) : null),

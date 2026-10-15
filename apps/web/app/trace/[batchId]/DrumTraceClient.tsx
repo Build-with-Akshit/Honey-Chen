@@ -68,15 +68,32 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
     };
   }, [stopSpeech]);
 
+  // 0ms instant display from session cache
+  useEffect(() => {
+    if (typeof window !== "undefined" && token) {
+      const cacheKey = `honeychain_drum_trace_${token}`;
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && (parsed.batchId || parsed.drumMilestones)) {
+            setData(parsed);
+            setLoading(false);
+          }
+        } catch {}
+      }
+    }
+  }, [token]);
+
   const fetchDrumProvenance = useCallback(
-    async (isBackground = false) => {
+    async (isBackground = false, forceRefresh = false) => {
       if (!token) return;
       try {
         if (!isBackground) setLoading(true);
         setError(null);
 
-        const url = `/api/trace/${encodeURIComponent(token)}`;
-        const res = await fetch(url, { cache: "no-store" });
+        const url = `/api/trace/${encodeURIComponent(token)}${forceRefresh ? "?refresh=true" : ""}`;
+        const res = await fetch(url);
 
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -92,6 +109,13 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
 
         const json = await res.json();
         setData(json);
+
+        if (typeof window !== "undefined" && token) {
+          const cacheKey = `honeychain_drum_trace_${token}`;
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify(json));
+          } catch {}
+        }
       } catch (err: any) {
         console.error("Drum trace load error:", err);
         setError(
@@ -112,7 +136,7 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await fetchDrumProvenance(false);
+    await fetchDrumProvenance(false, true);
     setIsRefreshing(false);
   };
 
@@ -152,6 +176,31 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
   const isQualityPassed = Boolean(isQualityTested && data?.quality?.status === "PASS");
   const isQualityFailed = Boolean(isQualityTested && data?.quality?.status === "FAIL");
 
+  // Accurate Transfer & Lab Test States
+  const isTransferAccepted = Boolean(
+    data?.isTransferAccepted ||
+    data?.transferStatus === "ACCEPTED" ||
+    ["PROCESSING", "QUALITY_TESTED", "PACKED", "DISTRIBUTED", "RETAIL", "COMPLETED"].includes(
+      data?.batchStatus?.toUpperCase() || ""
+    )
+  );
+
+  const isTransferInitiated = Boolean(
+    !isTransferAccepted &&
+    (data?.isTransferInitiated ||
+      data?.transferStatus === "INITIATED" ||
+      data?.transferStatus === "PENDING" ||
+      data?.batchStatus === "PENDING_TRANSFER")
+  );
+
+  const isTestRequested = Boolean(
+    !isQualityTested &&
+    (data?.quality?.requested ||
+      data?.quality?.status === "PENDING" ||
+      data?.batchStatus === "TEST_REQUESTED" ||
+      data?.batchStatus === "TESTING")
+  );
+
   // Audio Voice Narration (MUST be called before any early returns to satisfy React Rules of Hooks)
   const handleSpeak = useCallback(async () => {
     if (speaking) {
@@ -169,14 +218,30 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
       script = isHi
         ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: बोतलबंद पूर्ण। सभी बोतलें पैक हो चुकी हैं। ड्रम कार्य समाप्त।`
         : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Fully packaged into retail bottles. Drum lifecycle completed.`;
+    } else if (isQualityFailed) {
+      script = isHi
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता अस्वीकृत। यह लॉट मानकों पर खरा नहीं उतरा। इसे पैक न करें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality rejected. Batch failed laboratory purity limits. Do not pack.`;
     } else if (isQualityPassed) {
       script = isHi
         ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता स्वीकृत। अगला कदम: प्रसंस्करण एवं बॉटलिंग में भेजें।`
-        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality approved. Next step: Move to processing and bottling.`;
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality approved. Next step: Move to processing and retail bottling run.`;
+    } else if (isTestRequested) {
+      script = isHi
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता परीक्षण प्रगति पर। अगला कदम: प्रयोगशाला रिपोर्ट की प्रतीक्षा करें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality testing in progress. Next step: Wait for laboratory report.`;
+    } else if (isTransferAccepted) {
+      script = isHi
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: प्रसंस्करण केंद्र पर प्राप्त। अगला कदम: परीक्षण हेतु नमूना प्रयोगशाला भेजें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Received at processing facility. Next step: Extract sample and dispatch for laboratory testing.`;
+    } else if (isTransferInitiated) {
+      script = isHi
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: हस्तांतरण शुरू किया गया। प्रसंस्करण केंद्र द्वारा स्वीकृति प्रतीक्षित है।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Custody transfer initiated. Awaiting acceptance by processing center.`;
     } else {
       script = isHi
-        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: गुणवत्ता परीक्षण लंबित। अगला कदम: लैब स्वीकृति का इंतजार करें। जब तक अनुमोदन न हो, इसे पैक न करें।`
-        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Quality testing pending. Next step: Wait for laboratory approval before processing or packing.`;
+        ? `हनीचेन ड्रम ${drumId}। ${weight} ${honeyName}। स्थिति: फार्म पर सील। अगला कदम: प्रसंस्करण केंद्र को कस्टडी हस्तांतरण शुरू करें।`
+        : `HoneyChain drum ${drumId}. ${weight} ${honeyName}. Status: Harvested and sealed at apiary. Next step: Beekeeper to initiate custody transfer to processing center.`;
     }
 
     const cancelFn = await speakSpeechText({
@@ -193,7 +258,19 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
       },
     });
     cancelSpeechRef.current = cancelFn;
-  }, [speaking, isHi, data, grossWeightKg, isPackaged, isQualityPassed, stopSpeech]);
+  }, [
+    speaking,
+    isHi,
+    data,
+    grossWeightKg,
+    isPackaged,
+    isQualityFailed,
+    isQualityPassed,
+    isTestRequested,
+    isTransferAccepted,
+    isTransferInitiated,
+    stopSpeech,
+  ]);
 
   if (loading && !data) {
     return (
@@ -251,21 +328,21 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
 
   // Determine Factory Worker Operational Status and Next Step Action
   let statusTheme = {
-    badgeText: isHi ? "🟡 गुणवत्ता परीक्षण लंबित" : "🟡 QUALITY TESTING",
-    statusTitle: isHi ? "प्रयोगशाला प्रमाणीकरण प्रतीक्षित" : "Laboratory Certification Pending",
+    badgeText: isHi ? "🌾 फार्म पर सील (हस्तांतरण शेष)" : "🌾 SEALED AT APIARY",
+    statusTitle: isHi ? "कच्चा ड्रम फार्म पर सुरक्षित" : "Raw Honey Drum Sealed at Apiary",
     statusDesc: isHi
-      ? "नमूना सीबीआरटीआई / खाद्य प्रयोगशाला में परीक्षण के अधीन है।"
-      : "Sample is currently undergoing certified spectrometry testing.",
+      ? "कच्चा शहद मधुमक्खी फार्म पर शुद्धता से निकाला गया एवं आधिकारिक ड्रम में सील है। कस्टडी हस्तांतरण प्रतीक्षित।"
+      : "Raw honey was ethically extracted and sealed in this bulk drum at the apiary. Awaiting custody transfer dispatch.",
     nextStepAction: isHi
-      ? "लैब रिपोर्ट का इंतजार करें • स्वीकृति मिलने तक पैक न करें"
-      : "Wait for laboratory approval • Do not process or pack until approved",
+      ? "प्रसंस्करण केंद्र को कस्टडी हस्तांतरण शुरू करें • सील सुरक्षित रखें"
+      : "Initiate custody transfer to authorized KVIC processing center • Maintain sealed tamper tag",
     cardBg: "bg-amber-50/70",
     borderColor: "border-amber-300",
     pillBg: "bg-amber-100 text-amber-950 border-amber-300",
     titleColor: "text-amber-950",
     descColor: "text-amber-900/90",
-    iconBg: "bg-amber-500 text-white",
-    icon: <Clock size={20} />,
+    iconBg: "bg-amber-600 text-white",
+    icon: <Lock size={20} />,
   };
 
   if (isPackaged) {
@@ -321,6 +398,60 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
       descColor: "text-emerald-900/90",
       iconBg: "bg-emerald-600 text-white",
       icon: <Check size={20} />,
+    };
+  } else if (isTestRequested) {
+    statusTheme = {
+      badgeText: isHi ? "🟡 गुणवत्ता परीक्षण लंबित" : "🟡 QUALITY TESTING",
+      statusTitle: isHi ? "प्रयोगशाला प्रमाणीकरण प्रतीक्षित" : "Laboratory Certification Pending",
+      statusDesc: isHi
+        ? "नमूना सीबीआरटीआई / खाद्य प्रयोगशाला में परीक्षण के अधीन है।"
+        : "Sample is currently undergoing certified spectrometry testing.",
+      nextStepAction: isHi
+        ? "लैब रिपोर्ट का इंतजार करें • स्वीकृति मिलने तक पैक न करें"
+        : "Wait for laboratory approval • Do not process or pack until approved",
+      cardBg: "bg-amber-50/70",
+      borderColor: "border-amber-300",
+      pillBg: "bg-amber-100 text-amber-950 border-amber-300",
+      titleColor: "text-amber-950",
+      descColor: "text-amber-900/90",
+      iconBg: "bg-amber-500 text-white",
+      icon: <Clock size={20} />,
+    };
+  } else if (isTransferAccepted) {
+    statusTheme = {
+      badgeText: isHi ? "🏭 केंद्र पर प्राप्त" : "🏭 RECEIVED AT FACILITY",
+      statusTitle: isHi ? "प्रसंस्करण केंद्र पर कस्टडी स्वीकृत" : "Custody Accepted at Processing Facility",
+      statusDesc: isHi
+        ? "ड्रम अधिकृत प्रसंस्करण केंद्र पर प्राप्त। प्रयोगशाला परीक्षण हेतु नमूना संग्रह अपेक्षित।"
+        : "Bulk drum received and verified at facility. Sample collection and lab dispatch required before processing.",
+      nextStepAction: isHi
+        ? "गुणवत्ता परीक्षण हेतु मान्यता प्राप्त लैब को नमूना भेजें"
+        : "Extract honey sample and dispatch to certified lab for testing",
+      cardBg: "bg-sky-50/80",
+      borderColor: "border-sky-300",
+      pillBg: "bg-sky-100 text-sky-950 border-sky-300",
+      titleColor: "text-sky-950",
+      descColor: "text-sky-900/90",
+      iconBg: "bg-sky-600 text-white",
+      icon: <Building2 size={20} />,
+    };
+  } else if (isTransferInitiated) {
+    statusTheme = {
+      badgeText: isHi ? "🚚 पारगमन में (स्वीकृति प्रतीक्षित)" : "🚚 TRANSFER INITIATED",
+      statusTitle: isHi ? "कस्टडी हस्तांतरण प्रगति पर" : "Custody Transfer Pending",
+      statusDesc: isHi
+        ? "पालक द्वारा कस्टडी हस्तांतरण शुरू किया गया। ड्रम अधिकृत प्रसंस्करण केंद्र के मार्ग में है।"
+        : "Custody transfer initiated by beekeeper. Drum is en route to authorized processing center.",
+      nextStepAction: isHi
+        ? "प्रसंस्करण केंद्र द्वारा ड्रम सील सत्यापन एवं कस्टडी स्वीकृति आवश्यक"
+        : "Processing facility must inspect drum tamper seal and accept custody",
+      cardBg: "bg-amber-50/70",
+      borderColor: "border-amber-300",
+      pillBg: "bg-amber-100 text-amber-950 border-amber-300",
+      titleColor: "text-amber-950",
+      descColor: "text-amber-900/90",
+      iconBg: "bg-amber-500 text-white",
+      icon: <Truck size={20} />,
     };
   }
 
@@ -525,25 +656,43 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
               <p className="text-[11px] text-gray-500">{cleanOriginLocation}</p>
             </div>
 
-            {/* Step 2: Received at Processing Center */}
+            {/* Step 2: Custody Transfer & Facility Intake */}
             <div className="relative">
-              {isPackaged || isQualityTested ? (
+              {isTransferAccepted ? (
                 <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
                   ✓
                 </div>
-              ) : (
+              ) : isTransferInitiated ? (
                 <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
                   ●
                 </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-gray-200 text-gray-400 font-bold text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ○
+                </div>
               )}
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-bold text-gray-900">{isHi ? "केंद्र पर प्राप्त" : "Received at Facility"}</span>
-                <span className="text-[10px] font-mono text-gray-400">
-                  {formatDate(data.harvestDate)}
+                <span className={`font-bold ${isTransferAccepted ? "text-gray-900" : isTransferInitiated ? "text-gray-900" : "text-gray-500"}`}>
+                  {isTransferAccepted
+                    ? (isHi ? "केंद्र पर प्राप्त (स्वीकृत)" : "Received at Facility")
+                    : isTransferInitiated
+                      ? (isHi ? "हस्तांतरण प्रगति पर" : "Transfer Initiated")
+                      : (isHi ? "प्रसंस्करण केंद्र पर आवक" : "Processing Facility Intake")}
+                </span>
+                <span className={`text-[10px] ${isTransferAccepted ? "font-mono text-gray-400" : isTransferInitiated ? "font-bold text-amber-700" : "text-gray-400"}`}>
+                  {isTransferAccepted
+                    ? formatDate(data.transferAcceptedAt || data.custodyTransfer?.acceptedDate) || (isHi ? "स्वीकृत" : "Accepted")
+                    : isTransferInitiated
+                      ? (isHi ? "स्वीकृति प्रतीक्षित" : "Pending Acceptance")
+                      : (isHi ? "शुरू नहीं हुआ" : "Not Started")}
                 </span>
               </div>
               <p className="text-[11px] text-gray-500">
-                {isHi ? "अधिकृत प्रसंस्करण केंद्र" : "Authorized Processing Centre"}
+                {isTransferAccepted
+                  ? (data.facilityName || (isHi ? "अधिकृत प्रसंस्करण केंद्र" : "Authorized Processing Centre"))
+                  : isTransferInitiated
+                    ? (isHi ? "ड्रम पारगमन में है • केंद्र स्वीकृति प्रतीक्षित" : "En route • Awaiting facility intake")
+                    : (isHi ? "फार्म पर सील • प्रेषण की प्रतीक्षा" : "Awaiting custody transfer dispatch from apiary")}
               </p>
             </div>
 
@@ -557,21 +706,37 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
                 <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-rose-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
                   ✕
                 </div>
-              ) : (
-                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white animate-pulse">
+              ) : isTestRequested ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
                   ●
+                </div>
+              ) : (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-gray-200 text-gray-400 font-bold text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ○
                 </div>
               )}
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-bold text-gray-900">{isHi ? "गुणवत्ता परीक्षण" : "Quality Testing"}</span>
-                <span className={`text-[10px] font-bold ${isQualityPassed ? "text-emerald-700" : isQualityFailed ? "text-rose-700" : "text-amber-700"}`}>
-                  {isQualityPassed ? (isHi ? "पास" : "Passed") : isQualityFailed ? (isHi ? "फेल" : "Failed") : (isHi ? "लंबित" : "Pending")}
+                <span className={`font-bold ${isQualityTested ? "text-gray-900" : isTestRequested ? "text-gray-900" : "text-gray-500"}`}>
+                  {isHi ? "गुणवत्ता परीक्षण" : "Quality Testing"}
+                </span>
+                <span className={`text-[10px] font-bold ${isQualityPassed ? "text-emerald-700" : isQualityFailed ? "text-rose-700" : isTestRequested ? "text-amber-700" : "text-gray-400 font-normal"}`}>
+                  {isQualityPassed
+                    ? (isHi ? "पास" : "Passed")
+                    : isQualityFailed
+                      ? (isHi ? "फेल" : "Failed")
+                      : isTestRequested
+                        ? (isHi ? "लंबित" : "Pending")
+                        : (isHi ? "भेजा नहीं गया" : "Not Sent")}
                 </span>
               </div>
               <p className="text-[11px] text-gray-500">
                 {isQualityPassed
                   ? (data.quality?.labName || "CBRTI Laboratory")
-                  : (isHi ? "प्रमाणीकरण प्रतीक्षित" : "Awaiting laboratory report")}
+                  : isQualityFailed
+                    ? (isHi ? "मानक पूरे नहीं हुए" : "Standards Failed")
+                    : isTestRequested
+                      ? (isHi ? "नमूना परीक्षण के अधीन • रिपोर्ट प्रतीक्षित" : "Sample undergoing spectrometry testing")
+                      : (isHi ? "केंद्र पर आवक के पश्चात नमूना भेजा जाएगा" : "Sample will be dispatched after facility intake")}
               </p>
             </div>
 
@@ -581,17 +746,25 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
                 <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
                   ✓
                 </div>
+              ) : isQualityPassed ? (
+                <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-amber-500 text-white font-black text-[9px] flex items-center justify-center ring-4 ring-white">
+                  ●
+                </div>
               ) : (
                 <div className="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-gray-200 text-gray-400 font-bold text-[9px] flex items-center justify-center ring-4 ring-white">
                   ○
                 </div>
               )}
               <div className="flex items-baseline justify-between gap-2">
-                <span className={`font-bold ${isPackaged ? "text-gray-900" : "text-gray-500"}`}>
+                <span className={`font-bold ${isPackaged ? "text-gray-900" : isQualityPassed ? "text-gray-900" : "text-gray-500"}`}>
                   {isHi ? "प्रसंस्करण व फिल्ट्रेशन" : "Processing"}
                 </span>
                 <span className="text-[10px] text-gray-400">
-                  {isPackaged ? (isHi ? "पूर्ण" : "Completed") : (isHi ? "अनुमोदन प्रतीक्षित" : "Waiting approval")}
+                  {isPackaged
+                    ? (isHi ? "पूर्ण" : "Completed")
+                    : isQualityPassed
+                      ? (isHi ? "कतारबद्ध" : "Queued")
+                      : (isHi ? "अनुमोदन प्रतीक्षित" : "Waiting approval")}
                 </span>
               </div>
             </div>
@@ -633,14 +806,18 @@ export default function DrumTraceClient({ token }: DrumTraceClientProps) {
                   ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                   : isQualityFailed
                     ? "bg-rose-50 text-rose-800 border-rose-200"
-                    : "bg-amber-50 text-amber-800 border-amber-200"
+                    : isTestRequested
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-gray-100 text-gray-600 border-gray-200"
                 }`}
             >
               {isQualityPassed
                 ? (isHi ? "✓ स्वीकृत (पास)" : "✓ Approved")
                 : isQualityFailed
                   ? (isHi ? "✕ अस्वीकृत (फेल)" : "✕ Failed")
-                  : (isHi ? "लंबित" : "Pending")}
+                  : isTestRequested
+                    ? (isHi ? "लंबित" : "Pending")
+                    : (isHi ? "भेजा नहीं गया" : "Not Dispatched")}
             </span>
           </div>
 

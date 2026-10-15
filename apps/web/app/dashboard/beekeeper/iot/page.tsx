@@ -331,7 +331,7 @@ export default function BeekeeperIoTPage() {
         return active;
       }
     }
-    return "HIVE-007";
+    return "HC-HIVE-02";
   });
 
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "all">("today");
@@ -343,6 +343,11 @@ export default function BeekeeperIoTPage() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
   const [nowTime, setNowTime] = useState(Date.now());
+  const [simActive, setSimActive] = useState<boolean>(false);
+  const [simStatus, setSimStatus] = useState<string>("STOPPED");
+  const [simLoading, setSimLoading] = useState<boolean>(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [latestSource, setLatestSource] = useState<string>("UNKNOWN");
 
   // Real readings strictly loaded from backend API
   const [history, setHistory] = useState<TelemetryPoint[]>([]);
@@ -350,6 +355,60 @@ export default function BeekeeperIoTPage() {
 
   const lastKnownReadingIdRef = useRef<number | null>(null);
   const packetContainerRef = useRef<HTMLDivElement>(null);
+
+  // Check simulator status on active hive change and periodically (every 4s)
+  useEffect(() => {
+    if (!selectedHiveCode) return;
+    const checkStatus = () => {
+      honeyApi
+        .getSimulatorStatus(selectedHiveCode)
+        .then((data) => {
+          const isRunningOrDegraded = data?.active || data?.status === "RUNNING" || data?.status === "DEGRADED";
+          setSimActive(Boolean(isRunningOrDegraded));
+          setSimStatus(data?.status || (isRunningOrDegraded ? "RUNNING" : "STOPPED"));
+        })
+        .catch(() => {
+          setSimActive(false);
+          setSimStatus("STOPPED");
+        });
+    };
+    checkStatus();
+    const interval = setInterval(checkStatus, 4000);
+    return () => clearInterval(interval);
+  }, [selectedHiveCode]);
+
+  const handleToggleSimulator = async () => {
+    if (!selectedHiveCode) return;
+    setSimLoading(true);
+    setSimError(null);
+    try {
+      if (simActive) {
+        await honeyApi.stopSimulator(selectedHiveCode);
+        setSimActive(false);
+        setSimStatus("STOPPED");
+        setTimeout(() => {
+          loadTelemetry(selectedHiveCode, timeRange);
+        }, 600);
+      } else {
+        const res = await honeyApi.startSimulator(selectedHiveCode);
+        if (res && res.success !== false) {
+          setSimActive(true);
+          setSimStatus("RUNNING");
+          setLatestSource("DIGITAL_TWIN_SIMULATOR");
+          setTimeout(() => {
+            loadTelemetry(selectedHiveCode, timeRange);
+          }, 1000);
+        } else {
+          throw new Error(res?.error || res?.message || "Failed to start simulator.");
+        }
+      }
+    } catch (err: any) {
+      console.warn("Simulator toggle error:", err);
+      setSimError(err.message || "Failed to communicate with simulator service.");
+    } finally {
+      setSimLoading(false);
+    }
+  };
 
   // Update a clock every 2 seconds for fresh relative time calculation
   useEffect(() => {
@@ -366,6 +425,10 @@ export default function BeekeeperIoTPage() {
     try {
       const limit = range === "today" ? 50 : range === "7d" ? 200 : 500;
       const res = await honeyApi.getHiveTelemetry(hiveCode, limit, range);
+
+      if (res && res.latestSource) {
+        setLatestSource(res.latestSource);
+      }
 
       if (res && res.readings && Array.isArray(res.readings)) {
         if (res.readings.length > 0) {
@@ -408,7 +471,7 @@ export default function BeekeeperIoTPage() {
           const targetHive =
             savedHive && list.some((h: any) => h.hiveCode === savedHive)
               ? savedHive
-              : list[0].hiveCode || "HIVE-007";
+              : list[0].hiveCode || "HC-HIVE-02";
 
           setSelectedHiveCode(targetHive);
           if (typeof window !== "undefined") {
@@ -438,13 +501,16 @@ export default function BeekeeperIoTPage() {
     loadTelemetry(selectedHiveCode, newRange);
   };
 
-  // Realtime polling loop (every 4 seconds) to detect real incoming ESP32 readings
+  // Realtime polling loop (every 4 seconds) to detect real incoming ESP32 / simulated readings
   useEffect(() => {
     if (!selectedHiveCode) return;
 
     const interval = setInterval(async () => {
       try {
         const telemetry = await honeyApi.getHiveTelemetry(selectedHiveCode, 5);
+        if (telemetry.latestSource) {
+          setLatestSource(telemetry.latestSource);
+        }
         if (telemetry.readings && telemetry.readings.length > 0) {
           const newest = telemetry.readings[0];
 
@@ -490,7 +556,7 @@ export default function BeekeeperIoTPage() {
   const latest: TelemetryPoint | null = history.length > 0 ? history[history.length - 1] : null;
   const isFetching = loading || (telemetryLoading && !latest);
 
-  // Real connection status derived strictly from database timestamp
+  // Real connection status derived strictly from database timestamp & telemetry source
   const connectionStatus = useMemo(() => {
     if (loading || (telemetryLoading && !latest)) {
       return {
@@ -504,10 +570,10 @@ export default function BeekeeperIoTPage() {
 
     if (!latest || !latest.timestamp) {
       return {
-        state: "NO_DATA",
-        badgeText: isHi ? "कोई सेंसर डेटा नहीं" : "No Sensor Data",
-        colorClass: "bg-gray-100 text-gray-700 border-gray-300",
-        dotColor: "bg-gray-400",
+        state: "OFFLINE",
+        badgeText: isHi ? "IoT कनेक्टेड नहीं है" : "IoT Not Connected",
+        colorClass: "bg-rose-50 text-rose-800 border-rose-300",
+        dotColor: "bg-rose-500",
         updatedText: isHi ? "सेंसर सिग्नल की प्रतीक्षा..." : "Waiting for hive sensor...",
       };
     }
@@ -529,35 +595,55 @@ export default function BeekeeperIoTPage() {
       updatedText = isHi ? `${diffHours} घंटे पहले अपडेट हुआ` : `Updated ${diffHours} hr ago`;
     }
 
-    // < 5 minutes = Connected
-    if (diffMinutes < 5) {
+    // 1. If reading is older than 5 minutes -> No active telemetry -> IoT Not Connected
+    if (diffMinutes >= 5) {
+      return {
+        state: "OFFLINE",
+        badgeText: isHi ? "IoT कनेक्टेड नहीं है" : "IoT Not Connected",
+        colorClass: "bg-rose-50 text-rose-800 border-rose-300",
+        dotColor: "bg-rose-500",
+        updatedText: isHi ? `अंतिम रीडिंग: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `Last reading: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      };
+    }
+
+    // 2. If recent (< 5 min), differentiate between SIMULATOR vs REAL HARDWARE
+    if (simActive) {
+      const isDegraded = simStatus === "DEGRADED";
+      return {
+        state: "SIMULATED",
+        badgeText: isDegraded
+          ? (isHi ? "IoT सिम्युलेटेड (अस्थिर)" : "IoT Simulated (Degraded)")
+          : (isHi ? "IoT सिम्युलेटेड" : "IoT Simulated"),
+        colorClass: isDegraded
+          ? "bg-amber-50 text-amber-800 border-amber-300"
+          : "bg-sky-50 text-sky-800 border-sky-300",
+        dotColor: isDegraded ? "bg-amber-500 animate-ping" : "bg-sky-500 animate-pulse",
+        updatedText: isHi
+          ? `${updatedText} • 24/7 ट्विन`
+          : `${updatedText} • Digital Twin`,
+      };
+    }
+
+    // 3. Real Physical IoT Hardware Connected (strictly when verified hardware node transmits)
+    if (latestSource === "ESP32_HARDWARE") {
       return {
         state: "CONNECTED",
-        badgeText: isHi ? "कनेक्टेड" : "Device Connected",
+        badgeText: isHi ? "IoT कनेक्टेड" : "IoT Connected",
         colorClass: "bg-emerald-50 text-emerald-800 border-emerald-300",
-        dotColor: "bg-emerald-500",
-        updatedText,
+        dotColor: "bg-emerald-500 pulse-dot",
+        updatedText: isHi ? `${updatedText} • हार्डवेयर नोड` : `${updatedText} • Hardware Node`,
       };
     }
-    // 5 - 30 minutes = Delayed
-    if (diffMinutes < 30) {
-      return {
-        state: "DELAYED",
-        badgeText: isHi ? "डेटा में देरी" : "Data Delayed",
-        colorClass: "bg-amber-50 text-amber-800 border-amber-300",
-        dotColor: "bg-amber-500",
-        updatedText,
-      };
-    }
-    // > 30 minutes = Offline
+
+    // 4. Default when simulator is stopped and no physical hardware is transmitting
     return {
       state: "OFFLINE",
-      badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
+      badgeText: isHi ? "IoT कनेक्टेड नहीं है" : "IoT Not Connected",
       colorClass: "bg-rose-50 text-rose-800 border-rose-300",
       dotColor: "bg-rose-500",
-      updatedText: isHi ? `अंतिम रीडिंग: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : `Last reading: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      updatedText: isHi ? "सिम्युलेटर बंद है (कोई हार्डवेयर नहीं)" : "Simulator stopped (No hardware)",
     };
-  }, [latest, nowTime, isHi, loading, telemetryLoading]);
+  }, [latest, nowTime, isHi, loading, telemetryLoading, simActive, latestSource]);
 
   // Visible slice of real stored history controlled by the Timeline Scrubber
   const visibleHistory = useMemo(() => {
@@ -628,25 +714,73 @@ export default function BeekeeperIoTPage() {
             </div>
           </div>
 
-          {/* Right: Hive Selector Switcher */}
-          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3.5 py-2 rounded-2xl w-full md:w-auto">
-            <span className="text-xs font-bold text-gray-500 whitespace-nowrap">
-              {isHi ? "छत्ता चुनें:" : "Select Hive:"}
-            </span>
-            <select
-              value={selectedHiveCode}
-              onChange={(e) => handleHiveChange(e.target.value)}
-              className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none cursor-pointer pr-1 w-full flex-1 truncate"
+          {/* Right: Controls & Hive Selector Switcher */}
+          <div className="flex items-center gap-2.5 w-full md:w-auto flex-wrap">
+            {/* 24/7 Digital Twin Simulator ON/OFF Button */}
+            <button
+              type="button"
+              onClick={handleToggleSimulator}
+              disabled={simLoading}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all shadow-xs cursor-pointer select-none ${
+                simActive
+                  ? "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 active:scale-95"
+                  : "bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 shadow-emerald-600/20 shadow-md"
+              } ${simLoading ? "opacity-75 cursor-wait" : ""}`}
+              title={simActive ? "Stop 24/7 Simulator" : "Start 24/7 ESP32 Simulator"}
             >
-              {hives.map((h) => (
-                <option key={h.id} value={h.hiveCode}>
-                  {h.hiveCode} • {h.flowerSource || "Flora"}
-                </option>
-              ))}
-            </select>
+              {simLoading ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  <span>{isHi ? "कनेक्ट हो रहा है..." : "Connecting..."}</span>
+                </>
+              ) : simActive ? (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                  <span>{isHi ? "सिम्युलेटर बंद करें" : "Stop Simulator"}</span>
+                </>
+              ) : (
+                <>
+                  <Radio size={14} className="animate-pulse" />
+                  <span>{isHi ? "सिम्युलेटर शुरू करें" : "Start Simulator"}</span>
+                </>
+              )}
+            </button>
+
+            {/* Hive Selector */}
+            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3.5 py-2 rounded-2xl flex-1 md:flex-initial">
+              <span className="text-xs font-bold text-gray-500 whitespace-nowrap">
+                {isHi ? "छत्ता चुनें:" : "Select Hive:"}
+              </span>
+              <select
+                value={selectedHiveCode}
+                onChange={(e) => handleHiveChange(e.target.value)}
+                className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none cursor-pointer pr-1 w-full flex-1 truncate"
+              >
+                {hives.map((h) => (
+                  <option key={h.id} value={h.hiveCode}>
+                    {h.hiveCode} • {h.flowerSource || "Flora"}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
       </div>
+
+      {simError && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <span className="text-amber-600 font-bold text-sm">⚠️</span>
+            <span>{simError}</span>
+          </div>
+          <button
+            onClick={() => setSimError(null)}
+            className="text-amber-800 hover:text-amber-950 font-bold px-2 py-1 rounded-lg hover:bg-amber-100 transition-colors cursor-pointer text-xs"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* ─── 2. PRIMARY SENSOR CARDS (FACTS ONLY - NO INTERPRETATIONS) ─────── */}
       <div>
@@ -804,9 +938,9 @@ export default function BeekeeperIoTPage() {
               {isHi ? "सेंसर इतिहास" : "History"}
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              {isHi
-                ? "डेटाबेस में दर्ज वास्तविक सेंसर माप"
-                : "Actual stored readings from hardware sensors"}
+              {latestSource === "DIGITAL_TWIN_SIMULATOR"
+                ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री" : "Telemetry generated by calibrated 24/7 Digital Twin")
+                : (isHi ? "हार्डवेयर सेंसर नोड से वास्तविक माप" : "Verified hardware IoT node telemetry stored in database")}
             </p>
           </div>
 
@@ -926,6 +1060,13 @@ export default function BeekeeperIoTPage() {
                   tick={{ fontSize: 11, fill: "#64748b" }}
                   axisLine={false}
                   tickLine={false}
+                  domain={
+                    activeSensorTab === "temp"
+                      ? [(dataMin: number) => Math.max(0, Math.floor(dataMin - 1.5)), (dataMax: number) => Math.ceil(dataMax + 1.5)]
+                      : activeSensorTab === "humidity"
+                      ? [(dataMin: number) => Math.max(0, Math.floor(dataMin - 5)), (dataMax: number) => Math.min(100, Math.ceil(dataMax + 5))]
+                      : [(dataMin: number) => Math.max(0, Math.floor(dataMin - 1)), (dataMax: number) => Math.ceil(dataMax + 1)]
+                  }
                   tickFormatter={(val) =>
                     activeSensorTab === "temp"
                       ? `${val}°C`

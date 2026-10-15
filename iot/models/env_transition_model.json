@@ -1,0 +1,220 @@
+{
+  "model_type": "Autoregressive Multi-variate Ridge Transition Model",
+  "training_dataset": "UrBAN Verified Internal Brood Nest Colony Series (7 Colonies, 63k Transitions)",
+  "training_cadence_seconds": 900,
+  "total_transitions_evaluated": 63651,
+  "feature_names": [
+    "prev_t",
+    "prev_h",
+    "homeostasis_err",
+    "sin_h",
+    "cos_h",
+    "sin_d",
+    "cos_d",
+    "interaction"
+  ],
+  "temperature_model": {
+    "intercept": 17.498219,
+    "coefficients": [
+      0.495669,
+      -0.003656,
+      0.495669,
+      -0.019657,
+      -0.012866,
+      -0.001073,
+      -0.012882,
+      0.26669
+    ],
+    "validation_rmse": 0.139,
+    "validation_mae": 0.0799,
+    "validation_r2": 0.9976,
+    "baseline_persistence_rmse": 0.1393,
+    "baseline_persistence_r2": 0.9976
+  },
+  "humidity_model": {
+    "intercept": 0.097575,
+    "coefficients": [
+      -0.002843,
+      0.997223,
+      -0.002843,
+      0.005023,
+      0.00675,
+      -0.003958,
+      -0.011046,
+      0.157543
+    ],
+    "validation_rmse": 0.111,
+    "validation_mae": 0.0741,
+    "validation_r2": 0.9993,
+    "baseline_persistence_rmse": 0.1107,
+    "baseline_persistence_r2": 0.9993
+  },
+  "innovation_covariance_sigma": [
+    [
+      0.019317,
+      -0.005514
+    ],
+    [
+      -0.005514,
+      0.012316
+    ]
+  ],
+  "homeostasis_targets": {
+    "brood_nest_target_c": 34.8,
+    "brood_nest_bounds_c": [
+      33.5,
+      36.8
+    ],
+    "humidity_target_pct": 58.5,
+    "humidity_bounds_pct": [
+      42.0,
+      80.0
+    ]
+  },
+  "urban_ambient_diurnal_hourly": {
+    "0": {
+      "temp_mean": 32.89,
+      "temp_std": 3.04,
+      "hum_mean": 54.01,
+      "hum_std": 6.02
+    },
+    "1": {
+      "temp_mean": 32.85,
+      "temp_std": 3.11,
+      "hum_mean": 54.07,
+      "hum_std": 5.96
+    },
+    "2": {
+      "temp_mean": 32.81,
+      "temp_std": 3.17,
+      "hum_mean": 54.03,
+      "hum_std": 5.98
+    },
+    "3": {
+      "temp_mean": 32.77,
+      "temp_std": 3.2,
+      "hum_mean": 54.09,
+      "hum_std": 5.91
+    },
+    "4": {
+      "temp_mean": 32.73,
+      "temp_std": 3.26,
+      "hum_mean": 54.2,
+      "hum_std": 5.92
+    },
+    "5": {
+      "temp_mean": 32.64,
+      "temp_std": 3.33,
+      "hum_mean": 54.05,
+      "hum_std": 5.87
+    },
+    "6": {
+      "temp_mean": 32.61,
+      "temp_std": 3.41,
+      "hum_mean": 54.16,
+      "hum_std": 5.84
+    },
+    "7": {
+      "temp_mean": 32.53,
+      "temp_std": 3.51,
+      "hum_mean": 54.22,
+      "hum_std": 5.86
+    },
+    "8": {
+      "temp_mean": 32.46,
+      "temp_std": 3.58,
+      "hum_mean": 54.2,
+      "hum_std": 5.78
+    },
+    "9": {
+      "temp_mean": 32.4,
+      "temp_std": 3.68,
+      "hum_mean": 54.14,
+      "hum_std": 5.72
+    },
+    "10": {
+      "temp_mean": 32.37,
+      "temp_std": 3.74,
+      "hum_mean": 54.12,
+      "hum_std": 5.64
+    },
+    "11": {
+      "temp_mean": 32.33,
+      "temp_std": 3.78,
+      "hum_mean": 54.14,
+      "hum_std": 5.71
+    },
+    "12": {
+      "temp_mean": 32.28,
+      "temp_std": 3.79,
+      "hum_mean": 54.14,
+      "hum_std": 5.63
+    },
+    "13": {
+      "temp_mean": 32.35,
+      "temp_std": 3.77,
+      "hum_mean": 54.12,
+      "hum_std": 5.68
+    },
+    "14": {
+      "temp_mean": 32.5,
+      "temp_std": 3.76,
+      "hum_mean": 54.14,
+      "hum_std": 5.72
+    },
+    "15": {
+      "temp_mean": 32.67,
+      "temp_std": 3.73,
+      "hum_mean": 54.08,
+      "hum_std": 5.72
+    },
+    "16": {
+      "temp_mean": 32.82,
+      "temp_std": 3.71,
+      "hum_mean": 53.99,
+      "hum_std": 5.78
+    },
+    "17": {
+      "temp_mean": 32.94,
+      "temp_std": 3.58,
+      "hum_mean": 53.97,
+      "hum_std": 5.85
+    },
+    "18": {
+      "temp_mean": 33.0,
+      "temp_std": 3.46,
+      "hum_mean": 53.93,
+      "hum_std": 5.88
+    },
+    "19": {
+      "temp_mean": 33.11,
+      "temp_std": 3.33,
+      "hum_mean": 53.98,
+      "hum_std": 5.91
+    },
+    "20": {
+      "temp_mean": 33.17,
+      "temp_std": 3.24,
+      "hum_mean": 54.0,
+      "hum_std": 5.99
+    },
+    "21": {
+      "temp_mean": 32.99,
+      "temp_std": 3.3,
+      "hum_mean": 54.05,
+      "hum_std": 5.95
+    },
+    "22": {
+      "temp_mean": 33.01,
+      "temp_std": 3.18,
+      "hum_mean": 53.98,
+      "hum_std": 5.93
+    },
+    "23": {
+      "temp_mean": 33.01,
+      "temp_std": 3.03,
+      "hum_mean": 53.97,
+      "hum_std": 6.0
+    }
+  }
+}

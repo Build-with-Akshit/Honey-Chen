@@ -1,0 +1,17 @@
+{
+  "weight_kg": {
+    "min": 18.0,
+    "max": 42.0
+  },
+  "weight_delta": {
+    "min": -0.05,
+    "max": 0.05
+  },
+  "window_size": 16,
+  "features": [
+    "weight_norm",
+    "delta_norm",
+    "sin_hour",
+    "cos_hour"
+  ]
+}

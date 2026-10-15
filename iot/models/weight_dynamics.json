@@ -1,0 +1,340 @@
+{
+  "dataset": "German BeeObserver (BOB) Multi-Colony Scale Dataset (2021_m)",
+  "total_raw_observations": 11865759,
+  "total_verified_observations": 10017781,
+  "colonies_analyzed_count": 44,
+  "load_cell_noise_std_kg": 0.006905,
+  "nominal_sampling_cadence_seconds": 60,
+  "daily_foraging_gain_kg": {
+    "median": 0.333,
+    "mean": 0.59,
+    "std": 0.637,
+    "p25": 0.139,
+    "p75": 0.795,
+    "min": 0.05,
+    "max": 3.187
+  },
+  "nightly_dehydration_loss_kg": {
+    "median": 0.183,
+    "mean": 0.302,
+    "std": 0.292,
+    "p25": 0.076,
+    "p75": 0.45
+  },
+  "swarming_dynamics": {
+    "verified_events_count": 15,
+    "measured_drops_kg": [
+      2.558,
+      4.006,
+      2.908,
+      1.867,
+      1.213,
+      1.206,
+      3.049,
+      2.679,
+      2.526,
+      1.297,
+      4.191,
+      2.513,
+      1.995,
+      1.386,
+      3.011
+    ],
+    "drop_mean_kg": 2.427,
+    "drop_median_kg": 2.526,
+    "drop_std_kg": 0.912,
+    "pre_swarm_temp_spike_mean_c": 0.34
+  },
+  "diurnal_hourly_drift": {
+    "0": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -3.2e-05,
+      "std_delta_kg_per_min": 0.005282,
+      "p10": -0.0035,
+      "p90": 0.0035
+    },
+    "1": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -4.7e-05,
+      "std_delta_kg_per_min": 0.005307,
+      "p10": -0.0035,
+      "p90": 0.0035
+    },
+    "2": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -5.4e-05,
+      "std_delta_kg_per_min": 0.005545,
+      "p10": -0.004,
+      "p90": 0.0035
+    },
+    "3": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -1.6e-05,
+      "std_delta_kg_per_min": 0.005748,
+      "p10": -0.004,
+      "p90": 0.004
+    },
+    "4": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 3.8e-05,
+      "std_delta_kg_per_min": 0.005785,
+      "p10": -0.004,
+      "p90": 0.004
+    },
+    "5": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -4.4e-05,
+      "std_delta_kg_per_min": 0.00589,
+      "p10": -0.004,
+      "p90": 0.004
+    },
+    "6": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000264,
+      "std_delta_kg_per_min": 0.006579,
+      "p10": -0.005,
+      "p90": 0.0045
+    },
+    "7": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000387,
+      "std_delta_kg_per_min": 0.007226,
+      "p10": -0.0065,
+      "p90": 0.005
+    },
+    "8": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000307,
+      "std_delta_kg_per_min": 0.007827,
+      "p10": -0.007,
+      "p90": 0.006
+    },
+    "9": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000314,
+      "std_delta_kg_per_min": 0.008232,
+      "p10": -0.008,
+      "p90": 0.007
+    },
+    "10": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000257,
+      "std_delta_kg_per_min": 0.008833,
+      "p10": -0.0085,
+      "p90": 0.008
+    },
+    "11": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000291,
+      "std_delta_kg_per_min": 0.009283,
+      "p10": -0.009,
+      "p90": 0.0081
+    },
+    "12": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -0.000131,
+      "std_delta_kg_per_min": 0.009493,
+      "p10": -0.009,
+      "p90": 0.008885
+    },
+    "13": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 1.2e-05,
+      "std_delta_kg_per_min": 0.009205,
+      "p10": -0.0085,
+      "p90": 0.00865
+    },
+    "14": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 0.000338,
+      "std_delta_kg_per_min": 0.008733,
+      "p10": -0.0075,
+      "p90": 0.0085
+    },
+    "15": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 0.000549,
+      "std_delta_kg_per_min": 0.008048,
+      "p10": -0.006,
+      "p90": 0.008
+    },
+    "16": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 0.000452,
+      "std_delta_kg_per_min": 0.007209,
+      "p10": -0.005,
+      "p90": 0.0065
+    },
+    "17": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 0.000433,
+      "std_delta_kg_per_min": 0.006339,
+      "p10": -0.004,
+      "p90": 0.0055
+    },
+    "18": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 0.000282,
+      "std_delta_kg_per_min": 0.005874,
+      "p10": -0.004,
+      "p90": 0.004585
+    },
+    "19": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": 6.6e-05,
+      "std_delta_kg_per_min": 0.005552,
+      "p10": -0.003838,
+      "p90": 0.004
+    },
+    "20": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -5.3e-05,
+      "std_delta_kg_per_min": 0.005461,
+      "p10": -0.0035,
+      "p90": 0.0035
+    },
+    "21": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -5.3e-05,
+      "std_delta_kg_per_min": 0.005421,
+      "p10": -0.0035,
+      "p90": 0.0035
+    },
+    "22": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -3.5e-05,
+      "std_delta_kg_per_min": 0.005387,
+      "p10": -0.0035,
+      "p90": 0.0035
+    },
+    "23": {
+      "median_delta_kg_per_min": 0.0,
+      "mean_delta_kg_per_min": -6e-06,
+      "std_delta_kg_per_min": 0.00528,
+      "p10": -0.0035,
+      "p90": 0.0035
+    }
+  },
+  "colonies_summary": [
+    {
+      "colony_id": "0",
+      "raw_rows": 294753,
+      "valid_rows": 293483,
+      "weight_min_kg": 16.81,
+      "weight_max_kg": 38.47,
+      "weight_median_kg": 23.3
+    },
+    {
+      "colony_id": "100",
+      "raw_rows": 471659,
+      "valid_rows": 471455,
+      "weight_min_kg": 26.91,
+      "weight_max_kg": 51.37,
+      "weight_median_kg": 35.73
+    },
+    {
+      "colony_id": "101",
+      "raw_rows": 379500,
+      "valid_rows": 345562,
+      "weight_min_kg": 19.55,
+      "weight_max_kg": 73.5,
+      "weight_median_kg": 46.55
+    },
+    {
+      "colony_id": "107",
+      "raw_rows": 476885,
+      "valid_rows": 476445,
+      "weight_min_kg": 15.35,
+      "weight_max_kg": 56.57,
+      "weight_median_kg": 26.32
+    },
+    {
+      "colony_id": "108",
+      "raw_rows": 64329,
+      "valid_rows": 64209,
+      "weight_min_kg": 17.55,
+      "weight_max_kg": 73.13,
+      "weight_median_kg": 46.06
+    },
+    {
+      "colony_id": "109",
+      "raw_rows": 467822,
+      "valid_rows": 464907,
+      "weight_min_kg": 15.37,
+      "weight_max_kg": 53.92,
+      "weight_median_kg": 39.0
+    },
+    {
+      "colony_id": "111",
+      "raw_rows": 66252,
+      "valid_rows": 64938,
+      "weight_min_kg": 17.2,
+      "weight_max_kg": 27.33,
+      "weight_median_kg": 23.79
+    },
+    {
+      "colony_id": "115",
+      "raw_rows": 361377,
+      "valid_rows": 360709,
+      "weight_min_kg": 32.16,
+      "weight_max_kg": 81.36,
+      "weight_median_kg": 53.31
+    },
+    {
+      "colony_id": "118",
+      "raw_rows": 212085,
+      "valid_rows": 203949,
+      "weight_min_kg": 26.3,
+      "weight_max_kg": 51.54,
+      "weight_median_kg": 37.14
+    },
+    {
+      "colony_id": "123",
+      "raw_rows": 484358,
+      "valid_rows": 480121,
+      "weight_min_kg": 15.38,
+      "weight_max_kg": 63.54,
+      "weight_median_kg": 37.54
+    },
+    {
+      "colony_id": "126",
+      "raw_rows": 131802,
+      "valid_rows": 129649,
+      "weight_min_kg": 15.14,
+      "weight_max_kg": 53.57,
+      "weight_median_kg": 45.14
+    },
+    {
+      "colony_id": "128",
+      "raw_rows": 239895,
+      "valid_rows": 164904,
+      "weight_min_kg": 16.38,
+      "weight_max_kg": 42.07,
+      "weight_median_kg": 33.61
+    },
+    {
+      "colony_id": "129",
+      "raw_rows": 255908,
+      "valid_rows": 36259,
+      "weight_min_kg": 15.67,
+      "weight_max_kg": 85.0,
+      "weight_median_kg": 42.18
+    },
+    {
+      "colony_id": "132",
+      "raw_rows": 7853,
+      "valid_rows": 7849,
+      "weight_min_kg": 29.8,
+      "weight_max_kg": 30.77,
+      "weight_median_kg": 30.46
+    },
+    {
+      "colony_id": "134",
+      "raw_rows": 291356,
+      "valid_rows": 27925,
+      "weight_min_kg": 24.66,
+      "weight_max_kg": 59.67,
+      "weight_median_kg": 56.98
+    }
+  ]
+}

@@ -660,7 +660,7 @@ export default function ConsumerTraceClient({
                     {m.step}
                   </div>
                 ) : isInProgress ? (
-                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-amber-200 animate-pulse">
+                  <div className="absolute left-1 top-2 w-7 h-7 rounded-full bg-amber-500 text-white font-black text-xs flex items-center justify-center z-10 shadow-xs ring-4 ring-amber-200">
                     {m.step}
                   </div>
                 ) : isFailed ? (

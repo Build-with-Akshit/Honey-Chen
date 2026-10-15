@@ -58,6 +58,7 @@ function writeAlerts(alerts: HiveAlert[]) {
 
 // ── Threshold Rules ─────────────────────────────────────────────────
 interface ThresholdRule {
+  metric: "temperature" | "humidity" | "beeActivity" | "battery";
   check: (value: number) => boolean;
   type: HiveAlert["type"];
   severity: HiveAlert["severity"];
@@ -66,65 +67,73 @@ interface ThresholdRule {
 }
 
 const THRESHOLD_RULES: ThresholdRule[] = [
-  // Temperature
+  // Temperature (Biological Brood Nest Limits)
   {
-    check: (t) => t > 38,
+    metric: "temperature",
+    check: (t) => t > 38.0,
     type: "TEMPERATURE_HIGH",
     severity: "CRITICAL",
     title: "Critical: Hive Overheating",
-    message: (t) => `Temperature reached ${t}\u00B0C (threshold: 38\u00B0C). Risk of colony absconding or wax melt.`,
+    message: (t) => `Brood temperature reached ${t}\u00B0C (critical threshold: 38\u00B0C). Risk of colony absconding or comb melt.`,
   },
   {
-    check: (t) => t > 36 && t <= 38,
+    metric: "temperature",
+    check: (t) => t > 36.2 && t <= 38.0,
     type: "TEMPERATURE_HIGH",
     severity: "WARNING",
     title: "Warning: High Temperature",
-    message: (t) => `Temperature at ${t}\u00B0C (threshold: 36\u00B0C). Monitor closely.`,
+    message: (t) => `Brood temperature at ${t}\u00B0C (target: 34.4\u00B0C - 35.4\u00B0C). Colony actively fanning.`,
   },
   {
-    check: (t) => t < 30,
+    metric: "temperature",
+    check: (t) => t < 31.5,
     type: "TEMPERATURE_LOW",
     severity: "WARNING",
     title: "Warning: Low Temperature",
-    message: (t) => `Temperature dropped to ${t}\u00B0C (threshold: 30\u00B0C). Brood development may be affected.`,
+    message: (t) => `Brood temperature dropped to ${t}\u00B0C (threshold: 31.5\u00B0C). Risk of brood chilling and mortality.`,
   },
   // Humidity
   {
-    check: (h) => h > 80,
+    metric: "humidity",
+    check: (h) => h > 80.0,
     type: "HUMIDITY_HIGH",
     severity: "WARNING",
     title: "Warning: High Humidity",
-    message: (h) => `Humidity at ${h}%. Risk of moisture damage and mold growth.`,
+    message: (h) => `Relative humidity reached ${h}% (threshold: 80%). Elevated condensation and chalkbrood risk.`,
   },
   {
-    check: (h) => h < 40,
+    metric: "humidity",
+    check: (h) => h < 38.0,
     type: "HUMIDITY_LOW",
     severity: "INFO",
     title: "Info: Low Humidity",
-    message: (h) => `Humidity at ${h}%. Nectar may dehydrate too quickly.`,
+    message: (h) => `Relative humidity dropped to ${h}%. Larval food may desiccate quickly.`,
   },
-  // Bee Activity
+  // Bee Activity (Evaluated in daylight context)
   {
-    check: (a) => a < 0.4,
+    metric: "beeActivity",
+    check: (a) => a < 0.15,
     type: "ACTIVITY_LOW",
     severity: "CRITICAL",
-    title: "Critical: Very Low Bee Activity",
-    message: (a) => `Activity level at ${(a * 100).toFixed(0)}%. Possible colony collapse or queen issues.`,
+    title: "Critical: Very Low Flight Activity",
+    message: (a) => `Entrance flight activity suppressed at ${(a * 100).toFixed(0)}%. Inspect for queen failure or weakness.`,
   },
   {
-    check: (a) => a < 0.6 && a >= 0.4,
+    metric: "beeActivity",
+    check: (a) => a < 0.35 && a >= 0.15,
     type: "ACTIVITY_LOW",
     severity: "WARNING",
-    title: "Warning: Reduced Bee Activity",
-    message: (a) => `Activity level at ${(a * 100).toFixed(0)}%. Colony may be stressed.`,
+    title: "Warning: Reduced Forager Traffic",
+    message: (a) => `Foraging flight traffic reduced at ${(a * 100).toFixed(0)}%. Monitor hive entrance.`,
   },
   // Battery
   {
+    metric: "battery",
     check: (b) => b < 15,
     type: "BATTERY_LOW",
     severity: "WARNING",
     title: "Warning: IoT Sensor Battery Low",
-    message: (b) => `Sensor battery at ${b}%. Replace soon to avoid data gaps.`,
+    message: (b) => `Sensor Li-Ion battery at ${b}%. Solar recharge or battery swap needed.`,
   },
 ];
 
@@ -137,76 +146,78 @@ export async function runPipeline(
     weight: number;
     beeActivity: number;
     battery: number;
-  }
+  },
+  source: string = "ESP32_HARDWARE",
+  skipPredictionSave: boolean = false
 ): Promise<{ alerts: HiveAlert[]; prediction: any }> {
   // 1. Get hive info
   const hive = await prisma.hive.findUnique({ where: { id: hiveId } });
   if (!hive) return { alerts: [], prediction: null };
 
-  // 2. Run inline AI analysis
+  // 2. Run inline biological AI analysis
   const temp = reading.temperature;
   const hum = reading.humidity;
   const act = reading.beeActivity;
 
-  let score = 100;
-  if (temp < 32) score -= Math.min(30, (32 - temp) * 10);
-  else if (temp > 36) score -= Math.min(30, (temp - 36) * 12);
-  if (hum > 75) score -= 15;
-  if (act < 0.65) score -= 20;
+  let score = 98;
+  if (temp < 33.0) score -= Math.min(30, (33.0 - temp) * 10);
+  else if (temp > 36.0) score -= Math.min(30, (temp - 36.0) * 12);
+  if (hum > 75) score -= Math.min(15, (hum - 75) * 1.5);
+  else if (hum < 40) score -= Math.min(10, (40 - hum) * 1.0);
+  if (act < 0.20) score -= 15;
   score = Math.max(15, Math.min(99, Math.round(score)));
 
   const riskLevel = score >= 88 ? "LOW" : score >= 72 ? "MEDIUM" : score >= 50 ? "HIGH" : "CRITICAL";
 
-  // 3. Save prediction to DB
-  let prediction;
-  try {
-    prediction = await prisma.aiPrediction.create({
-      data: {
-        hive: { connect: { id: hive.id } },
-        healthScore: score,
-        riskLevel,
-        productivityPrediction: Math.max(0, (reading.weight - 22) * 0.85),
-        productivityConfidence: 0.65,
-        predictionWindowDays: 7,
-        explanation: `Auto-analysis: temp=${temp}, humidity=${hum}, activity=${act}`,
-        recommendation: score >= 88
-          ? "Maintain standard inspection schedule."
-          : score >= 72
-            ? "Monitor conditions closely. Check for signs of stress."
-            : "Immediate inspection recommended. Check queen status and food stores.",
-      },
-    });
-  } catch (dbError) {
-    console.warn("[Pipeline] Failed to save prediction:", dbError);
-  }
-
-  // 4. Generate threshold-based alerts
-  const newAlerts: HiveAlert[] = [];
-  const readings = [
-    { value: reading.temperature, key: "temperature" },
-    { value: reading.humidity, key: "humidity" },
-    { value: reading.beeActivity, key: "beeActivity" },
-    { value: reading.battery, key: "battery" },
-  ];
-
-  for (const rule of THRESHOLD_RULES) {
-    for (const r of readings) {
-      if (rule.check(r.value)) {
-        newAlerts.push({
-          id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          hiveId: hive.id,
-          hiveCode: hive.hiveCode,
-          type: rule.type,
-          severity: rule.severity,
-          title: rule.title,
-          message: rule.message(r.value),
-          sensorData: { ...reading },
+  // 3. Save prediction to DB only if edgePrediction was not already saved
+  let prediction: any = null;
+  if (!skipPredictionSave) {
+    try {
+      prediction = await prisma.aiPrediction.create({
+        data: {
+          hive: { connect: { id: hive.id } },
           healthScore: score,
           riskLevel,
-          acknowledged: false,
-          createdAt: new Date().toISOString(),
-        });
-      }
+          productivityPrediction: Math.max(0, (reading.weight - 22) * 0.85),
+          productivityConfidence: 0.90,
+          predictionWindowDays: 7,
+          explanation: JSON.stringify({
+            source,
+            note: `Auto-analysis: temp=${temp}°C, humidity=${hum}%, activity=${act}`,
+          }),
+          recommendation: score >= 88
+            ? "Maintain standard inspection schedule. Optimal brood thermoregulation."
+            : score >= 72
+              ? "Monitor conditions closely. Check for signs of thermal stress."
+              : "Immediate inspection recommended. Check queen status and honey stores.",
+        },
+      });
+    } catch (dbError) {
+      console.warn("[Pipeline] Failed to save prediction:", dbError);
+    }
+  } else {
+    prediction = { healthScore: score, riskLevel };
+  }
+
+  // 4. Generate threshold-based alerts (strictly matching metric type)
+  const newAlerts: HiveAlert[] = [];
+  for (const rule of THRESHOLD_RULES) {
+    const val = reading[rule.metric];
+    if (typeof val === "number" && Number.isFinite(val) && rule.check(val)) {
+      newAlerts.push({
+        id: `alert-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        hiveId: hive.id,
+        hiveCode: hive.hiveCode,
+        type: rule.type,
+        severity: rule.severity,
+        title: rule.title,
+        message: rule.message(val),
+        sensorData: { ...reading },
+        healthScore: score,
+        riskLevel,
+        acknowledged: false,
+        createdAt: new Date().toISOString(),
+      });
     }
   }
 

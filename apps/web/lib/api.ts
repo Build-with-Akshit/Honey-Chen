@@ -79,6 +79,7 @@ export const honeyApi = {
         honeyType: string;
       }>;
       latestPrediction?: any;
+      latestSource?: string;
       serverTime: string;
     }>(`/iot?${q.toString()}`);
   },
@@ -204,4 +205,32 @@ export const honeyApi = {
       }>;
     }>(`/facilities/eligible?batchId=${encodeURIComponent(batchId)}`);
   },
+  getSimulatorStatus: async (hiveCode: string) => {
+    try {
+      return await fetchApi<{
+        status: string;
+        active: boolean;
+        desiredState?: string;
+        runtimeState?: string;
+        lastSuccessfulSend?: string | null;
+        consecutiveFailures?: number;
+      }>(`/iot/simulator/status?hiveCode=${encodeURIComponent(hiveCode)}`);
+    } catch (e) {
+      // Graceful offline fallback
+      return { status: "STOPPED", active: false };
+    }
+  },
+  startSimulator: async (hiveCode: string, behaviorType?: string) => {
+    return await fetchApi<any>("/iot/simulator/start", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode, behaviorType }),
+    });
+  },
+  stopSimulator: async (hiveCode: string) => {
+    return await fetchApi<any>("/iot/simulator/stop", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode }),
+    });
+  },
 };
+

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: honey-chan-intelligent-simulator
+    runtime: docker
+    dockerfilePath: iot/simulator_v2/Dockerfile
+    dockerContext: .
+    plan: free  # 100% Free Tier ($0/month). Kept awake 24/7 via free uptime ping to /health
+    region: oregon
+    branch: turtling
+    envVars:
+      - key: API_ENDPOINT
+        value: https://turtling.vercel.app/api/iot/readings
+      - key: ALLOW_PRODUCTION_INGESTION
+        value: "true"
+      - key: IOT_DEVICE_KEY
+        sync: false  # Injected via Render Dashboard secret
+      - key: SIMULATOR_API_KEY
+        sync: false  # Injected via Render Dashboard secret
+      - key: INTERVAL_SECONDS
+        value: "900"
+      - key: AUTO_START_HIVES
+        value: ""  # Empty by default; only starts upon explicit user Start button click
+      - key: PORT
+        value: "8080"

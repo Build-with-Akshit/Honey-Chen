@@ -107,11 +107,19 @@ export async function getOnChainFullBatch(batchId: string): Promise<{
   try {
     const contract = getContract();
 
-    // Run contract queries in parallel without redundant doesBatchExist roundtrips
+    const withTimeout = <T>(promise: Promise<T>, ms = 2200): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error("RPC_TIMEOUT")), ms)
+        ),
+      ]);
+
+    // Run contract queries in parallel with a fast 2.2s circuit-breaker timeout
     const [batchRes, historyRes, pkgRes] = await Promise.allSettled([
-      contract.getBatch(batchId),
-      contract.getBatchHistory(batchId),
-      contract.getPackagingInfo(batchId),
+      withTimeout(contract.getBatch(batchId)),
+      withTimeout(contract.getBatchHistory(batchId)),
+      withTimeout(contract.getPackagingInfo(batchId)),
     ]);
 
     let batch: any = null;
@@ -155,18 +163,24 @@ export async function getOnChainFullBatch(batchId: string): Promise<{
       };
     }
 
-    if (batch) {
-      _batchDataCache.set(batchId, {
-        time: Date.now(),
-        batch,
-        history,
-        packaging,
-      });
-    }
+    // Cache result (both positive and negative caching so repeated visits don't stall)
+    _batchDataCache.set(batchId, {
+      time: Date.now(),
+      batch,
+      history,
+      packaging,
+    });
 
     return { batch, history, packaging };
   } catch (error) {
     console.error("[Blockchain] getOnChainFullBatch error:", error);
+    // Negative caching on network/RPC failure for 30s to prevent spamming
+    _batchDataCache.set(batchId, {
+      time: Date.now() - (CACHE_TTL_MS - 30_000),
+      batch: null,
+      history: [],
+      packaging: null,
+    });
     return { batch: null, history: [], packaging: null };
   }
 }

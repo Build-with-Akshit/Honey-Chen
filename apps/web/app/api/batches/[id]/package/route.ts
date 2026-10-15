@@ -101,13 +101,12 @@ export async function POST(
       // Generate cryptographic trace tokens for each bottle (non-guessable)
       const { randomBytes } = await import("crypto");
 
-      const bottleData = effectiveBottles.map((b: { serial: string; secret?: string }) => {
+      const bottleData = effectiveBottles.map((b: { serial: string }) => {
         const serial = b.serial.padStart(4, "0");
         const traceToken = randomBytes(32).toString("hex"); // 64-char hex, impossible to predict
         return {
           batchId: batch.id,
           serial,
-          secret: b.secret || "",
           status: "MINTED",
           scannedCount: 0,
           currentOwnerId: user!.id, // Processor who packaged owns all bottles initially

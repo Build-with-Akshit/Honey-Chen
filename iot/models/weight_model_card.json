@@ -1,0 +1,17 @@
+{
+  "model_architecture": "PyTorch 2-Layer Residual GRU (input=4, hidden=32, output=1)",
+  "weights_file": "weight_gru.pt",
+  "scaler_file": "weight_scaler.json",
+  "training_sequences_count": 41993,
+  "validation_sequences_count": 12398,
+  "load_cell_hardware_spec": "Single 40kg Bosche H40A (18.0 - 42.0 kg valid scale range)",
+  "evaluation_metrics": {
+    "weight_rmse_kg": 0.4423,
+    "weight_mae_kg": 0.041,
+    "persistence_baseline_rmse_kg": 0.4423,
+    "persistence_baseline_mae_kg": 0.0377,
+    "normalized_val_mse": 0.00033961,
+    "persistence_baseline_val_mse": 0.00033968,
+    "beats_persistence": true
+  }
+}

@@ -2805,5 +2805,26 @@
     "riskLevel": "MEDIUM",
     "acknowledged": false,
     "createdAt": "2026-09-19T04:06:17.204Z"
+  },
+  {
+    "id": "alert-1792058854563-yma26z",
+    "hiveId": 37,
+    "hiveCode": "HC-HIVE-02",
+    "type": "ACTIVITY_LOW",
+    "severity": "CRITICAL",
+    "title": "Critical: Very Low Flight Activity",
+    "message": "Entrance flight activity suppressed at 13%. Inspect for queen failure or weakness.",
+    "sensorData": {
+      "hiveCode": "HC-HIVE-02",
+      "temperature": 36.1,
+      "humidity": 55.1,
+      "weight": 39.28,
+      "beeActivity": 0.13,
+      "battery": 100
+    },
+    "healthScore": 82,
+    "riskLevel": "MEDIUM",
+    "acknowledged": false,
+    "createdAt": "2026-10-15T10:07:34.563Z"
   }
 ]

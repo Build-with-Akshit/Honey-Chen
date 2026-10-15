@@ -1,0 +1,36 @@
+{
+  "model_architecture": "PyTorch 2-Layer Residual GRU (input=6, hidden=48, output=2)",
+  "weights_file": "env_gru.pt",
+  "scaler_file": "env_scaler.json",
+  "training_sequences_count": 58807,
+  "validation_sequences_count": 18639,
+  "features": [
+    "temp_norm",
+    "hum_norm",
+    "sin_hour",
+    "cos_hour",
+    "sin_month",
+    "cos_month"
+  ],
+  "evaluation_metrics": {
+    "temperature_rmse_c": 0.2366,
+    "temperature_mae_c": 0.1502,
+    "temperature_persistence_rmse_c": 0.2434,
+    "humidity_rmse_pct": 0.7148,
+    "humidity_mae_pct": 0.3128,
+    "humidity_persistence_rmse_pct": 0.7157,
+    "normalized_val_mse": 8.4e-05,
+    "persistence_baseline_val_mse": 8.6e-05,
+    "beats_persistence": true
+  },
+  "residual_innovation_covariance": [
+    [
+      0.055873,
+      -0.010114
+    ],
+    [
+      -0.010114,
+      0.510507
+    ]
+  ]
+}

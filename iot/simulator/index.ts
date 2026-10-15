@@ -374,6 +374,8 @@ const C = {
 };
 
 let globalTick = 0;
+const legacySwarmedHives = new Set<string>();
+const legacyHiveAccumulatedWeight = new Map<string, number>();
 
 /**
  * Computes realistic dew point from temperature and relative humidity
@@ -426,19 +428,25 @@ function buildHiveTelemetry(profile: HiveSimulationProfile, tick: number) {
   let weightDelta24h = 0.04;
 
   if (profile.behaviorType === "SPRING_FORAGING") {
-    // Active continuous nectar intake (+0.75kg/day)
+    // Active continuous nectar intake without modulo jump discontinuities
+    const prevAcc = legacyHiveAccumulatedWeight.get(profile.hiveCode) || 0.0;
+    const newAcc = Math.min(4.5, prevAcc + 0.005);
+    legacyHiveAccumulatedWeight.set(profile.hiveCode, newAcc);
     const diurnalGain = Math.max(0, Math.sin(t * 0.1)) * 0.35;
-    currentWeight = Number((profile.baseWeight + (t * 0.015) % 3.0 + diurnalGain).toFixed(2));
+    currentWeight = Number((profile.baseWeight + newAcc + diurnalGain).toFixed(2));
     growthRate = "ACCUMULATING";
     weightDelta24h = 0.85;
   } else if (profile.behaviorType === "SWARM_PREPARATION") {
-    // Sudden swarm departure event drops 2.6kg after tick 15
-    const isSwarmed = (tick % 40) > 20;
+    // Latched one-time swarm departure event: permanently departs once triggered
+    if (tick >= 25) {
+      legacySwarmedHives.add(profile.hiveCode);
+    }
+    const isSwarmed = legacySwarmedHives.has(profile.hiveCode);
     currentWeight = Number((isSwarmed ? profile.baseWeight - 2.65 : profile.baseWeight + Math.sin(t * 0.05) * 0.1).toFixed(2));
     growthRate = isSwarmed ? "SWARM_DROP" : "PLATEAU";
     weightDelta24h = isSwarmed ? -2.65 : 0.08;
   } else if (profile.behaviorType === "HARVEST_PLATEAU") {
-    // Perfect weight plateau (dew evaporated, honey dehydrated, constant weight)
+    // Weight plateau (stable honey reservoir)
     currentWeight = Number((profile.baseWeight + Math.sin(t * 0.03) * 0.06).toFixed(2));
     growthRate = "PLATEAU";
     weightDelta24h = 0.02;
@@ -489,7 +497,7 @@ function buildHiveTelemetry(profile: HiveSimulationProfile, tick: number) {
   const isSunlight = hour >= 6 && hour <= 18;
   const solarWatts = isSunlight ? Number((3.2 + Math.sin(t * 0.05) * 0.8).toFixed(2)) : 0.0;
   const battV = Number((profile.baseBatteryV + (isSunlight ? 0.04 : -0.04)).toFixed(2));
-  const batteryPct = Math.round(Math.max(10, Math.min(100, ((battV - 3.2) / (4.2 - 3.2)) * 100)));
+  const batteryPct = Math.round(Math.max(10, Math.min(100, ((battV - 3.6) / (4.2 - 3.6)) * 100)));
 
   // 5. Bee Entrance Activity (0.0 to 1.0)
   let beeActivity = 0.85;

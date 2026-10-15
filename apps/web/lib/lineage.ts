@@ -197,8 +197,8 @@ export interface BranchingInput {
   parentMetadataHash: string;
   unitWeightGrams: number;
   merkleRoot: string;
-  bottles?: Array<{ serial: string; secret: string }>;
-  jars?: Array<{ serial: string; secret: string }>;
+  bottles?: Array<{ serial: string; secret?: string }>;
+  jars?: Array<{ serial: string; secret?: string }>;
   merkleProofs: Record<string, string[]>;
   packagingTxHash?: string;
 }

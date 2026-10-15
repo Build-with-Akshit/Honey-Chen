@@ -44,7 +44,7 @@ export async function POST(
     await prisma.honeyBatch.update({
       where: { id: batch.id },
       data: {
-        status: "TESTED", // Database state
+        status: passed ? "QUALITY_TESTED" : "QUALITY_FAILED",
         updatedAt: new Date(),
       },
     });
