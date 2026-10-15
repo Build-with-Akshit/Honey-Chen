@@ -486,16 +486,39 @@ export default function BeekeeperAIPage() {
   return (
     <div className="space-y-5 sm:space-y-6 page-enter pb-16 relative w-full max-w-full min-w-0">
       {/* ─── Header & Hive Selector ─────────────────────────────────────── */}
-      <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[var(--line)] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
-        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600 shrink-0">
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
+        {/* Subtle decorative glowing ambient orbs */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Subtle decorative Honeycomb SVG lattice pattern */}
+        <svg
+          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id="honeycomb-header-ai" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
+              <path
+                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#honeycomb-header-ai)" />
+        </svg>
+
+        <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 relative z-10">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shrink-0">
             <Brain className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl md:text-2xl font-black text-[var(--ink)] tracking-tight truncate">
+            <h1 className="text-lg sm:text-xl md:text-2xl font-black text-amber-950 tracking-tight truncate">
               {isHi ? "एआई छत्ता सलाहकार" : "AI Hive Advisor"}
             </h1>
-            <p className="text-xs text-[var(--ink-mute)] font-medium mt-0.5 line-clamp-1 sm:line-clamp-none">
+            <p className="text-xs text-amber-900/70 font-medium mt-0.5 line-clamp-1 sm:line-clamp-none">
               {isHi
                 ? "लाइव टेलीमेट्री विश्लेषण एवं बायो-ध्वनि जांच (UrBAN ML)"
                 : "Live telemetry analysis & Bioacoustic audio diagnostics (UrBAN ML)"}
@@ -503,14 +526,14 @@ export default function BeekeeperAIPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0 relative z-10">
           {/* Hive Selector */}
-          <div className="flex items-center gap-2 bg-[var(--bg-muted)]/50 px-3 sm:px-3.5 py-2 rounded-xl border border-[var(--line)] flex-1 min-w-0">
-            <span className="text-xs font-semibold text-[var(--ink-soft)] shrink-0">Hive:</span>
+          <div className="flex items-center gap-2 bg-white/95 px-3 sm:px-3.5 py-2 rounded-xl border border-gray-200 flex-1 min-w-0 shadow-2xs">
+            <span className="text-xs font-semibold text-gray-500 shrink-0">Hive:</span>
             <select
               value={selectedHive}
               onChange={(e) => handleHiveChange(e.target.value)}
-              className="text-xs font-bold text-[var(--ink)] bg-transparent focus:outline-none cursor-pointer w-full min-w-0 truncate"
+              className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none cursor-pointer w-full min-w-0 truncate"
             >
               {hives.length > 0 ? (
                 hives.map((h) => (
@@ -540,9 +563,9 @@ export default function BeekeeperAIPage() {
                 window.dispatchEvent(new CustomEvent("honeychain:open-beebot"));
               }
             }}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-900 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white border border-gray-200 text-gray-800 text-xs font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-2xs"
           >
-            <Sparkles size={15} className="text-amber-600 shrink-0" />
+            <Sparkles size={15} className="text-amber-500 shrink-0" />
             <span>AI Chatbot</span>
           </button>
         </div>
@@ -550,45 +573,45 @@ export default function BeekeeperAIPage() {
 
       {/* ─── Empty State: When Beekeeper Has 0 Hives Registered ─────────── */}
       {!loading && hives.length === 0 ? (
-        <div className="p-6 sm:p-14 text-center rounded-3xl border border-dashed border-amber-300 bg-white/90 shadow-xs max-w-lg w-full mx-auto my-8 page-enter min-w-0">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto mb-4 border border-amber-200 shadow-2xs">
+        <div className="p-6 sm:p-14 text-center rounded-3xl border border-dashed border-gray-300 bg-white shadow-xs max-w-lg w-full mx-auto my-8 page-enter min-w-0">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gray-100 text-gray-800 flex items-center justify-center mx-auto mb-4 border border-gray-200 shadow-2xs">
             <Brain className="w-7 h-7 sm:w-8 sm:h-8" />
           </div>
-          <h3 className="font-extrabold text-base sm:text-lg text-amber-950">
+          <h3 className="font-extrabold text-base sm:text-lg text-gray-900">
             {isHi ? "कोई छत्ता पंजीकृत नहीं है" : "No Smart Hives Registered"}
           </h3>
-          <p className="text-xs sm:text-sm text-amber-900/70 mt-1.5 max-w-sm mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-gray-500 mt-1.5 max-w-sm mx-auto leading-relaxed">
             {isHi
               ? "एआई बायो-ध्वनि विश्लेषण, स्वास्थ्य स्कोर और शहद उत्पादन पूर्वानुमान शुरू करने के लिए अपना पहला छत्ता पंजीकृत करें।"
               : "Register your first smart beehive in My Hives to begin real-time AI bioacoustic diagnostics, colony health scoring, and harvest forecasting."}
           </p>
           <Link
             href="/dashboard/beekeeper/hives"
-            className="inline-flex items-center gap-2 mt-6 px-5 sm:px-6 py-2.5 sm:py-3 rounded-2xl bg-amber-800 text-white font-bold text-xs sm:text-sm hover:bg-amber-900 transition-all shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-2 mt-6 px-5 sm:px-6 py-2.5 sm:py-3 rounded-2xl bg-gray-900 text-white font-bold text-xs sm:text-sm hover:bg-gray-800 transition-all shadow-sm cursor-pointer"
           >
             <PlusCircle size={16} />
             <span>{isHi ? "पहला छत्ता पंजीकृत करें" : "Register First Hive"}</span>
           </Link>
         </div>
       ) : loading && hives.length === 0 ? (
-        <div className="p-10 sm:p-12 text-center rounded-3xl bg-white border border-amber-200 shadow-xs max-w-lg w-full mx-auto my-8 flex flex-col items-center justify-center gap-3 min-w-0">
-          <Loader2 size={32} className="animate-spin text-amber-600" />
-          <p className="text-xs font-bold text-amber-900/80">
+        <div className="p-10 sm:p-12 text-center rounded-3xl bg-white border border-gray-200 shadow-xs max-w-lg w-full mx-auto my-8 flex flex-col items-center justify-center gap-3 min-w-0">
+          <Loader2 size={32} className="animate-spin text-gray-600" />
+          <p className="text-xs font-bold text-gray-700">
             {isHi ? "स्मार्ट छत्तों की टेलीमेट्री लोड हो रही है..." : "Connecting to smart hive telemetry..."}
           </p>
         </div>
       ) : (
         <>
-          {/* ─── Hero: AI Colony Status & Freshness Banner ───────────────────── */}
-          <div className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-gradient-to-br from-amber-500/10 via-amber-50/70 to-orange-500/10 p-4 sm:p-6 lg:p-7 shadow-xs min-w-0">
+      {/* ─── Hero: AI Colony Status & Freshness Banner ───────────────────── */}
+          <div className="relative overflow-hidden rounded-3xl border border-gray-200/90 bg-white p-4 sm:p-6 lg:p-7 shadow-xs min-w-0">
             <div className="space-y-3 min-w-0">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-black border shadow-2xs shrink-0 ${urgentIssuesCount === 0 && (riskLevel === "LOW" || healthScore >= 80)
-                      ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                       : urgentIssuesCount > 0 && (riskLevel === "CRITICAL" || healthScore < 60)
-                        ? "bg-red-100 text-red-900 border-red-300"
-                        : "bg-amber-100 text-amber-900 border-amber-300"
+                        ? "bg-red-50 text-red-800 border-red-200"
+                        : "bg-amber-50 text-amber-800 border-amber-200"
                     }`}
                 >
                   <span
@@ -613,19 +636,19 @@ export default function BeekeeperAIPage() {
                           : "ATTENTION NEEDED • MODERATE STRESS"}
                   </span>
                 </span>
-                <span className="text-[11px] font-semibold text-amber-900/75 bg-white/80 px-2.5 py-1 rounded-full border border-amber-200 shadow-2xs shrink-0">
+                <span className="text-[11px] font-semibold text-gray-700 bg-gray-50 px-2.5 py-1 rounded-full border border-gray-200 shadow-2xs shrink-0">
                   {isHi ? "एआई स्वास्थ्य स्कोर:" : "Colony Health Score:"}{" "}
-                  <strong className="text-amber-950 font-mono">{healthScore}/100</strong>
+                  <strong className="text-gray-900 font-mono">{healthScore}/100</strong>
                 </span>
-                <span className="text-[11px] font-semibold text-amber-900/65 flex items-center gap-1 shrink-0">
-                  <Sparkles size={12} className="text-amber-600 shrink-0" />
+                <span className="text-[11px] font-semibold text-gray-500 flex items-center gap-1 shrink-0">
+                  <Sparkles size={12} className="text-amber-500 shrink-0" />
                   {isHi
                     ? `एआई अद्यतन: ${formatRelativeTime(lastUpdatedIso, true)}`
                     : `AI updated ${formatRelativeTime(lastUpdatedIso, false)}`}
                 </span>
               </div>
 
-              <h2 className="text-lg sm:text-xl md:text-2xl font-black text-amber-950 tracking-tight leading-snug break-words">
+              <h2 className="text-lg sm:text-xl md:text-2xl font-black text-gray-900 tracking-tight leading-snug break-words">
                 {urgentIssuesCount === 0
                   ? isHi
                     ? "मकरंद प्रवाह मजबूत है एवं छत्ते में किसी आपातकालीन हस्तक्षेप की आवश्यकता नहीं है।"
@@ -635,7 +658,7 @@ export default function BeekeeperAIPage() {
                     : `Colony requires attention: ${issues[0]}`}
               </h2>
 
-              <p className="text-xs sm:text-sm text-amber-900/80 font-medium max-w-3xl leading-relaxed break-words">
+              <p className="text-xs sm:text-sm text-gray-600 font-medium max-w-3xl leading-relaxed break-words">
                 {aiData?.explanation ||
                   (isHi
                     ? `लाइव टेलीमेट्री: तापमान ${currentTemp.toFixed(1)}°C, आर्द्रता ${currentHum.toFixed(1)}%, भार ${currentWeight.toFixed(2)} kg, गतिविधि ${Math.round(currentActivity * 100)}%।`
@@ -647,14 +670,14 @@ export default function BeekeeperAIPage() {
           {/* ─── 3 Primary AI Insight Cards (Conclusions, Not Sensor Dumps) ───── */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
             {/* Card 1: Honey Forecast */}
-            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-amber-300 transition-colors min-w-0">
+            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-gray-200/90 shadow-xs flex flex-col justify-between hover:border-gray-300 transition-colors min-w-0">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5 truncate">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5 truncate">
                     <span>🍯</span>
                     <span className="truncate">{isHi ? "शहद पूर्वानुमान" : "Honey Forecast"}</span>
                   </span>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200 shrink-0">
                     {currentWeight >= 38
                       ? isHi ? "मकरंद सक्रिय" : "Flow Active"
                       : currentWeight >= 28
@@ -664,20 +687,20 @@ export default function BeekeeperAIPage() {
                 </div>
                 <div className="mt-3">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-2xl sm:text-3xl lg:text-4xl font-black font-mono text-amber-700">
+                    <span className="text-2xl sm:text-3xl lg:text-4xl font-black font-mono text-gray-900">
                       +{typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg}
                     </span>
-                    <span className="text-xs font-bold text-[var(--ink-mute)]">KG EXPECTED</span>
+                    <span className="text-xs font-bold text-gray-400">KG EXPECTED</span>
                   </div>
-                  <p className="text-xs text-[var(--ink-soft)] font-medium mt-1">
+                  <p className="text-xs text-gray-600 font-medium mt-1">
                     {isHi
                       ? `लगभग ${windowDays} दिनों में कटाई संभव`
                       : `Expected harvest in ~${windowDays} days`}
                   </p>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between gap-2 text-xs font-semibold">
-                <span className="text-[var(--ink-mute)] shrink-0">{isHi ? "मकरंद स्थिति:" : "Flow Status:"}</span>
+              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2 text-xs font-semibold">
+                <span className="text-gray-500 shrink-0">{isHi ? "मकरंद स्थिति:" : "Flow Status:"}</span>
                 <span className="text-emerald-700 font-bold flex items-center gap-1 truncate">
                   <TrendingUp size={13} className="shrink-0" />
                   <span className="truncate">
@@ -692,10 +715,10 @@ export default function BeekeeperAIPage() {
             </div>
 
             {/* Card 2: Colony Health */}
-            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-emerald-300 transition-colors min-w-0">
+            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-gray-200/90 shadow-xs flex flex-col justify-between hover:border-gray-300 transition-colors min-w-0">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5 truncate">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5 truncate">
                     <span>🐝</span>
                     <span className="truncate">{isHi ? "छत्ता स्वास्थ्य" : "Colony Health"}</span>
                   </span>
@@ -731,7 +754,7 @@ export default function BeekeeperAIPage() {
                           : isHi ? "तनावग्रस्त स्थिति" : "Colony Stressed"}
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--ink-soft)] font-medium mt-1 break-words">
+                  <p className="text-xs text-gray-600 font-medium mt-1 break-words">
                     {urgentIssuesCount === 0
                       ? isHi
                         ? "संतुलित आंतरिक वातावरण एवं सक्रिय जनसंख्या"
@@ -740,17 +763,17 @@ export default function BeekeeperAIPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between gap-2 text-xs font-semibold">
-                <span className="text-[var(--ink-mute)] shrink-0">{isHi ? "स्वास्थ्य सूचकांक:" : "Vitality Score:"}</span>
-                <span className="font-mono font-bold text-[var(--ink)]">{healthScore} / 100</span>
+              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2 text-xs font-semibold">
+                <span className="text-gray-500 shrink-0">{isHi ? "स्वास्थ्य सूचकांक:" : "Vitality Score:"}</span>
+                <span className="font-mono font-bold text-gray-900">{healthScore} / 100</span>
               </div>
             </div>
 
             {/* Card 3: Attention / What needs check */}
-            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs flex flex-col justify-between hover:border-amber-300 transition-colors min-w-0">
+            <div className="p-4 sm:p-5 lg:p-6 rounded-3xl bg-white border border-gray-200/90 shadow-xs flex flex-col justify-between hover:border-gray-300 transition-colors min-w-0">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink-mute)] flex items-center gap-1.5 truncate">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5 truncate">
                     <span>⚠️</span>
                     <span className="truncate">{isHi ? "ध्यान देने योग्य बातें" : "Attention & Alerts"}</span>
                   </span>
@@ -769,7 +792,7 @@ export default function BeekeeperAIPage() {
                 <div className="mt-3">
                   <div className="flex items-baseline gap-2 flex-wrap">
                     <span
-                      className={`text-xl sm:text-2xl font-black ${urgentIssuesCount === 0 ? "text-amber-950" : "text-amber-800"
+                      className={`text-xl sm:text-2xl font-black ${urgentIssuesCount === 0 ? "text-gray-900" : "text-amber-800"
                         }`}
                     >
                       {urgentIssuesCount === 0
@@ -777,7 +800,7 @@ export default function BeekeeperAIPage() {
                         : isHi ? `${urgentIssuesCount} समस्या दर्ज` : `${urgentIssuesCount} Alert${urgentIssuesCount > 1 ? "s" : ""}`}
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--ink-soft)] font-medium mt-1 break-words">
+                  <p className="text-xs text-gray-600 font-medium mt-1 break-words">
                     {urgentIssuesCount === 0
                       ? isHi
                         ? "तापमान, आर्द्रता एवं ध्वनि स्तर सामान्य सीमा में हैं।"
@@ -786,9 +809,9 @@ export default function BeekeeperAIPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 pt-3 border-t border-[var(--line)] flex items-center justify-between gap-2 text-xs font-semibold">
-                <span className="text-[var(--ink-mute)] shrink-0">{isHi ? "अगला दौरा:" : "Next Visit:"}</span>
-                <span className="text-amber-850 font-bold truncate">
+              <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between gap-2 text-xs font-semibold">
+                <span className="text-gray-500 shrink-0">{isHi ? "अगला दौरा:" : "Next Visit:"}</span>
+                <span className="text-gray-900 font-bold truncate">
                   {urgentIssuesCount === 0
                     ? isHi ? "कल नियमित जांच" : "Routine in 3-5 days"
                     : isHi ? "24-48 घंटे में निरीक्षण" : "Inspect in 24-48 Hours"}
@@ -798,16 +821,16 @@ export default function BeekeeperAIPage() {
           </div>
 
           {/* ─── What Should I Do? Actionable Directives ─────────────────────── */}
-          <div className="p-4 sm:p-6 rounded-3xl bg-white border border-[var(--line)] shadow-xs space-y-4 min-w-0">
+          <div className="p-4 sm:p-6 rounded-3xl bg-white border border-gray-200/90 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-2xl bg-amber-500/10 text-amber-700 flex items-center justify-center font-bold shrink-0">
+              <div className="w-9 h-9 rounded-2xl bg-gray-100 text-gray-700 flex items-center justify-center font-bold shrink-0">
                 👉
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm sm:text-base font-black text-[var(--ink)] break-words">
+                <h3 className="text-sm sm:text-base font-black text-gray-900 break-words">
                   {isHi ? "मुझे आज क्या करना चाहिए? (व्यावहारिक सिफारिशें)" : "What Should I Do? (Recommended Actions)"}
                 </h3>
-                <p className="text-xs text-[var(--ink-mute)] font-medium truncate sm:whitespace-normal">
+                <p className="text-xs text-gray-500 font-medium truncate sm:whitespace-normal">
                   {isHi
                     ? "एआई द्वारा छत्ते की स्थिति पर आधारित स्पष्ट और व्यावहारिक निर्देश"
                     : "Clear, practical apiary field guidance generated from colony intelligence"}
@@ -816,12 +839,12 @@ export default function BeekeeperAIPage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 pt-1 min-w-0">
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-900">
                   <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
                   <span>{isHi ? "आज का कार्य (Today)" : "Today's Status"}</span>
                 </div>
-                <p className="text-xs text-emerald-950 font-semibold leading-relaxed break-words">
+                <p className="text-xs text-gray-800 font-semibold leading-relaxed break-words">
                   {urgentIssuesCount === 0
                     ? isHi
                       ? "कोई आपातकालीन हस्तक्षेप आवश्यक नहीं। मानक दिनचर्या जारी रखें।"
@@ -831,19 +854,19 @@ export default function BeekeeperAIPage() {
                       ? "छत्ते के प्रवेश द्वार और तापमान की जांच करें।"
                       : "Inspect hive entrance and verify brood temperature.")}
                 </p>
-                <span className="text-[10px] text-emerald-700/80 font-medium block break-words">
+                <span className="text-[10px] text-gray-500 font-medium block break-words">
                   {urgentIssuesCount === 0
                     ? isHi ? "कॉलोनी शांतिपूर्वक शहद संचय कर रही है" : "Colony is calm and storing honey steadily"
                     : isHi ? `प्राथमिकता: ${issues[0]}` : `Priority: ${issues[0]}`}
                 </span>
               </div>
 
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-                  <Calendar size={15} className="text-amber-700 shrink-0" />
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-900">
+                  <Calendar size={15} className="text-gray-700 shrink-0" />
                   <span>{isHi ? "अगला निरीक्षण (Next Check)" : "Next Inspection"}</span>
                 </div>
-                <p className="text-xs text-amber-950 font-semibold leading-relaxed break-words">
+                <p className="text-xs text-gray-800 font-semibold leading-relaxed break-words">
                   {urgentIssuesCount === 0
                     ? isHi
                       ? "कल दोपहर प्रवेश द्वार पर पराग आवक और उड़ान गतिविधि की सामान्य दृश्य जांच करें।"
@@ -852,24 +875,24 @@ export default function BeekeeperAIPage() {
                       ? "कल सुबह आंतरिक छत्ते का विस्तृत निरीक्षण करें एवं वेंटिलेशन जांचें।"
                       : "Perform detailed internal comb inspection tomorrow morning and check ventilation."}
                 </p>
-                <span className="text-[10px] text-amber-700/80 font-medium block break-words">
+                <span className="text-[10px] text-gray-500 font-medium block break-words">
                   {urgentIssuesCount === 0
                     ? isHi ? "बक्सा खोलने की आवश्यकता नहीं है" : "Internal comb inspection not required"
                     : isHi ? "धुआं और सुरक्षात्मक पोशाक का उपयोग करें" : "Use protective veil and gentle smoke"}
                 </span>
               </div>
 
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-orange-50/60 border border-orange-200/80 space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2 text-xs font-bold text-orange-900">
-                  <Scale size={15} className="text-orange-700 shrink-0" />
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold text-gray-900">
+                  <Scale size={15} className="text-gray-700 shrink-0" />
                   <span>{isHi ? "कटाई की तैयारी (Harvest Prep)" : "Harvest Preparation"}</span>
                 </div>
-                <p className="text-xs text-orange-950 font-semibold leading-relaxed break-words">
+                <p className="text-xs text-gray-800 font-semibold leading-relaxed break-words">
                   {isHi
                     ? `अगले ${windowDays} दिनों में शहद सुपर फ्रेम और एक्सट्रैक्टर तैयार रखें (+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg)।`
                     : `Prepare super frames and extraction equipment for ~${windowDays} days window (+${typeof productivityKg === "number" ? productivityKg.toFixed(1) : productivityKg} kg).`}
                 </p>
-                <span className="text-[10px] text-orange-700/80 font-medium block break-words">
+                <span className="text-[10px] text-gray-500 font-medium block break-words">
                   {productivityKg >= 15
                     ? isHi ? "केवीआईसी प्रोसेसिंग वैन स्लॉट बुक कर सकते हैं" : "Eligible for KVIC Mobile Processing booking"
                     : isHi ? "वर्तमान में फ्रेम पकने की प्रक्रिया में हैं" : "Frames currently in ripening phase"}
@@ -903,7 +926,7 @@ export default function BeekeeperAIPage() {
                   {isHi ? "कटाई का समय" : "Harvest Readiness"}
                 </span>
                 <div className="flex items-baseline gap-1.5 flex-wrap">
-                  <span className="text-lg sm:text-xl font-black font-mono text-amber-700">~{windowDays} Days</span>
+                  <span className="text-lg sm:text-xl font-black font-mono text-gray-900">~{windowDays} Days</span>
                 </div>
                 <span className="text-xs text-[var(--ink-soft)] font-medium block break-words">
                   {isHi
@@ -1289,15 +1312,15 @@ export default function BeekeeperAIPage() {
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex items-start gap-3 min-w-0">
-                      <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                        <Sparkles size={14} />
+                    <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 flex items-start gap-3 min-w-0">
+                      <div className="w-7 h-7 rounded-xl bg-gray-200 text-gray-700 flex items-center justify-center shrink-0 mt-0.5">
+                        <Sparkles size={14} className="text-amber-500" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 block truncate">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-800 block truncate">
                           XGBoost Agronomic Directive
                         </span>
-                        <p className="text-xs text-amber-950/90 font-medium mt-0.5 leading-relaxed break-words">
+                        <p className="text-xs text-gray-700 font-medium mt-0.5 leading-relaxed break-words">
                           {xgboost.recommendation}
                         </p>
                       </div>

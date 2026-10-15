@@ -937,16 +937,39 @@ export default function BeekeeperIoTPage() {
   return (
     <div className="space-y-6 page-enter pb-16 w-full max-w-6xl mx-auto min-w-0">
       {/* ─── 1. HIVE IDENTITY & CONNECTION STATUS HEADER ──────────────────── */}
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm">
+        {/* Subtle decorative glowing ambient orbs */}
+        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Subtle decorative Honeycomb SVG lattice pattern */}
+        <svg
+          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id="honeycomb-header-iot" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
+              <path
+                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#honeycomb-header-iot)" />
+        </svg>
+
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           {/* Left: Hive Name, Crop/Flora, Real Status */}
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center text-2xl shrink-0 shadow-2xs">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-900 flex items-center justify-center text-2xl shrink-0 shadow-2xs">
               🐝
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
+                <h1 className="text-xl sm:text-2xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
                   {currentHive?.hiveCode || selectedHiveCode}
                 </h1>
                 <span
@@ -956,7 +979,7 @@ export default function BeekeeperIoTPage() {
                   <span>{connectionStatus.badgeText}</span>
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-gray-500 mt-1 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-amber-900/70 mt-1 flex-wrap">
                 <span className="font-semibold text-amber-900">
                   {currentHive?.flowerSource || (isHi ? "सामान्य वनस्पति" : "Flora Unspecified")}
                 </span>
