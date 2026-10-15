@@ -205,6 +205,30 @@ export const honeyApi = {
       }>;
     }>(`/facilities/eligible?batchId=${encodeURIComponent(batchId)}`);
   },
+  getSimulatorFleetStatus: async () => {
+    try {
+      return await fetchApi<{
+        hives: Record<string, {
+          hiveCode: string;
+          status: string;
+          desiredState: string;
+          hiveBiologicalActive: boolean;
+          iotDeviceEnabled: boolean;
+          networkConnected: boolean;
+          bufferCount: number;
+          lastSuccessfulSend: string | null;
+          consecutiveFailures: number;
+          totalReadingsSent: number;
+          temperature?: number | null;
+          humidity?: number | null;
+          weight?: number | null;
+        }>;
+        timestamp: string;
+      }>("/iot/simulator/fleet");
+    } catch (e) {
+      return { hives: {}, timestamp: new Date().toISOString() };
+    }
+  },
   getSimulatorStatus: async (hiveCode: string) => {
     try {
       return await fetchApi<{
@@ -212,12 +236,23 @@ export const honeyApi = {
         active: boolean;
         desiredState?: string;
         runtimeState?: string;
+        hiveBiologicalActive?: boolean;
+        iotDeviceEnabled?: boolean;
+        networkConnected?: boolean;
+        bufferCount?: number;
         lastSuccessfulSend?: string | null;
         consecutiveFailures?: number;
       }>(`/iot/simulator/status?hiveCode=${encodeURIComponent(hiveCode)}`);
     } catch (e) {
       // Graceful offline fallback
-      return { status: "STOPPED", active: false };
+      return {
+        status: "STOPPED",
+        active: false,
+        hiveBiologicalActive: false,
+        iotDeviceEnabled: false,
+        networkConnected: true,
+        bufferCount: 0,
+      };
     }
   },
   startSimulator: async (hiveCode: string, behaviorType?: string) => {
@@ -228,6 +263,30 @@ export const honeyApi = {
   },
   stopSimulator: async (hiveCode: string) => {
     return await fetchApi<any>("/iot/simulator/stop", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode }),
+    });
+  },
+  toggleHiveBiology: async (hiveCode: string, active: boolean) => {
+    return await fetchApi<any>("/iot/simulator/hive-toggle", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode, active }),
+    });
+  },
+  toggleIotDevice: async (hiveCode: string, enabled: boolean) => {
+    return await fetchApi<any>("/iot/simulator/iot-toggle", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode, enabled }),
+    });
+  },
+  toggleNetwork: async (hiveCode: string, connected: boolean) => {
+    return await fetchApi<any>("/iot/simulator/network-toggle", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode, connected }),
+    });
+  },
+  syncBuffer: async (hiveCode: string) => {
+    return await fetchApi<any>("/iot/simulator/sync-buffer", {
       method: "POST",
       body: JSON.stringify({ hiveCode }),
     });

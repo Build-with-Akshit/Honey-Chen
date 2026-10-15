@@ -6,6 +6,7 @@ import { runPipeline } from "@/lib/pipeline";
 export const runtime = "nodejs";
 
 type TelemetryPayload = {
+  eventId?: unknown;
   hiveCode?: unknown;
   hiveId?: unknown;
   temperature?: unknown;
@@ -13,7 +14,19 @@ type TelemetryPayload = {
   weight?: unknown;
   beeActivity?: unknown;
   battery?: unknown;
+  timestamp?: unknown;
+  rawData?: any;
 };
+
+// In-memory bounded LRU set for idempotent duplicate event protection during sync/retry
+const acknowledgedEvents = new Set<string>();
+function markEventAcknowledged(eventId: string) {
+  if (acknowledgedEvents.size > 10_000) {
+    const firstItem = acknowledgedEvents.values().next().value;
+    if (firstItem) acknowledgedEvents.delete(firstItem);
+  }
+  acknowledgedEvents.add(eventId);
+}
 
 function expectedDeviceKey(): string {
   return process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
@@ -43,10 +56,20 @@ function validateTelemetry(body: TelemetryPayload) {
   const beeActivity = finiteNumber(body.beeActivity, 0, 1);
   const battery = finiteNumber(body.battery ?? 100, 0, 100);
 
+  // Preserve the original sensed/sampled timestamp from edge buffer (Event Time vs Sync Ingestion Time)
+  let sensedTimestamp: Date | undefined = undefined;
+  const rawTs = (body as any).timestamp || (body as any).rawData?.timestamp;
+  if (typeof rawTs === "string" || typeof rawTs === "number") {
+    const parsedDate = new Date(rawTs);
+    if (!isNaN(parsedDate.getTime())) {
+      sensedTimestamp = parsedDate;
+    }
+  }
+
   if (!/^[A-Za-z0-9_-]{1,50}$/.test(hiveCode) || temperature === null || humidity === null || weight === null || beeActivity === null || battery === null) {
     return null;
   }
-  return { hiveCode, temperature, humidity, weight, beeActivity, battery };
+  return { hiveCode, temperature, humidity, weight, beeActivity, battery, timestamp: sensedTimestamp };
 }
 
 export async function GET(req: Request) {
@@ -123,6 +146,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Target hive was not found." }, { status: 404 });
     }
 
+    const eventId = typeof (body as any).eventId === "string"
+      ? (body as any).eventId.trim()
+      : typeof body.rawData?.eventId === "string"
+        ? body.rawData.eventId.trim()
+        : null;
+
+    if (eventId && acknowledgedEvents.has(eventId)) {
+      return NextResponse.json({
+        success: true,
+        acknowledged: true,
+        duplicate: true,
+        eventId,
+        message: "Telemetry event already processed and acknowledged (idempotent)."
+      }, { status: 200 });
+    }
+
     const reading = await prisma.sensorReading.create({
       data: {
         hive: { connect: { id: targetHive.id } },
@@ -131,6 +170,7 @@ export async function POST(req: Request) {
         weight: telemetry.weight,
         beeActivity: telemetry.beeActivity,
         battery: telemetry.battery,
+        ...(telemetry.timestamp ? { timestamp: telemetry.timestamp } : {}),
       },
     });
 
@@ -208,8 +248,14 @@ export async function POST(req: Request) {
       console.warn("[iot] Pipeline analysis warning (non-fatal):", pipelineErr);
     }
 
+    if (eventId) {
+      markEventAcknowledged(eventId);
+    }
+
     return NextResponse.json({
       success: true,
+      acknowledged: true,
+      eventId,
       reading: { id: reading.id, hiveId: targetHive.id, timestamp: reading.timestamp },
       edgePrediction: edgePrediction ? { id: edgePrediction.id, score: edgePrediction.healthScore, risk: edgePrediction.riskLevel } : null,
       pipeline: {

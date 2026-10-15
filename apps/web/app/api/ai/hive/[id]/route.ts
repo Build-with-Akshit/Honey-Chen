@@ -99,33 +99,8 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
     }
 
-    // If a hive is freshly created and has no sensor readings yet, auto-create its initial calibrated baseline
-    if (hive && (!hive.sensorReadings || hive.sensorReadings.length === 0)) {
-      try {
-        const hash = String(hive.hiveCode || hive.id || "1")
-          .split("")
-          .reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
-        const pRand = (hash % 100) / 100;
-        const grossWeight = Number((20.5 + pRand * 2.5).toFixed(2));
-        const initTemp = Number((34.2 + pRand * 1.2).toFixed(1));
-        const initHum = Number((60.0 + pRand * 6.0).toFixed(1));
-        const initAct = Number((0.80 + pRand * 0.16).toFixed(2));
-
-        const createdReading = await prisma.sensorReading.create({
-          data: {
-            hiveId: hive.id,
-            temperature: initTemp,
-            humidity: initHum,
-            weight: grossWeight,
-            beeActivity: initAct,
-            battery: 98.0,
-          },
-        });
-        hive.sensorReadings = [createdReading];
-      } catch (seedErr) {
-        console.warn("[AI Hive Route] Auto-seed initial reading:", seedErr);
-      }
-    }
+    // If a hive has no sensor readings yet, do NOT auto-create fake records in DB.
+    // Telemetry fallbacks below handle baseline AI decision support safely in memory.
 
     const latestReading = hive.sensorReadings?.[0];
     const prevReading = hive.sensorReadings?.[1];
@@ -277,22 +252,24 @@ export async function GET(req: Request, props: { params: Promise<{ id: string }>
       };
     }
 
-    // Save prediction record asynchronously
-    try {
-      await prisma.aiPrediction.create({
-        data: {
-          hiveId: hive.id,
-          healthScore: aiResult.health_score,
-          riskLevel: aiResult.risk_level,
-          productivityPrediction: aiResult.estimated_harvest_kg,
-          productivityConfidence: aiResult.confidence_score,
-          predictionWindowDays: aiResult.harvest_window_days || 7,
-          explanation: (aiResult.observations || []).join(" | "),
-          recommendation: aiResult.recommendation,
-        },
-      });
-    } catch (dbError) {
-      // Ignore background log error
+    // Save prediction record asynchronously only if real sensor readings exist
+    if (latestReading) {
+      try {
+        await prisma.aiPrediction.create({
+          data: {
+            hiveId: hive.id,
+            healthScore: aiResult.health_score,
+            riskLevel: aiResult.risk_level,
+            productivityPrediction: aiResult.estimated_harvest_kg,
+            productivityConfidence: aiResult.confidence_score,
+            predictionWindowDays: aiResult.harvest_window_days || 7,
+            explanation: (aiResult.observations || []).join(" | "),
+            recommendation: aiResult.recommendation,
+          },
+        });
+      } catch (dbError) {
+        // Ignore background log error
+      }
     }
 
     const tempVal = telemetry.temperature;

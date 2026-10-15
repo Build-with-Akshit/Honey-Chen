@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useRef, useMemo, useTransition } from "react";
 import {
   Users,
   Package,
@@ -42,9 +42,14 @@ import {
   ShieldAlert,
   LogIn,
   Unlock,
+  Wifi,
+  WifiOff,
+  Radio,
+  Power,
 } from "lucide-react";
 import { useWallet } from "@/hooks/useWallet";
 import { formatPhoneInput, formatPhoneDisplay } from "@/lib/phone";
+import { honeyApi } from "@/lib/api";
 
 type EntityKey =
   | "users"
@@ -94,6 +99,10 @@ export default function DevControlCenter() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // Real-time Live Sync State (3.5s auto-polling from PostgreSQL)
+  const [isLiveSync, setIsLiveSync] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+
   // Dev Master Key & Admin Gate State
   const [authChecking, setAuthChecking] = useState(true);
   const [sessionUser, setSessionUser] = useState<any>(null);
@@ -120,6 +129,96 @@ export default function DevControlCenter() {
   const [showPasswordMap, setShowPasswordMap] = useState<Record<number, boolean>>({});
   const toggleShowPassword = (id: number) => {
     setShowPasswordMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // 24/7 Simulator Biological & IoT Fleet Management State
+  const [fleetStatus, setFleetStatus] = useState<Record<string, any>>({});
+  const [togglingHive, setTogglingHive] = useState<string | null>(null);
+  const [togglingIot, setTogglingIot] = useState<string | null>(null);
+  const [togglingNet, setTogglingNet] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isUnlocked || (activeTab !== "hives" && activeTab !== "sensors")) return;
+    let isMounted = true;
+
+    const fetchFleet = async () => {
+      try {
+        const res = await honeyApi.getSimulatorFleetStatus();
+        if (isMounted && res?.hives) {
+          setFleetStatus(res.hives);
+        }
+      } catch (e) {}
+    };
+
+    fetchFleet();
+    const timer = setInterval(fetchFleet, 3000);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [isUnlocked, activeTab]);
+
+  const handleToggleHiveBiology = async (hiveCode: string, active: boolean) => {
+    setTogglingHive(hiveCode);
+    try {
+      const res = await honeyApi.toggleHiveBiology(hiveCode, active);
+      if (res?.success) {
+        setStatusMessage({
+          type: "success",
+          text: `Hive ${hiveCode} biological state: ${active ? "Colony Active" : "Colony Paused"}.`,
+        });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
+      } else {
+        setStatusMessage({ type: "error", text: res?.error || "Failed to toggle hive biology." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+    } finally {
+      setTogglingHive(null);
+    }
+  };
+
+  const handleToggleIotDevice = async (hiveCode: string, enabled: boolean) => {
+    setTogglingIot(hiveCode);
+    try {
+      const res = await honeyApi.toggleIotDevice(hiveCode, enabled);
+      if (res?.success) {
+        setStatusMessage({
+          type: "success",
+          text: `Virtual IoT device for ${hiveCode}: ${enabled ? "Hardware Active (Sensing)" : "Power Disabled"}.`,
+        });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
+      } else {
+        setStatusMessage({ type: "error", text: res?.error || "Failed to toggle IoT hardware." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+    } finally {
+      setTogglingIot(null);
+    }
+  };
+
+  const handleToggleNetwork = async (hiveCode: string, connected: boolean) => {
+    setTogglingNet(hiveCode);
+    try {
+      const res = await honeyApi.toggleNetwork(hiveCode, connected);
+      if (res?.success) {
+        setStatusMessage({
+          type: "success",
+          text: `Hive ${hiveCode} WiFi link: ${connected ? "Connected (Live Sync)" : "Disconnected (Edge Buffer Mode)"}.`,
+        });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
+      } else {
+        setStatusMessage({ type: "error", text: res?.error || "Failed to toggle network link." });
+      }
+    } catch (e: any) {
+      setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+    } finally {
+      setTogglingNet(null);
+    }
   };
 
   const checkDevAuth = async () => {
@@ -321,61 +420,214 @@ export default function DevControlCenter() {
     }
   };
 
-  const fetchEntities = async (tab: EntityKey, search = "", preserveStatus = false) => {
-    setLoading(true);
-    setItems([]);
-    if (!preserveStatus) {
-      setStatusMessage(null);
+  // ---------------- Multi-Select & Record Identifier Helpers ---------------- //
+
+  const getItemIdentifier = (item: any): number | string => {
+    if (activeTab === "batchHives") return `${item.batchId}_${item.hiveId}`;
+    return item.id !== undefined ? item.id : item.batchId;
+  };
+
+  // Refs to avoid stale closures in real-time background sync interval
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const searchQueryRef = useRef(searchQuery);
+  searchQueryRef.current = searchQuery;
+  const editingRowIdRef = useRef(editingRowId);
+  editingRowIdRef.current = editingRowId;
+  const inlineRowDataRef = useRef(inlineRowData);
+  inlineRowDataRef.current = inlineRowData;
+  const savingRowRef = useRef(savingRow);
+  savingRowRef.current = savingRow;
+  const isLiveSyncRef = useRef(isLiveSync);
+  isLiveSyncRef.current = isLiveSync;
+
+  const fetchEntities = async (
+    tab: EntityKey,
+    search = "",
+    preserveStatus = false,
+    isBackground = false
+  ) => {
+    // When manual click or tab change, show skeleton loader and reset row selections
+    if (!isBackground) {
+      setLoading(true);
+      setItems([]);
+      if (!preserveStatus) {
+        setStatusMessage(null);
+      }
+      setEditingRowId(null);
+      setSelectedIds(new Set());
+    } else {
+      setIsSyncing(true);
     }
-    setEditingRowId(null);
-    setSelectedIds(new Set());
 
     try {
       const url = new URL("/api/dev/entities", window.location.origin);
       url.searchParams.set("entity", tab);
       if (search.trim()) url.searchParams.set("search", search.trim());
 
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { cache: "no-store" });
       const data = await res.json();
 
       if (res.status === 423 || data.locked) {
         setIsUnlocked(false);
-        setStatusMessage({ type: "error", text: "Dev Control Center is locked. Master Security Key required." });
+        if (!isBackground) {
+          setStatusMessage({ type: "error", text: "Dev Control Center is locked. Master Security Key required." });
+        }
         return;
       }
 
       if (data.success) {
-        setItems(data.data || []);
-      } else {
+        const freshData = data.data || [];
+        setItems((prev) => {
+          // If background sync happens while editing a row inline, preserve active edited fields
+          if (isBackground && editingRowIdRef.current !== null) {
+            return freshData.map((item: any) =>
+              getItemIdentifier(item) === editingRowIdRef.current
+                ? { ...item, ...inlineRowDataRef.current }
+                : item
+            );
+          }
+          return freshData;
+        });
+      } else if (!isBackground) {
         const friendlyError = data.error?.includes("Can't reach database server")
           ? "Supabase Database Connection Timeout: Connection pooler port 6543 took longer to respond. Click the refresh button to reconnect."
           : data.error || "Failed to fetch entity records.";
         setStatusMessage({ type: "error", text: friendlyError });
       }
     } catch (e: any) {
-      setStatusMessage({ type: "error", text: e.message || "Network error fetching records." });
+      if (!isBackground) {
+        setStatusMessage({ type: "error", text: e.message || "Network error fetching records." });
+      }
     } finally {
-      setLoading(false);
+      if (!isBackground) {
+        setLoading(false);
+      } else {
+        setIsSyncing(false);
+      }
     }
   };
 
+  // Immediate fetch when tab changes or Dev Console unlocks
   useEffect(() => {
     if (isUnlocked) {
       fetchEntities(activeTab, searchQuery);
     }
   }, [activeTab, isUnlocked]);
 
+  // Real-time live polling loop (every 3.5s) & Window Focus/Sync
+  useEffect(() => {
+    if (!isUnlocked) return;
+
+    const timer = setInterval(() => {
+      if (isLiveSyncRef.current && !savingRowRef.current) {
+        fetchEntities(activeTabRef.current, searchQueryRef.current, true, true);
+      }
+    }, 3500);
+
+    const handleFocusSync = () => {
+      if (isLiveSyncRef.current && !savingRowRef.current) {
+        fetchEntities(activeTabRef.current, searchQueryRef.current, true, true);
+      }
+    };
+
+    window.addEventListener("focus", handleFocusSync);
+    window.addEventListener("honeychain:data-sync", handleFocusSync);
+    document.addEventListener("visibilitychange", handleFocusSync);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", handleFocusSync);
+      window.removeEventListener("honeychain:data-sync", handleFocusSync);
+      document.removeEventListener("visibilitychange", handleFocusSync);
+    };
+  }, [isUnlocked]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     fetchEntities(activeTab, searchQuery);
   };
 
-  // ---------------- Multi-Select Controls ---------------- //
+  // ---------------- Multi-Select Controls & Group Selection ---------------- //
 
-  const getItemIdentifier = (item: any): number | string => {
-    if (activeTab === "batchHives") return `${item.batchId}_${item.hiveId}`;
-    return item.id !== undefined ? item.id : item.batchId;
-  };
+  const [showSelectMenu, setShowSelectMenu] = useState(false);
+  const selectMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showSelectMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (selectMenuRef.current && !selectMenuRef.current.contains(e.target as Node)) {
+        setShowSelectMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showSelectMenu]);
+
+  // Extract dynamic grouping chips for current tab (e.g. Hives for sensors/hives, Roles for users, etc.)
+  const entityGroups = useMemo(() => {
+    if (items.length === 0) return [];
+
+    if (activeTab === "sensors" || activeTab === "hives") {
+      const map = new Map<string, (string | number)[]>();
+      items.forEach((item) => {
+        const code = activeTab === "sensors" ? (item.hive?.hiveCode || item.hiveCode) : item.hiveCode;
+        if (!code) return;
+        const id = getItemIdentifier(item);
+        if (!map.has(code)) map.set(code, []);
+        map.get(code)!.push(id);
+      });
+      return Array.from(map.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([key, ids]) => ({
+          label: key,
+          type: "hive",
+          ids,
+          count: ids.length,
+          selectedCount: ids.filter((id) => selectedIds.has(id)).length,
+        }));
+    }
+
+    if (activeTab === "users") {
+      const map = new Map<string, (string | number)[]>();
+      items.forEach((item) => {
+        const role = item.role || "OTHER";
+        const id = getItemIdentifier(item);
+        if (!map.has(role)) map.set(role, []);
+        map.get(role)!.push(id);
+      });
+      return Array.from(map.entries())
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([key, ids]) => ({
+          label: key,
+          type: "role",
+          ids,
+          count: ids.length,
+          selectedCount: ids.filter((id) => selectedIds.has(id)).length,
+        }));
+    }
+
+    if (activeTab === "batches") {
+      const map = new Map<string, (string | number)[]>();
+      items.forEach((item) => {
+        const type = item.honeyType || "Unknown";
+        const id = getItemIdentifier(item);
+        if (!map.has(type)) map.set(type, []);
+        map.get(type)!.push(id);
+      });
+      return Array.from(map.entries())
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([key, ids]) => ({
+          label: key,
+          type: "honeyType",
+          ids,
+          count: ids.length,
+          selectedCount: ids.filter((id) => selectedIds.has(id)).length,
+        }));
+    }
+
+    return [];
+  }, [items, activeTab, selectedIds]);
 
   const toggleSelectAll = () => {
     if (selectedIds.size === items.length) {
@@ -385,6 +637,22 @@ export default function DevControlCenter() {
       items.forEach((item) => allIds.add(getItemIdentifier(item)));
       setSelectedIds(allIds);
     }
+  };
+
+  const toggleGroupSelection = (ids: (number | string)[]) => {
+    const next = new Set(selectedIds);
+    const allSelected = ids.every((id) => next.has(id));
+
+    if (allSelected) {
+      ids.forEach((id) => next.delete(id));
+    } else {
+      ids.forEach((id) => next.add(id));
+    }
+    setSelectedIds(next);
+  };
+
+  const selectOnlyGroup = (ids: (number | string)[]) => {
+    setSelectedIds(new Set(ids));
   };
 
   const toggleSelectRow = (id: number | string) => {
@@ -965,8 +1233,8 @@ export default function DevControlCenter() {
         {/* Right Dynamic Workbench */}
         <main className="flex-1 flex flex-col min-w-0 bg-stone-950 overflow-hidden">
           {/* Action Bar & Universal Search */}
-          <div className="p-4 lg:px-6 border-b border-stone-800 bg-stone-900/30 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="p-3.5 lg:px-6 border-b border-stone-800 bg-stone-900/30 flex items-center justify-between gap-4 flex-wrap lg:flex-nowrap">
+            <div className="flex items-center gap-3 shrink-0">
               <div className="p-2 rounded-lg bg-stone-800 border border-stone-700">
                 <currentTabConfig.icon className="w-5 h-5 text-amber-400" />
               </div>
@@ -983,27 +1251,196 @@ export default function DevControlCenter() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-1 max-w-md">
-              <form onSubmit={handleSearchSubmit} className="relative w-full">
+            <div className="flex items-center gap-2 justify-end shrink-0 flex-nowrap ml-auto">
+              {/* Quick Fleet Actions for Hives */}
+              {activeTab === "hives" && (
+                <div className="flex items-center gap-1.5 shrink-0 bg-stone-900/60 p-0.5 rounded-xl border border-stone-800 shadow-inner">
+                  <button
+                    type="button"
+                    disabled={togglingHive === "ALL"}
+                    onClick={() => handleToggleHiveBiology("ALL", true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-950/60 text-sky-300 border border-sky-600/40 hover:bg-sky-900/60 hover:border-sky-500/60 hover:text-white transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                    title="Activate Biological Simulation for All Hives"
+                  >
+                    {togglingHive === "ALL" ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                    ) : (
+                      <Activity className="w-3.5 h-3.5 text-sky-400" />
+                    )}
+                    <span>Activate All (Bio)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingHive === "ALL"}
+                    onClick={() => handleToggleHiveBiology("ALL", false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-stone-400 border border-stone-800 hover:text-rose-300 hover:bg-rose-950/40 hover:border-rose-900/50 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                    title="Pause Biological Simulation for All Hives"
+                  >
+                    {togglingHive === "ALL" ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-rose-400" />
+                    ) : (
+                      <Power className="w-3.5 h-3.5 text-stone-500" />
+                    )}
+                    <span>Pause All (Bio)</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Quick Fleet Actions for Sensors */}
+              {activeTab === "sensors" && (
+                <div className="flex items-center gap-1.5 shrink-0 bg-stone-900/60 p-0.5 rounded-xl border border-stone-800 shadow-inner">
+                  <button
+                    type="button"
+                    disabled={togglingIot === "ALL"}
+                    onClick={() => handleToggleIotDevice("ALL", true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-950/60 text-sky-300 border border-sky-600/40 hover:bg-sky-900/60 hover:border-sky-500/60 hover:text-white transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                    title="Enable All Virtual IoT Sensor Devices (Power ON)"
+                  >
+                    {togglingIot === "ALL" ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                    ) : (
+                      <Power className="w-3.5 h-3.5 text-sky-400" />
+                    )}
+                    <span>Enable All (IoT)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={togglingIot === "ALL"}
+                    onClick={() => handleToggleIotDevice("ALL", false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-stone-400 border border-stone-800 hover:text-rose-300 hover:bg-rose-950/40 hover:border-rose-900/50 transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
+                    title="Disable All Virtual IoT Sensor Devices (Power OFF)"
+                  >
+                    {togglingIot === "ALL" ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-rose-400" />
+                    ) : (
+                      <Power className="w-3.5 h-3.5 text-stone-500" />
+                    )}
+                    <span>Disable All (IoT)</span>
+                  </button>
+                </div>
+              )}
+
+              <form onSubmit={handleSearchSubmit} className="relative w-44 sm:w-56 md:w-64 shrink-0">
                 <Search className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={`Search ${currentTabConfig.label} by name, ID, or text...`}
+                  placeholder={`Search ${currentTabConfig.label}...`}
                   className="w-full bg-stone-900 border border-stone-700/80 rounded-lg pl-9 pr-3 py-1.5 text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-amber-500/80 transition-colors"
                 />
               </form>
+              {/* Real-time Live Sync Indicator & Toggle */}
+              <button
+                type="button"
+                onClick={() => setIsLiveSync((prev) => !prev)}
+                title={
+                  isLiveSync
+                    ? "Live Real-time Sync is ON (auto-syncs every 3.5s from Supabase). Click to pause."
+                    : "Live Real-time Sync is PAUSED. Click to resume auto-sync."
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer shrink-0 select-none ${
+                  isLiveSync
+                    ? "bg-emerald-950/60 border-emerald-600/50 text-emerald-300 hover:bg-emerald-900/50 shadow-sm"
+                    : "bg-stone-900 border-stone-700 text-stone-400 hover:bg-stone-800 hover:text-stone-300"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isLiveSync
+                      ? "bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                      : "bg-stone-500"
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {isLiveSync ? (isSyncing ? "Syncing..." : "Live Sync: ON") : "Sync: Paused"}
+                </span>
+              </button>
+
               <button
                 onClick={() => fetchEntities(activeTab, searchQuery)}
                 disabled={loading}
                 title="Refresh from PostgreSQL"
-                className="p-2 rounded-lg bg-stone-900 border border-stone-700 hover:bg-stone-800 text-stone-300 transition-colors disabled:opacity-50"
+                className="p-2 rounded-lg bg-stone-900 border border-stone-700 hover:bg-stone-800 text-stone-300 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
               >
-                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-amber-400" : ""}`} />
+                <RefreshCw className={`w-4 h-4 ${loading || isSyncing ? "animate-spin text-amber-400" : ""}`} />
               </button>
             </div>
           </div>
+
+          {/* QUICK GROUP SELECT BAR (1-Click select all records of a specific Hive, Role, or Category) */}
+          {entityGroups.length > 0 && !loading && (
+            <div className="bg-stone-900/40 border-b border-stone-800/80 px-3.5 lg:px-6 py-2 flex items-center justify-between gap-3 flex-wrap text-xs animate-in fade-in">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <div className="flex items-center gap-1.5 text-stone-400 font-semibold uppercase tracking-wider text-[10px] shrink-0 select-none">
+                  <CheckSquare className="w-3.5 h-3.5 text-amber-400" />
+                  <span>
+                    Select by {activeTab === "sensors" || activeTab === "hives" ? "Hive" : activeTab === "users" ? "Role" : "Group"}:
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {entityGroups.map((group) => {
+                    const isAllGroupSelected = group.selectedCount === group.count && group.count > 0;
+                    const isSomeGroupSelected = group.selectedCount > 0 && !isAllGroupSelected;
+                    return (
+                      <button
+                        key={group.label}
+                        type="button"
+                        onClick={() => toggleGroupSelection(group.ids)}
+                        className={`group inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                          isAllGroupSelected
+                            ? "bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]"
+                            : isSomeGroupSelected
+                            ? "bg-amber-950/40 border-amber-600/40 text-amber-300/90"
+                            : "bg-stone-900/90 border-stone-700/70 text-stone-300 hover:bg-stone-800 hover:border-stone-500 hover:text-white"
+                        }`}
+                        title={
+                          isAllGroupSelected
+                            ? `Click to Deselect all ${group.count} records for ${group.label}`
+                            : `Click to Select all ${group.count} records for ${group.label}`
+                        }
+                      >
+                        {isAllGroupSelected ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+                        ) : isSomeGroupSelected ? (
+                          <span className="w-2 h-2 rounded-sm bg-amber-400" />
+                        ) : (
+                          <span className="w-2 h-2 rounded-full border border-stone-500 group-hover:border-amber-400" />
+                        )}
+                        <span className="font-mono">{group.label}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
+                            isAllGroupSelected
+                              ? "bg-amber-500 text-stone-950 font-bold"
+                              : isSomeGroupSelected
+                              ? "bg-amber-900/60 text-amber-300 font-bold"
+                              : "bg-stone-800 text-stone-400"
+                          }`}
+                        >
+                          {group.selectedCount > 0 ? `${group.selectedCount}/${group.count}` : group.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {selectedIds.size > 0 && (
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
+                  <span className="text-[11px] font-mono text-amber-400/90">
+                    {selectedIds.size} of {items.length} selected
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="text-[11px] text-stone-400 hover:text-rose-300 hover:underline transition-colors cursor-pointer"
+                  >
+                    Clear selection
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* BULK ACTION BAR (Appears when 1 or more rows are selected) */}
           {selectedIds.size > 0 && (
@@ -1187,15 +1624,98 @@ export default function DevControlCenter() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-stone-900/70 border-b border-stone-800 text-stone-400 font-mono text-[11px] uppercase tracking-wider">
-                      {/* Select All Checkbox */}
-                      <th className="py-3 px-3 w-10 text-center">
-                        <input
-                          type="checkbox"
-                          checked={allSelected}
-                          onChange={toggleSelectAll}
-                          title="Select / Deselect All Rows"
-                          className="w-3.5 h-3.5 rounded bg-stone-800 border-stone-700 accent-amber-500 cursor-pointer"
-                        />
+                      {/* Select All Checkbox with Dropdown Menu */}
+                      <th className="py-3 px-2 w-14 text-center relative select-none">
+                        <div className="inline-flex items-center justify-center gap-0.5">
+                          <input
+                            type="checkbox"
+                            checked={items.length > 0 && selectedIds.size === items.length}
+                            onChange={toggleSelectAll}
+                            title="Select / Deselect All Rows"
+                            className="w-3.5 h-3.5 rounded bg-stone-800 border-stone-700 accent-amber-500 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSelectMenu((prev) => !prev)}
+                            className="p-0.5 hover:bg-stone-800 rounded text-stone-400 hover:text-stone-200 transition-colors cursor-pointer"
+                            title="Selection Options (by Hive / Category)"
+                          >
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        {showSelectMenu && (
+                          <div
+                            ref={selectMenuRef}
+                            className="absolute left-2 top-full mt-1 w-56 bg-stone-900 border border-stone-700 rounded-xl shadow-2xl p-1.5 z-40 text-left normal-case font-sans animate-in fade-in zoom-in-95 duration-100"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                toggleSelectAll();
+                                setShowSelectMenu(false);
+                              }}
+                              className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-stone-200 hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <span>Select All ({items.length})</span>
+                              <CheckSquare className="w-3.5 h-3.5 text-stone-400" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedIds(new Set());
+                                setShowSelectMenu(false);
+                              }}
+                              className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-stone-400 hover:text-stone-200 hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <span>Deselect All</span>
+                              <Square className="w-3.5 h-3.5 text-stone-500" />
+                            </button>
+
+                            {entityGroups.length > 0 && (
+                              <>
+                                <div className="my-1 border-t border-stone-800" />
+                                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                                  Select by {activeTab === "sensors" || activeTab === "hives" ? "Hive" : activeTab === "users" ? "Role" : "Group"}
+                                </div>
+                                <div className="max-h-48 overflow-y-auto space-y-0.5">
+                                  {entityGroups.map((group) => {
+                                    const allInGroup = group.selectedCount === group.count && group.count > 0;
+                                    return (
+                                      <button
+                                        key={group.label}
+                                        type="button"
+                                        onClick={() => {
+                                          toggleGroupSelection(group.ids);
+                                          setShowSelectMenu(false);
+                                        }}
+                                        className="w-full flex items-center justify-between px-2 py-1 text-xs text-stone-300 hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
+                                      >
+                                        <div className="flex items-center gap-1.5 truncate">
+                                          {allInGroup ? (
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                          ) : (
+                                            <span className="w-2 h-2 rounded-full border border-stone-500 shrink-0" />
+                                          )}
+                                          <span className="font-mono">{group.label}</span>
+                                        </div>
+                                        <span
+                                          className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
+                                            allInGroup
+                                              ? "bg-amber-500 text-stone-950 font-bold"
+                                              : "bg-stone-800 text-stone-400"
+                                          }`}
+                                        >
+                                          {group.count}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </th>
                       <th className="py-3 px-3 w-16"># ID</th>
                       {renderTableHeaders(activeTab)}
@@ -1243,6 +1763,19 @@ export default function DevControlCenter() {
                                 showPassword: !!showPasswordMap[item.id],
                                 onTogglePassword: () => toggleShowPassword(item.id),
                                 onSyncMetaMask: () => handleSyncMetaMaskToUser(item),
+                                fleetStatus,
+                                togglingHive,
+                                togglingIot,
+                                togglingNet,
+                                onToggleNetwork: handleToggleNetwork,
+                                onSelectGroup: (groupKey: string) => {
+                                  const group = entityGroups.find((g) => g.label === groupKey);
+                                  if (group) toggleGroupSelection(group.ids);
+                                },
+                                isHiveFullySelected: (groupKey: string) => {
+                                  const group = entityGroups.find((g) => g.label === groupKey);
+                                  return group ? group.selectedCount === group.count && group.count > 0 : false;
+                                },
                               })}
 
                           {/* Actions Column */}
@@ -1366,6 +1899,7 @@ function renderTableHeaders(tab: EntityKey) {
         <>
           <th className="py-3 px-3">Hive Code</th>
           <th className="py-3 px-3">Status</th>
+          <th className="py-3 px-3">Biological Twin (24/7)</th>
           <th className="py-3 px-3">Beekeeper</th>
           <th className="py-3 px-3">Cluster</th>
           <th className="py-3 px-3">Location</th>
@@ -1401,6 +1935,7 @@ function renderTableHeaders(tab: EntityKey) {
           <th className="py-3 px-3">Actor</th>
           <th className="py-3 px-3">Location</th>
           <th className="py-3 px-3">Tx Hash</th>
+          <th className="py-3 px-3">Timestamp</th>
         </>
       );
     case "jars":
@@ -1427,11 +1962,14 @@ function renderTableHeaders(tab: EntityKey) {
       return (
         <>
           <th className="py-3 px-3">Hive</th>
+          <th className="py-3 px-3">Virtual IoT Hardware</th>
+          <th className="py-3 px-3">Network & Buffer</th>
           <th className="py-3 px-3">Temp</th>
           <th className="py-3 px-3">Humidity</th>
           <th className="py-3 px-3">Weight</th>
           <th className="py-3 px-3">Activity</th>
           <th className="py-3 px-3">Battery</th>
+          <th className="py-3 px-3">Timestamp</th>
         </>
       );
     case "ai":
@@ -1504,6 +2042,15 @@ function renderTableCells(
     showPassword?: boolean;
     onTogglePassword?: () => void;
     onSyncMetaMask?: () => void;
+    fleetStatus?: Record<string, any>;
+    togglingHive?: string | null;
+    togglingIot?: string | null;
+    togglingNet?: string | null;
+    onToggleHiveBiology?: (hiveCode: string, active: boolean) => void;
+    onToggleIotDevice?: (hiveCode: string, enabled: boolean) => void;
+    onToggleNetwork?: (hiveCode: string, connected: boolean) => void;
+    onSelectGroup?: (groupKey: string) => void;
+    isHiveFullySelected?: (groupKey: string) => boolean;
   }
 ) {
   switch (tab) {
@@ -1620,10 +2167,37 @@ function renderTableCells(
           </td>
         </>
       );
-    case "hives":
+    case "hives": {
+      const hiveSim = options?.fleetStatus?.[item.hiveCode];
+      const isBioActive = hiveSim !== undefined ? hiveSim.hiveBiologicalActive : true;
+      const isToggling = options?.togglingHive === item.hiveCode;
+
       return (
         <>
-          <td className="py-2.5 px-3 font-mono font-bold text-emerald-300">{item.hiveCode}</td>
+          <td className="py-2.5 px-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                options?.onSelectGroup?.(item.hiveCode);
+              }}
+              className={`group/hive inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs font-bold transition-all border cursor-pointer ${
+                options?.isHiveFullySelected?.(item.hiveCode)
+                  ? "bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.25)]"
+                  : "bg-emerald-950/40 text-emerald-300 border-emerald-800/60 hover:bg-emerald-900/60 hover:border-emerald-500 hover:text-white"
+              }`}
+              title={
+                options?.isHiveFullySelected?.(item.hiveCode)
+                  ? `Click to Deselect all records for ${item.hiveCode}`
+                  : `Click to Select all records for ${item.hiveCode}`
+              }
+            >
+              <span>{item.hiveCode}</span>
+              <span className={`text-[10px] ${options?.isHiveFullySelected?.(item.hiveCode) ? "text-amber-400 font-bold" : "text-stone-400 group-hover/hive:text-emerald-300"}`}>
+                {options?.isHiveFullySelected?.(item.hiveCode) ? "✓" : "+"}
+              </span>
+            </button>
+          </td>
           <td className="py-2.5 px-3">
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -1635,6 +2209,22 @@ function renderTableCells(
               {item.status || "ACTIVE"}
             </span>
           </td>
+          <td className="py-2.5 px-3">
+            <button
+              type="button"
+              disabled={isToggling}
+              onClick={() => options?.onToggleHiveBiology?.(item.hiveCode, !isBioActive)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${
+                isBioActive
+                  ? "bg-sky-500/15 border-sky-500/40 text-sky-300 hover:bg-sky-500/25 active:scale-95"
+                  : "bg-red-500/15 border-red-500/30 text-red-300 hover:bg-red-500/25 active:scale-95"
+              } ${isToggling ? "opacity-60 cursor-wait" : "cursor-pointer"}`}
+              title={isBioActive ? "Click to Pause Colony Activity" : "Click to Activate Colony Activity"}
+            >
+              <Activity className={`w-3 h-3 ${isBioActive ? "text-sky-400" : "text-rose-400"}`} />
+              <span>{isBioActive ? "Colony Active" : "Colony Paused"}</span>
+            </button>
+          </td>
           <td className="py-2.5 px-3 text-stone-300">{item.beekeeper?.name || "Unassigned"}</td>
           <td className="py-2.5 px-3 text-stone-300">{item.cluster?.name || "None"}</td>
           <td className="py-2.5 px-3 text-stone-400">{item.location || "—"}</td>
@@ -1643,6 +2233,7 @@ function renderTableCells(
           </td>
         </>
       );
+    }
     case "clusters":
       return (
         <>
@@ -1684,6 +2275,37 @@ function renderTableCells(
           <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400 truncate max-w-[120px]">
             {item.txHash ? `${item.txHash.slice(0, 10)}...` : "—"}
           </td>
+          <td className="py-2.5 px-3 font-mono text-[11px]">
+            {item.timestamp ? (
+              <div
+                className="flex flex-col leading-tight cursor-default group/time"
+                title={`Raw Backend DB ISO: ${new Date(item.timestamp).toISOString()}`}
+              >
+                <div className="flex items-center gap-1.5 text-stone-200 font-semibold whitespace-nowrap">
+                  <span>
+                    {new Date(item.timestamp).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <span className="text-amber-400/90 font-normal">
+                    {new Date(item.timestamp).toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      hour12: true,
+                    })}
+                  </span>
+                </div>
+                <div className="text-[10px] text-stone-500 font-mono tracking-tight group-hover/time:text-stone-300 transition-colors whitespace-nowrap">
+                  {new Date(item.timestamp).toISOString().replace("T", " ").slice(0, 19)} UTC
+                </div>
+              </div>
+            ) : (
+              <span className="text-stone-500">—</span>
+            )}
+          </td>
         </>
       );
     case "jars":
@@ -1703,22 +2325,154 @@ function renderTableCells(
           <td className="py-2.5 px-3 text-stone-300">{item.location || (item.city ? `${item.city}, ${item.state || "—"}` : "Localhost (Dev Scan)")}</td>
           <td className="py-2.5 px-3 text-stone-400">{item.device || (/mobile|android|iphone|ipad/i.test(item.userAgent || "") ? "Mobile" : "Desktop")}</td>
           <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400">{item.ipAddress}</td>
-          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">
-            {new Date(item.scannedAt).toLocaleTimeString()}
+          <td className="py-2.5 px-3 font-mono text-[11px]">
+            {item.scannedAt ? (
+              <div
+                className="flex flex-col leading-tight cursor-default group/scantime"
+                title={`Raw Backend DB ISO: ${new Date(item.scannedAt).toISOString()}`}
+              >
+                <div className="flex items-center gap-1.5 text-stone-200 font-semibold whitespace-nowrap">
+                  <span>
+                    {new Date(item.scannedAt).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <span className="text-amber-400/90 font-normal">
+                    {new Date(item.scannedAt).toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      hour12: true,
+                    })}
+                  </span>
+                </div>
+                <div className="text-[10px] text-stone-500 font-mono tracking-tight group-hover/scantime:text-stone-300 transition-colors whitespace-nowrap">
+                  {new Date(item.scannedAt).toISOString().replace("T", " ").slice(0, 19)} UTC
+                </div>
+              </div>
+            ) : (
+              <span className="text-stone-500">—</span>
+            )}
           </td>
         </>
       );
-    case "sensors":
+    case "sensors": {
+      const hiveCode = item.hive?.hiveCode || item.hiveCode;
+      const hiveSim = options?.fleetStatus?.[hiveCode];
+      const isIotEnabled = hiveSim !== undefined ? hiveSim.iotDeviceEnabled : true;
+      const isNetConnected = hiveSim !== undefined ? hiveSim.networkConnected : true;
+      const bufferCount = hiveSim?.bufferCount || 0;
+      const isTogglingIot = options?.togglingIot === hiveCode;
+      const isTogglingNet = options?.togglingNet === hiveCode;
+
       return (
         <>
-          <td className="py-2.5 px-3 font-mono text-sky-300">{item.hive?.hiveCode}</td>
+          <td className="py-2.5 px-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                options?.onSelectGroup?.(hiveCode);
+              }}
+              className={`group/hive inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs font-bold transition-all border cursor-pointer ${
+                options?.isHiveFullySelected?.(hiveCode)
+                  ? "bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-[0_0_8px_rgba(245,158,11,0.25)]"
+                  : "bg-sky-950/40 text-sky-300 border-sky-800/60 hover:bg-sky-900/60 hover:border-sky-500 hover:text-white"
+              }`}
+              title={
+                options?.isHiveFullySelected?.(hiveCode)
+                  ? `Click to Deselect all records for ${hiveCode}`
+                  : `Click to Select all records for ${hiveCode}`
+              }
+            >
+              <span>{hiveCode}</span>
+              <span className={`text-[10px] ${options?.isHiveFullySelected?.(hiveCode) ? "text-amber-400 font-bold" : "text-stone-400 group-hover/hive:text-sky-300"}`}>
+                {options?.isHiveFullySelected?.(hiveCode) ? "✓" : "+"}
+              </span>
+            </button>
+          </td>
+          <td className="py-2.5 px-3">
+            <button
+              type="button"
+              disabled={isTogglingIot}
+              onClick={() => options?.onToggleIotDevice?.(hiveCode, !isIotEnabled)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${
+                isIotEnabled
+                  ? "bg-sky-500/15 border-sky-500/40 text-sky-300 hover:bg-sky-500/25 active:scale-95"
+                  : "bg-red-500/15 border-red-500/30 text-red-300 hover:bg-red-500/25 active:scale-95"
+              } ${isTogglingIot ? "opacity-60 cursor-wait" : "cursor-pointer"}`}
+              title={isIotEnabled ? "Click to Disable Hardware Sensor Node" : "Click to Enable Hardware Sensor Node"}
+            >
+              <Power className={`w-3 h-3 ${isIotEnabled ? "text-sky-400" : "text-rose-400"}`} />
+              <span>{isIotEnabled ? "Hardware Active" : "Power Disabled"}</span>
+            </button>
+          </td>
+          <td className="py-2.5 px-3">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                disabled={isTogglingNet || !isIotEnabled}
+                onClick={() => options?.onToggleNetwork?.(hiveCode, !isNetConnected)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border transition-all ${
+                  !isIotEnabled
+                    ? "bg-stone-900 text-stone-500 border-stone-800 cursor-not-allowed"
+                    : isNetConnected
+                    ? "bg-emerald-950/80 text-emerald-300 border-emerald-800 hover:bg-emerald-900 cursor-pointer"
+                    : "bg-amber-950/80 text-amber-300 border-amber-800 hover:bg-amber-900 cursor-pointer"
+                }`}
+                title={isNetConnected ? "Click to Disconnect WiFi (Switch to Offline Buffer)" : "Click to Connect WiFi (Sync Buffer)"}
+              >
+                {isNetConnected ? <Wifi className="w-2.5 h-2.5 text-emerald-400" /> : <WifiOff className="w-2.5 h-2.5 text-amber-400" />}
+                <span>{isNetConnected ? "WiFi Online" : "WiFi Offline"}</span>
+              </button>
+              {bufferCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
+                  Buf: {bufferCount}
+                </span>
+              )}
+            </div>
+          </td>
           <td className="py-2.5 px-3 font-mono">{item.temperature}°C</td>
           <td className="py-2.5 px-3 font-mono">{item.humidity}%</td>
           <td className="py-2.5 px-3 font-mono">{item.weight} kg</td>
           <td className="py-2.5 px-3 font-mono">{item.beeActivity} hz</td>
           <td className="py-2.5 px-3 font-mono">{item.battery}%</td>
+          <td className="py-2.5 px-3 font-mono text-[11px]">
+            {item.timestamp ? (
+              <div
+                className="flex flex-col leading-tight cursor-default group/time"
+                title={`Raw Backend DB ISO: ${new Date(item.timestamp).toISOString()}`}
+              >
+                <div className="flex items-center gap-1.5 text-stone-200 font-semibold whitespace-nowrap">
+                  <span>
+                    {new Date(item.timestamp).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <span className="text-amber-400/90 font-normal">
+                    {new Date(item.timestamp).toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      hour12: true,
+                    })}
+                  </span>
+                </div>
+                <div className="text-[10px] text-stone-500 font-mono tracking-tight group-hover/time:text-stone-300 transition-colors whitespace-nowrap">
+                  {new Date(item.timestamp).toISOString().replace("T", " ").slice(0, 19)} UTC
+                </div>
+              </div>
+            ) : (
+              <span className="text-stone-500">—</span>
+            )}
+          </td>
         </>
       );
+    }
     case "ai":
       return (
         <>
@@ -1772,7 +2526,37 @@ function renderTableCells(
             </span>
           </td>
           <td className="py-2.5 px-3 text-stone-400 truncate max-w-[200px]">{item.note || "—"}</td>
-          <td className="py-2.5 px-3 text-stone-400 font-mono text-[11px]">{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—"}</td>
+          <td className="py-2.5 px-3 font-mono text-[11px]">
+            {item.createdAt ? (
+              <div
+                className="flex flex-col leading-tight cursor-default group/time"
+                title={`Raw Backend DB ISO: ${new Date(item.createdAt).toISOString()}`}
+              >
+                <div className="flex items-center gap-1.5 text-stone-200 font-semibold whitespace-nowrap">
+                  <span>
+                    {new Date(item.createdAt).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <span className="text-amber-400/90 font-normal">
+                    {new Date(item.createdAt).toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      hour12: true,
+                    })}
+                  </span>
+                </div>
+                <div className="text-[10px] text-stone-500 font-mono tracking-tight group-hover/time:text-stone-300 transition-colors whitespace-nowrap">
+                  {new Date(item.createdAt).toISOString().replace("T", " ").slice(0, 19)} UTC
+                </div>
+              </div>
+            ) : (
+              <span className="text-stone-500">—</span>
+            )}
+          </td>
         </>
       );
     case "chatSessions":

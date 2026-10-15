@@ -20,6 +20,7 @@ Key Architectural Guarantees:
 
 import os
 import sys
+import uuid
 import math
 import json
 import time
@@ -676,7 +677,10 @@ class HiveDigitalTwin:
         if self.swarmed:
             field_provenance["event_override"] = "SWARM_DEPARTURE_EVENT"
 
+        event_id = f"evt_{self.hive_code.lower()}_{self.sequence_number}_{uuid.uuid4().hex[:8]}"
+
         return {
+            "eventId": event_id,
             "hiveCode": self.hive_code,
             "timestamp": sim_dt.isoformat(),
             "temperature": self.current_temp,
@@ -686,8 +690,10 @@ class HiveDigitalTwin:
             "battery": round(self.battery_soc, 1),
             "sequenceNumber": self.sequence_number,
             "schemaVersion": "4.0",
+            "source": "VIRTUAL_TWIN",
             "simulationMode": "ML_GENERATIVE_ONLY",
             "rawData": {
+                "eventId": event_id,
                 "source": "DIGITAL_TWIN_SIMULATOR",
                 "simulationMode": "ML_GENERATIVE_ONLY",
                 "sequenceNumber": self.sequence_number,

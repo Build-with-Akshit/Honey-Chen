@@ -30,7 +30,7 @@ async function withDbRetry<T>(fn: () => Promise<T>, retries = 2, delayMs = 300):
   throw lastError;
 }
 
-export async function getEntityList(entityType: string, search?: string) {
+export async function getEntityList(entityType: string, search?: string, limit?: number) {
   return withDbRetry(async () => {
     switch (entityType) {
     case "users": {
@@ -144,8 +144,18 @@ export async function getEntityList(entityType: string, search?: string) {
     }
 
     case "events": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { stage: { contains: q, mode: "insensitive" } },
+          { location: { contains: q, mode: "insensitive" } },
+          { batch: { batchId: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.supplyChainEvent.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { timestamp: "desc" },
         include: {
           batch: { select: { id: true, batchId: true } },
@@ -156,40 +166,87 @@ export async function getEntityList(entityType: string, search?: string) {
 
     case "jars":
     case "bottles": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { serial: { contains: q, mode: "insensitive" } },
+          { status: { contains: q, mode: "insensitive" } },
+          { batch: { batchId: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.bottleUnit.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { id: "desc" },
         include: { batch: { select: { id: true, batchId: true } } },
       });
     }
 
     case "scans": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { ipAddress: { contains: q, mode: "insensitive" } },
+          { location: { contains: q, mode: "insensitive" } },
+          { batch: { batchId: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.qRScan.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { scannedAt: "desc" },
         include: { batch: { select: { id: true, batchId: true, honeyType: true } } },
       });
     }
 
     case "sensors": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { hive: { hiveCode: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.sensorReading.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { timestamp: "desc" },
         include: { hive: { select: { id: true, hiveCode: true } } },
       });
     }
 
     case "ai": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { riskLevel: { contains: q, mode: "insensitive" } },
+          { hive: { hiveCode: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.aiPrediction.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { createdAt: "desc" },
         include: { hive: { select: { id: true, hiveCode: true } } },
       });
     }
 
     case "lineage": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { nodeType: { contains: q, mode: "insensitive" } },
+          { bottleSerial: { contains: q, mode: "insensitive" } },
+          { batch: { batchId: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.lineageNode.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { id: "desc" },
         include: {
           batch: { select: { id: true, batchId: true } },
@@ -200,7 +257,7 @@ export async function getEntityList(entityType: string, search?: string) {
 
     case "batchHives": {
       return prisma.batchHive.findMany({
-        take: 100,
+        take: limit,
         include: {
           batch: { select: { id: true, batchId: true } },
           hive: { select: { id: true, hiveCode: true } },
@@ -209,8 +266,18 @@ export async function getEntityList(entityType: string, search?: string) {
     }
 
     case "feedback": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { alertKey: { contains: q, mode: "insensitive" } },
+          { outcome: { contains: q, mode: "insensitive" } },
+          { hive: { hiveCode: { contains: q, mode: "insensitive" } } },
+        ];
+      }
       return prisma.alertFeedback.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { id: "desc" },
         include: {
           hive: { select: { id: true, hiveCode: true } },
@@ -219,8 +286,17 @@ export async function getEntityList(entityType: string, search?: string) {
     }
 
     case "chatSessions": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { title: { contains: q, mode: "insensitive" } },
+          { hiveCode: { contains: q, mode: "insensitive" } },
+        ];
+      }
       return prisma.aiChatSession.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { updatedAt: "desc" },
         include: {
           user: { select: { id: true, name: true, email: true } },
@@ -230,8 +306,17 @@ export async function getEntityList(entityType: string, search?: string) {
     }
 
     case "encryptedChats": {
+      const where: any = {};
+      if (search?.trim()) {
+        const q = search.trim();
+        where.OR = [
+          { hiveCode: { contains: q, mode: "insensitive" } },
+          { role: { contains: q, mode: "insensitive" } },
+        ];
+      }
       return prisma.aiEncryptedChat.findMany({
-        take: 100,
+        where,
+        take: limit,
         orderBy: { id: "desc" },
         include: {
           user: { select: { id: true, name: true } },

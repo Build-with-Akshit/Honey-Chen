@@ -184,9 +184,26 @@ export default function AdminQRAnalyticsPage() {
                       </div>
                     </div>
 
-                    <span className="text-[11px] text-gray-400 font-mono whitespace-nowrap shrink-0">
-                      {new Date(scan.scannedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
+                    <div
+                      className="text-right shrink-0 font-mono text-[11px] leading-tight"
+                      title={`Backend DB Timestamp: ${new Date(scan.scannedAt).toISOString()}`}
+                    >
+                      <div className="text-gray-700 font-semibold">
+                        {new Date(scan.scannedAt).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </div>
+                      <div className="text-gray-400 text-[10px]">
+                        {new Date(scan.scannedAt).toLocaleTimeString("en-IN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                          hour12: true,
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))

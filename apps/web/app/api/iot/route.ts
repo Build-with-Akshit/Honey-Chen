@@ -41,6 +41,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
     }
 
+    // Preserve original sense/sample timestamp from edge buffer (Event Time vs Ingestion Time)
+    let sensedTimestamp: Date | undefined = undefined;
+    const rawTs = body.timestamp || body.rawData?.timestamp;
+    if (typeof rawTs === "string" || typeof rawTs === "number") {
+      const parsedDate = new Date(rawTs);
+      if (!isNaN(parsedDate.getTime())) {
+        sensedTimestamp = parsedDate;
+      }
+    }
+
     // 3. Save Sensor Reading to Database (Real hardware battery telemetry)
     const reading = await prisma.sensorReading.create({
       data: {
@@ -50,6 +60,7 @@ export async function POST(req: Request) {
         weight: weight,
         beeActivity: beeActivity,
         battery: battery !== undefined && battery !== null ? Number(battery) : null,
+        ...(sensedTimestamp ? { timestamp: sensedTimestamp } : {}),
       },
     });
 
@@ -142,8 +153,8 @@ export async function GET(req: Request) {
     let timestampFilter: any = undefined;
     const now = new Date();
     if (range === "today") {
-      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      timestampFilter = { gte: startOfDay };
+      // 24 hours rolling window for "today" so midnight boundary never blanks out fresh readings
+      timestampFilter = { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) };
     } else if (range === "7d") {
       timestampFilter = { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) };
     } else if (range === "30d") {
@@ -152,37 +163,35 @@ export async function GET(req: Request) {
       timestampFilter = undefined;
     }
 
-    // Fetch sensor readings for this hive
-    let readings = await prisma.sensorReading.findMany({
-      where: {
-        hiveId: hive.id,
-        ...(timestampFilter ? { timestamp: timestampFilter } : {}),
-      },
-      orderBy: { timestamp: range ? "asc" : "desc" },
-      take: range === "all" || range === "30d" || range === "7d" ? 500 : limit,
-    });
-
-
-    // First recorded reading timestamp for real history boundary
-    const firstReading = await prisma.sensorReading.findFirst({
-      where: { hiveId: hive.id },
-      orderBy: { timestamp: "asc" },
-      select: { timestamp: true },
-    });
-
-    // Real harvest batches for this hive
-    const honeyBatches = await prisma.honeyBatch.findMany({
-      where: { hiveId: hive.id },
-      select: {
-        id: true,
-        batchId: true,
-        harvestDate: true,
-        quantity: true,
-        honeyType: true,
-        createdAt: true,
-      },
-      orderBy: { harvestDate: "desc" },
-    });
+    // Fetch sensor readings, first reading boundary, and harvest batches concurrently
+    // Always order by timestamp: "desc" to ensure the absolute most recent readings are returned
+    const [readings, firstReading, honeyBatches] = await Promise.all([
+      prisma.sensorReading.findMany({
+        where: {
+          hiveId: hive.id,
+          ...(timestampFilter ? { timestamp: timestampFilter } : {}),
+        },
+        orderBy: { timestamp: "desc" },
+        take: range === "all" || range === "30d" || range === "7d" ? 500 : limit,
+      }),
+      prisma.sensorReading.findFirst({
+        where: { hiveId: hive.id },
+        orderBy: { timestamp: "asc" },
+        select: { timestamp: true },
+      }),
+      prisma.honeyBatch.findMany({
+        where: { hiveId: hive.id },
+        select: {
+          id: true,
+          batchId: true,
+          harvestDate: true,
+          quantity: true,
+          honeyType: true,
+          createdAt: true,
+        },
+        orderBy: { harvestDate: "desc" },
+      }),
+    ]);
 
     const harvestEvents = honeyBatches.map((b) => ({
       id: b.id,
@@ -191,6 +200,9 @@ export async function GET(req: Request) {
       quantityKg: Number(b.quantity || 0),
       honeyType: b.honeyType || "Raw Honey",
     }));
+
+    // For timeline / chart view (when range is specified), return chronologically (ascending)
+    const formattedReadings = range ? [...readings].reverse() : readings;
 
     let latestSource: "DIGITAL_TWIN_SIMULATOR" | "ESP32_HARDWARE" | "UNKNOWN" = "UNKNOWN";
     for (const pred of hive.aiPredictions) {
@@ -222,7 +234,7 @@ export async function GET(req: Request) {
       beeColonyType: hive.beeColonyType,
       installationDate: hive.installationDate ? hive.installationDate.toISOString() : null,
       firstReadingDate: firstReading?.timestamp ? firstReading.timestamp.toISOString() : hive.createdAt ? hive.createdAt.toISOString() : null,
-      readings,
+      readings: formattedReadings,
       harvestEvents,
       latestPrediction: hive.aiPredictions[0] || null,
       latestSource,

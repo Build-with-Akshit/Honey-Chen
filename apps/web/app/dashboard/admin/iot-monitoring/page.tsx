@@ -26,8 +26,8 @@ export default function AdminIoTMonitoringPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchIoTData = async () => {
-    setLoading(true);
+  const fetchIoTData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch("/api/admin/iot", { cache: "no-store" });
       if (res.ok) {
@@ -37,12 +37,27 @@ export default function AdminIoTMonitoringPage() {
     } catch (err) {
       console.error("Failed to load IoT telemetry", err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchIoTData();
+    const interval = setInterval(() => {
+      fetchIoTData(true);
+    }, 4000);
+
+    const handleSync = () => fetchIoTData(true);
+    window.addEventListener("focus", handleSync);
+    window.addEventListener("honeychain:data-sync", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleSync);
+      window.removeEventListener("honeychain:data-sync", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+    };
   }, []);
 
   const summary = data?.summary;

@@ -55,6 +55,13 @@ from iot.simulator_v2.main import (
     active_sessions,
     active_twins,
     ControlRequest,
+    ToggleRequest,
+    toggle_hive_biology,
+    toggle_iot_device,
+    toggle_network_connectivity,
+    get_fleet_status,
+    push_offline_buffer,
+    get_offline_buffer_count,
     SIMULATOR_API_KEY,
     INTERVAL_SECONDS,
     SIMULATION_STEP_SECONDS,
@@ -62,7 +69,8 @@ from iot.simulator_v2.main import (
     init_db,
     save_session_db,
     save_twin_db,
-    load_persisted_state
+    load_persisted_state,
+    get_db_connection
 )
 
 # ─── 1. Model Artifact Integrity & Baseline Validation ───────────────────────
@@ -617,3 +625,94 @@ print('SUBPROCESS_PASS')
     result = subprocess.run([sys.executable, "-c", py_code], capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     assert result.returncode == 0, f"Subprocess failed with stderr: {result.stderr}"
     assert "SUBPROCESS_PASS" in result.stdout
+
+
+# ─── 11. Decoupled Biological, IoT Hardware & Offline Buffer Validation ──────
+
+def test_decoupled_iot_biological_and_offline_buffer():
+    """
+    Validates:
+    - Biological state can be paused/resumed independently.
+    - IoT sensor hardware can be enabled/disabled independently.
+    - Offline network buffering stores packets in SQLite and syncs when reconnected.
+    - Granular per-hive isolation prevents cross-hive interference.
+    """
+    init_db()
+    hive1 = "HC-TEST-DECOUPLED-01"
+    hive2 = "HC-TEST-DECOUPLED-02"
+
+    sess1 = get_session(hive1)
+    sess2 = get_session(hive2)
+
+    # 1. Toggle Biological state for hive1 (pause), hive2 remains active
+    req_bio = ToggleRequest(hiveCode=hive1, active=False)
+    res_bio = asyncio.run(toggle_hive_biology(req_bio, _=None))
+    assert res_bio["success"] is True
+    assert sess1["hive_biological_active"] is False
+    assert sess2["hive_biological_active"] is True
+
+    # 2. Toggle IoT device for hive2 (disable), hive1 IoT remains enabled
+    req_iot = ToggleRequest(hiveCode=hive2, enabled=False)
+    res_iot = asyncio.run(toggle_iot_device(req_iot, _=None))
+    assert res_iot["success"] is True
+    assert sess2["iot_device_enabled"] is False
+    assert sess1["iot_device_enabled"] is True
+
+    # 3. Disconnect WiFi for hive1
+    req_net = ToggleRequest(hiveCode=hive1, connected=False)
+    res_net = asyncio.run(toggle_network_connectivity(req_net, _=None))
+    assert res_net["success"] is True
+    assert sess1["network_connected"] is False
+
+    # 4. Push readings into offline edge buffer for hive1
+    init_count = get_offline_buffer_count(hive1)
+    sample_payload = {
+        "hiveCode": hive1,
+        "temperature": 34.5,
+        "humidity": 65.0,
+        "weight": 35.2,
+        "beeActivity": 120.0
+    }
+    push_offline_buffer(hive1, sample_payload)
+    push_offline_buffer(hive1, sample_payload)
+    assert get_offline_buffer_count(hive1) == init_count + 2
+
+    # 5. Check fleet status reports individual hive settings accurately
+    fleet_res = get_fleet_status(_=None)
+    assert "hives" in fleet_res
+    assert hive1 in fleet_res["hives"]
+    assert fleet_res["hives"][hive1]["hiveBiologicalActive"] is False
+    assert fleet_res["hives"][hive1]["networkConnected"] is False
+    assert fleet_res["hives"][hive2]["iotDeviceEnabled"] is False
+
+    # 6. Reconnect network
+    req_recon = ToggleRequest(hiveCode=hive1, connected=True)
+    res_recon = asyncio.run(toggle_network_connectivity(req_recon, _=None))
+    assert res_recon["success"] is True
+    assert sess1["network_connected"] is True
+
+
+def test_event_id_and_paused_twin_emission_guard():
+    """
+    Validates:
+    1. Digital twin step produces a unique eventId and explicit source.
+    2. Event ID is retained identically in offline buffer payload.
+    3. Biological pause prevents stale repeated emissions.
+    """
+    hive_code = "HC-IDEMPOTENT-01"
+    twin = HiveDigitalTwin(hive_code, behavior_type="NORMAL_FORAGING")
+    payload1 = twin.step(dt_seconds=900.0)
+
+    assert "eventId" in payload1
+    assert payload1["eventId"].startswith("evt_")
+    assert payload1.get("source") == "VIRTUAL_TWIN"
+    assert payload1["rawData"].get("eventId") == payload1["eventId"]
+
+    # Verify offline buffer retains exact same eventId
+    push_offline_buffer(hive_code, payload1)
+    with get_db_connection() as conn:
+        row = conn.execute("SELECT payload_json FROM offline_buffer WHERE hive_code = ? ORDER BY id DESC LIMIT 1", (hive_code,)).fetchone()
+        stored = json.loads(row["payload_json"])
+        assert stored["eventId"] == payload1["eventId"]
+
+

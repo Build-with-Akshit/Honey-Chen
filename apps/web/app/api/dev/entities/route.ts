@@ -15,9 +15,11 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const entity = searchParams.get("entity") || "users";
   const search = searchParams.get("search") || undefined;
+  const limitParam = searchParams.get("limit");
+  const limit = limitParam && limitParam !== "all" ? parseInt(limitParam, 10) : undefined;
 
   try {
-    const data = await getEntityList(entity, search);
+    const data = await getEntityList(entity, search, limit);
     return NextResponse.json({ success: true, entity, data });
   } catch (err: any) {
     console.error("[dev-api] getEntityList error:", err);

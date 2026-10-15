@@ -20,6 +20,10 @@ function getSimulatorKey(): string {
 }
 
 async function verifyHiveOwnership(hiveCode: string, user: { id: number; role: string }) {
+  if (hiveCode === "ALL" && user.role === "ADMIN") {
+    return { error: null, status: 200, hive: null };
+  }
+
   const hive = await prisma.hive.findFirst({
     where: {
       hiveCode: hiveCode,
@@ -29,6 +33,9 @@ async function verifyHiveOwnership(hiveCode: string, user: { id: number; role: s
   });
 
   if (!hive) {
+    if (user.role === "ADMIN") {
+      return { error: null, status: 200, hive: null };
+    }
     return { error: `Hive '${hiveCode}' not found in registry.`, status: 404, hive: null };
   }
 
@@ -53,6 +60,26 @@ export async function GET(
     const { user, errorResponse } = await requireAuth(["BEEKEEPER", "ADMIN"]);
     if (errorResponse) return errorResponse;
 
+    const simUrl = getSimulatorBackendUrl();
+    const simKey = getSimulatorKey();
+
+    if (action === "fleet") {
+      try {
+        const res = await fetch(`${simUrl}/api/simulator/fleet/status`, {
+          cache: "no-store",
+          headers: { "x-simulator-key": simKey },
+          signal: AbortSignal.timeout(4000),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          return NextResponse.json(data);
+        }
+        return NextResponse.json({ hives: {}, timestamp: new Date().toISOString() });
+      } catch (e: any) {
+        return NextResponse.json({ hives: {}, error: e.message }, { status: 200 });
+      }
+    }
+
     if (action !== "status") {
       return NextResponse.json({ error: `Method not allowed for action '${action}'` }, { status: 405 });
     }
@@ -68,9 +95,6 @@ export async function GET(
     if (ownership.error) {
       return NextResponse.json({ error: ownership.error }, { status: ownership.status });
     }
-
-    const simUrl = getSimulatorBackendUrl();
-    const simKey = getSimulatorKey();
 
     try {
       const res = await fetch(`${simUrl}/api/simulator/status?hiveCode=${encodeURIComponent(hiveCode)}`, {
@@ -106,8 +130,18 @@ export async function POST(
     const { user, errorResponse } = await requireAuth(["BEEKEEPER", "ADMIN"]);
     if (errorResponse) return errorResponse;
 
-    if (action !== "start" && action !== "stop") {
-      return NextResponse.json({ error: `Invalid action '${action}'. Expected 'start' or 'stop'.` }, { status: 400 });
+    const actionMap: Record<string, string> = {
+      start: "/api/simulator/start",
+      stop: "/api/simulator/stop",
+      "hive-toggle": "/api/simulator/hive/toggle",
+      "iot-toggle": "/api/simulator/iot/toggle",
+      "network-toggle": "/api/simulator/network/toggle",
+      "sync-buffer": "/api/simulator/network/sync",
+    };
+
+    const targetEndpoint = actionMap[action];
+    if (!targetEndpoint) {
+      return NextResponse.json({ error: `Invalid action '${action}'.` }, { status: 400 });
     }
 
     const body = await req.json().catch(() => ({}));
@@ -126,7 +160,7 @@ export async function POST(
     const simKey = getSimulatorKey();
 
     try {
-      const res = await fetch(`${simUrl}/api/simulator/${action}`, {
+      const res = await fetch(`${simUrl}${targetEndpoint}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -134,6 +168,9 @@ export async function POST(
         },
         body: JSON.stringify({
           hiveCode,
+          active: body.active,
+          enabled: body.enabled,
+          connected: body.connected,
           behaviorType: body.behaviorType || undefined,
         }),
         signal: AbortSignal.timeout(9000),

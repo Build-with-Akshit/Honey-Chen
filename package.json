@@ -6,6 +6,8 @@
     "dev": "npm --prefix apps/web run dev",
     "build": "npm --prefix apps/web run build",
     "start": "npm --prefix apps/web run start",
-    "test": "npm --prefix apps/web run test"
+    "test": "npm --prefix apps/web run test",
+    "sim": "python iot/simulator_v2/main.py",
+    "simulator": "python iot/simulator_v2/main.py"
   }
 }

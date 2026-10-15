@@ -20,7 +20,7 @@ import asyncio
 import requests
 from urllib.parse import urlparse, urljoin
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple
 from fastapi import FastAPI, Header, HTTPException, Depends, status, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -42,8 +42,8 @@ API_ENDPOINT = os.getenv("API_ENDPOINT", "http://localhost:3000/api/iot/readings
 IOT_DEVICE_KEY = os.getenv("IOT_DEVICE_KEY", "dev-only-iot-device-key")
 SIMULATOR_API_KEY = os.getenv("SIMULATOR_API_KEY", IOT_DEVICE_KEY)
 ALLOW_PRODUCTION_INGESTION = os.getenv("ALLOW_PRODUCTION_INGESTION", "false").lower() == "true"
-INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "900"))
-SIMULATION_STEP_SECONDS = int(os.getenv("SIMULATION_STEP_SECONDS", "900"))
+INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "30" if "localhost" in API_ENDPOINT else "900"))
+SIMULATION_STEP_SECONDS = int(os.getenv("SIMULATION_STEP_SECONDS", str(INTERVAL_SECONDS)))
 CADENCE_SLEEP_SECONDS = int(os.getenv("CADENCE_SLEEP_SECONDS", str(INTERVAL_SECONDS)))
 DATA_DIR = os.getenv("DATA_DIR", ".")
 
@@ -58,7 +58,7 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 def init_db():
-    """Initializes tables for sessions and digital twin states."""
+    """Initializes tables for sessions, digital twin states, and offline edge buffers."""
     with get_db_connection() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
@@ -72,9 +72,25 @@ def init_db():
                 last_error TEXT,
                 total_readings_sent INTEGER NOT NULL,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                hive_biological_active INTEGER NOT NULL DEFAULT 1,
+                iot_device_enabled INTEGER NOT NULL DEFAULT 1,
+                network_connected INTEGER NOT NULL DEFAULT 1,
+                buffer_count INTEGER NOT NULL DEFAULT 0
             )
         """)
+        # Backward-compatible migrations for existing SQLite databases
+        for col, col_type in [
+            ("hive_biological_active", "INTEGER NOT NULL DEFAULT 1"),
+            ("iot_device_enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("network_connected", "INTEGER NOT NULL DEFAULT 1"),
+            ("buffer_count", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            try:
+                conn.execute(f"ALTER TABLE sessions ADD COLUMN {col} {col_type}")
+            except Exception:
+                pass
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS twins (
                 hive_code TEXT PRIMARY KEY,
@@ -82,7 +98,72 @@ def init_db():
                 updated_at TEXT NOT NULL
             )
         """)
+
+        # Local Edge Storage FIFO buffer for simulating offline rural apiary connectivity
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS offline_buffer (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                hive_code TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
         conn.commit()
+
+def push_offline_buffer(hive_code: str, payload: Dict[str, Any]):
+    """Caches telemetry reading locally in edge storage when network is offline."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    with get_db_connection() as conn:
+        conn.execute("""
+            INSERT INTO offline_buffer (hive_code, payload_json, created_at)
+            VALUES (?, ?, ?)
+        """, (hive_code, json.dumps(payload), now_iso))
+        # Cap buffer at 500 readings per hive (FIFO ring buffer)
+        conn.execute("""
+            DELETE FROM offline_buffer WHERE hive_code = ? AND id NOT IN (
+                SELECT id FROM offline_buffer WHERE hive_code = ? ORDER BY id DESC LIMIT 500
+            )
+        """, (hive_code, hive_code))
+        conn.commit()
+
+def get_offline_buffer_count(hive_code: str) -> int:
+    """Returns the number of buffered packets awaiting network sync."""
+    with get_db_connection() as conn:
+        cur = conn.execute("SELECT COUNT(*) as cnt FROM offline_buffer WHERE hive_code = ?", (hive_code,))
+        row = cur.fetchone()
+        return int(row["cnt"]) if row else 0
+
+async def flush_offline_buffer(hive_code: str) -> Tuple[int, int]:
+    """Flushes all queued edge buffer readings to cloud in FIFO order when WiFi/LoRa reconnects."""
+    with get_db_connection() as conn:
+        cur = conn.execute("SELECT id, payload_json FROM offline_buffer WHERE hive_code = ? ORDER BY id ASC", (hive_code,))
+        rows = cur.fetchall()
+
+    if not rows:
+        return 0, 0
+
+    success_count = 0
+    failed_count = 0
+    print(f"🔄 [SYNCING BUFFER] Flushing {len(rows)} cached edge packets for {hive_code}...")
+
+    for row in rows:
+        try:
+            payload = json.loads(row["payload_json"])
+            ok = await transmit_payload(payload)
+            if ok:
+                success_count += 1
+                with get_db_connection() as conn:
+                    conn.execute("DELETE FROM offline_buffer WHERE id = ?", (row["id"],))
+                    conn.commit()
+            else:
+                failed_count += 1
+                break
+        except Exception as e:
+            print(f"⚠️ Error flushing buffered packet {row['id']}: {e}")
+            failed_count += 1
+            break
+
+    return success_count, failed_count
 
 def save_session_db(sess: Dict[str, Any]):
     with get_db_connection() as conn:
@@ -90,14 +171,19 @@ def save_session_db(sess: Dict[str, Any]):
             INSERT OR REPLACE INTO sessions (
                 hive_code, desired_state, runtime_state, is_active,
                 behavior_type, last_successful_send, consecutive_failures,
-                last_error, total_readings_sent, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                last_error, total_readings_sent, created_at, updated_at,
+                hive_biological_active, iot_device_enabled, network_connected, buffer_count
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             sess["hive_code"], sess["desired_state"], sess["runtime_state"],
             1 if sess.get("is_active") else 0, sess.get("behavior_type"),
             sess.get("last_successful_send"), sess.get("consecutive_failures", 0),
             sess.get("last_error"), sess.get("total_readings_sent", 0),
-            sess.get("created_at"), sess.get("updated_at")
+            sess.get("created_at"), sess.get("updated_at"),
+            1 if sess.get("hive_biological_active", True) else 0,
+            1 if sess.get("iot_device_enabled", True) else 0,
+            1 if sess.get("network_connected", True) else 0,
+            sess.get("buffer_count", 0)
         ))
         conn.commit()
 
@@ -117,6 +203,7 @@ def load_persisted_state():
         # Load sessions
         cursor = conn.execute("SELECT * FROM sessions")
         for row in cursor.fetchall():
+            row_keys = row.keys()
             active_sessions[row["hive_code"]] = {
                 "hive_code": row["hive_code"],
                 "desired_state": row["desired_state"],
@@ -128,7 +215,11 @@ def load_persisted_state():
                 "last_error": row["last_error"],
                 "total_readings_sent": row["total_readings_sent"],
                 "created_at": row["created_at"],
-                "updated_at": row["updated_at"]
+                "updated_at": row["updated_at"],
+                "hive_biological_active": bool(row["hive_biological_active"]) if "hive_biological_active" in row_keys else True,
+                "iot_device_enabled": bool(row["iot_device_enabled"]) if "iot_device_enabled" in row_keys else True,
+                "network_connected": bool(row["network_connected"]) if "network_connected" in row_keys else True,
+                "buffer_count": get_offline_buffer_count(row["hive_code"])
             }
 
         # Load twins
@@ -156,16 +247,20 @@ def get_session(hive_code: str) -> Dict[str, Any]:
         now_iso = datetime.now(timezone.utc).isoformat()
         active_sessions[hive_code] = {
             "hive_code": hive_code,
-            "desired_state": "STOPPED",     # "RUNNING" | "STOPPED"
-            "runtime_state": "IDLE",        # "IDLE" | "RUNNING" | "DEGRADED" | "STOPPED"
-            "is_active": False,
+            "desired_state": "RUNNING",     # Default to 24/7 autonomous living hive
+            "runtime_state": "RUNNING",
+            "is_active": True,
             "behavior_type": None,
             "last_successful_send": None,
             "consecutive_failures": 0,
             "last_error": None,
             "total_readings_sent": 0,
             "created_at": now_iso,
-            "updated_at": now_iso
+            "updated_at": now_iso,
+            "hive_biological_active": True,
+            "iot_device_enabled": True,
+            "network_connected": True,
+            "buffer_count": get_offline_buffer_count(hive_code)
         }
         save_session_db(active_sessions[hive_code])
     return active_sessions[hive_code]
@@ -325,32 +420,72 @@ async def background_loop():
                 await asyncio.sleep(CADENCE_SLEEP_SECONDS)
                 continue
 
-            active_codes = [code for code, sess in list(active_sessions.items()) if sess.get("desired_state") == "RUNNING"]
-            for hive_code in active_codes:
+            # Process all active/known hives
+            target_codes = list(active_sessions.keys())
+            if not target_codes:
+                target_codes = ["HC-HIVE-02"]
+
+            for hive_code in target_codes:
                 try:
                     lock = get_hive_lock(hive_code)
                     async with lock:
-                        sess = active_sessions.get(hive_code)
-                        if not sess or sess["desired_state"] != "RUNNING":
+                        sess = get_session(hive_code)
+                        if not sess:
+                            continue
+
+                        bio_active = sess.get("hive_biological_active", True)
+                        iot_enabled = sess.get("iot_device_enabled", True)
+                        net_connected = sess.get("network_connected", True)
+                        desired_state = sess.get("desired_state", "RUNNING")
+
+                        # If completely stopped by legacy stop command and not biological
+                        if desired_state == "STOPPED" and not bio_active and not iot_enabled:
                             continue
 
                         twin = active_twins.get(hive_code)
                         if not twin:
                             twin = get_or_create_twin(hive_code)
 
+                        # 1. Biological Layer: 24/7 living colony dynamics
+                        if not bio_active:
+                            # Biological state is paused by developer.
+                            # Per Acceptance Test 13: Paused/stale twin cannot emit repeated stale values as fresh virtual readings.
+                            sess["runtime_state"] = "BIOLOGY_PAUSED"
+                            save_session_db(sess)
+                            continue
+
                         payload = twin.step(dt_seconds=SIMULATION_STEP_SECONDS)
                         save_twin_db(hive_code, twin)
 
-                        if sess["desired_state"] != "RUNNING":
-                            print(f"🛑 [ABORT SEND] {hive_code} stopped mid-tick; cancelling transmission.")
+                        # 2. Virtual IoT Hardware Layer: Sensor Acquisition
+                        if not iot_enabled:
+                            sess["runtime_state"] = "HARDWARE_OFFLINE"
+                            save_session_db(sess)
                             continue
 
-                        success = await transmit_payload(payload)
-                        if not success:
-                            sess["runtime_state"] = "DEGRADED"
+                        # 3. Network & Buffer Layer: Edge Storage / Cloud Sync
+                        if not net_connected:
+                            # Network offline: Push packet into local SQLite FIFO buffer
+                            push_offline_buffer(hive_code, payload)
+                            sess["buffer_count"] = get_offline_buffer_count(hive_code)
+                            sess["runtime_state"] = "BUFFERING_OFFLINE"
+                            sess["updated_at"] = datetime.now(timezone.utc).isoformat()
+                            save_session_db(sess)
+                            print(f"📦 [LOCAL BUFFER] {hive_code} WiFi offline -> Stored reading in edge buffer. Backlog: {sess['buffer_count']}")
                         else:
-                            sess["runtime_state"] = "RUNNING"
-                        save_session_db(sess)
+                            # Network online: Flush any pending backlog in order, then transmit live reading
+                            buf_cnt = get_offline_buffer_count(hive_code)
+                            if buf_cnt > 0:
+                                flushed, failed = await flush_offline_buffer(hive_code)
+                                print(f"🔄 [BUFFER SYNC] {hive_code} reconnected -> Synced {flushed} backlog packets to cloud.")
+
+                            success = await transmit_payload(payload)
+                            sess["buffer_count"] = get_offline_buffer_count(hive_code)
+                            if not success:
+                                sess["runtime_state"] = "DEGRADED"
+                            else:
+                                sess["runtime_state"] = "RUNNING"
+                            save_session_db(sess)
                 except Exception as hive_err:
                     print(f"⚠️ [HIVE ERROR] Failure processing {hive_code}: {hive_err}")
         except Exception as e:
@@ -423,6 +558,12 @@ class ControlRequest(BaseModel):
     hiveCode: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,50}$")
     behaviorType: Optional[str] = None
 
+class ToggleRequest(BaseModel):
+    hiveCode: str = Field(..., pattern=r"^[A-Za-z0-9_*-]{1,50}$")
+    active: Optional[bool] = None
+    enabled: Optional[bool] = None
+    connected: Optional[bool] = None
+
 # ─── API Endpoints ──────────────────────────────────────────────────────────
 @app.get("/health")
 def health_check():
@@ -452,6 +593,29 @@ def readyz_check():
         "models_ready": MODELS_READY
     }
 
+@app.get("/api/simulator/fleet/status")
+def get_fleet_status(_: None = Depends(verify_authorization)):
+    """Returns runtime state for all registered or known simulator hives."""
+    fleet = {}
+    for code, sess in list(active_sessions.items()):
+        twin = active_twins.get(code)
+        fleet[code] = {
+            "hiveCode": code,
+            "status": sess.get("runtime_state", "STOPPED"),
+            "desiredState": sess.get("desired_state", "STOPPED"),
+            "hiveBiologicalActive": bool(sess.get("hive_biological_active", True)),
+            "iotDeviceEnabled": bool(sess.get("iot_device_enabled", True)),
+            "networkConnected": bool(sess.get("network_connected", True)),
+            "bufferCount": get_offline_buffer_count(code),
+            "lastSuccessfulSend": sess.get("last_successful_send"),
+            "consecutiveFailures": sess.get("consecutive_failures", 0),
+            "totalReadingsSent": sess.get("total_readings_sent", 0),
+            "temperature": getattr(twin, "current_temp", None),
+            "humidity": getattr(twin, "current_hum", None),
+            "weight": getattr(twin, "current_weight", None),
+        }
+    return {"hives": fleet, "timestamp": datetime.now(timezone.utc).isoformat()}
+
 @app.get("/api/simulator/status")
 def get_status(
     hiveCode: str = "HC-HIVE-02",
@@ -468,20 +632,26 @@ def get_status(
             "status": "STOPPED",
             "active": False,
             "desiredState": "STOPPED",
+            "runtimeState": "STOPPED",
+            "hiveBiologicalActive": bool(sess.get("hive_biological_active", False)),
+            "iotDeviceEnabled": bool(sess.get("iot_device_enabled", False)),
+            "networkConnected": bool(sess.get("network_connected", True)),
+            "bufferCount": get_offline_buffer_count(hive_code),
             "lastSuccessfulSend": sess["last_successful_send"],
             "consecutiveFailures": sess["consecutive_failures"],
             "totalReadingsSent": sess["total_readings_sent"],
             "endpoint": API_ENDPOINT
         }
 
-    # Evaluate transmission freshness (>120s indicates pipeline degradation)
+    # Evaluate transmission freshness (missing 2 consecutive cycles indicates pipeline degradation)
     is_failing = sess["consecutive_failures"] > 0
     is_stale = False
+    stale_threshold = max(CADENCE_SLEEP_SECONDS * 2 + 30, 90)
     if sess["last_successful_send"]:
         try:
             last_dt = datetime.fromisoformat(sess["last_successful_send"])
             age_sec = (datetime.now(timezone.utc) - last_dt).total_seconds()
-            if age_sec > 120:
+            if age_sec > stale_threshold:
                 is_stale = True
         except Exception:
             pass
@@ -496,6 +666,10 @@ def get_status(
         "active": True,
         "desiredState": "RUNNING",
         "runtimeState": status_str,
+        "hiveBiologicalActive": bool(sess.get("hive_biological_active", True)),
+        "iotDeviceEnabled": bool(sess.get("iot_device_enabled", True)),
+        "networkConnected": bool(sess.get("network_connected", True)),
+        "bufferCount": get_offline_buffer_count(hive_code),
         "currentReadings": twin.to_dict() if twin else None,
         "lastSuccessfulSend": sess["last_successful_send"],
         "consecutiveFailures": sess["consecutive_failures"],
@@ -544,6 +718,8 @@ async def start_simulator(
             sess["desired_state"] = "STOPPED"
             sess["runtime_state"] = "STOPPED"
             sess["is_active"] = False
+            sess["hive_biological_active"] = False
+            sess["iot_device_enabled"] = False
             save_session_db(sess)
             response.status_code = status.HTTP_502_BAD_GATEWAY
             return {
@@ -557,6 +733,9 @@ async def start_simulator(
         sess["desired_state"] = "RUNNING"
         sess["runtime_state"] = "RUNNING"
         sess["is_active"] = True
+        sess["hive_biological_active"] = True
+        sess["iot_device_enabled"] = True
+        sess["network_connected"] = True
         sess["behavior_type"] = twin.behavior_type
         save_session_db(sess)
 
@@ -592,6 +771,8 @@ async def stop_simulator(
         sess["desired_state"] = "STOPPED"
         sess["runtime_state"] = "STOPPED"
         sess["is_active"] = False
+        sess["hive_biological_active"] = False
+        sess["iot_device_enabled"] = False
         save_session_db(sess)
         
         return {
@@ -600,3 +781,151 @@ async def stop_simulator(
             "hiveCode": hive_code,
             "message": f"Simulation stopped for {hive_code}."
         }
+
+@app.post("/api/simulator/hive/toggle")
+async def toggle_hive_biology(
+    req: ToggleRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Toggles 24/7 biological simulation for a single hive or 'ALL'."""
+    target_code = req.hiveCode.strip()
+    active = req.active if req.active is not None else True
+    
+    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    results = {}
+    for code in codes:
+        lock = get_hive_lock(code)
+        async with lock:
+            sess = get_session(code)
+            sess["hive_biological_active"] = active
+            if active:
+                sess["desired_state"] = "RUNNING"
+                sess["is_active"] = True
+                sess["runtime_state"] = "RUNNING"
+            save_session_db(sess)
+            results[code] = active
+
+    return {
+        "success": True,
+        "action": "hive_biology_toggle",
+        "active": active,
+        "affectedHives": results,
+        "message": f"Biological simulation {'activated' if active else 'paused'} for {target_code}."
+    }
+
+@app.post("/api/simulator/iot/toggle")
+async def toggle_iot_device(
+    req: ToggleRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Enables or disables virtual HoneyChain IoT hardware sensor unit for a single hive or 'ALL'."""
+    target_code = req.hiveCode.strip()
+    enabled = req.enabled if req.enabled is not None else True
+
+    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    results = {}
+    for code in codes:
+        lock = get_hive_lock(code)
+        async with lock:
+            sess = get_session(code)
+            sess["iot_device_enabled"] = enabled
+            if enabled:
+                sess["desired_state"] = "RUNNING"
+                sess["is_active"] = True
+                sess["runtime_state"] = "RUNNING"
+            else:
+                sess["runtime_state"] = "HARDWARE_OFFLINE"
+            save_session_db(sess)
+            results[code] = enabled
+
+    return {
+        "success": True,
+        "action": "iot_hardware_toggle",
+        "enabled": enabled,
+        "affectedHives": results,
+        "message": f"Virtual IoT sensor node {'enabled' if enabled else 'disabled'} for {target_code}."
+    }
+
+@app.post("/api/simulator/network/toggle")
+async def toggle_network_connectivity(
+    req: ToggleRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Connects or disconnects WiFi/LoRa uplink for a hive or 'ALL'."""
+    target_code = req.hiveCode.strip()
+    connected = req.connected if req.connected is not None else True
+
+    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    results = {}
+    flushed_total = 0
+    for code in codes:
+        lock = get_hive_lock(code)
+        async with lock:
+            sess = get_session(code)
+            sess["network_connected"] = connected
+            if connected:
+                # Immediate flush of offline backlog on reconnection!
+                flushed, failed = await flush_offline_buffer(code)
+                flushed_total += flushed
+            sess["buffer_count"] = get_offline_buffer_count(code)
+            save_session_db(sess)
+            results[code] = {
+                "connected": connected,
+                "bufferCount": sess["buffer_count"]
+            }
+
+    return {
+        "success": True,
+        "action": "network_toggle",
+        "connected": connected,
+        "flushedPackets": flushed_total,
+        "affectedHives": results,
+        "message": f"WiFi/LoRa {'connected' if connected else 'disconnected'} for {target_code}."
+    }
+
+@app.post("/api/simulator/network/sync")
+async def sync_buffer_now(
+    req: ToggleRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Manually forces immediate synchronization of all cached offline buffer readings."""
+    target_code = req.hiveCode.strip()
+    lock = get_hive_lock(target_code)
+    async with lock:
+        flushed, failed = await flush_offline_buffer(target_code)
+        remaining = get_offline_buffer_count(target_code)
+        sess = get_session(target_code)
+        sess["buffer_count"] = remaining
+        save_session_db(sess)
+
+    return {
+        "success": True,
+        "hiveCode": target_code,
+        "flushed": flushed,
+        "failed": failed,
+        "remainingBuffer": remaining,
+        "message": f"Synchronized {flushed} buffered telemetry packets with cloud."
+    }
+
+if __name__ == "__main__":
+    import uvicorn
+
+    # Ensure repository root and package directory are in sys.path and PYTHONPATH
+    # This guarantees Windows multiprocessing reloader child processes locate 'iot.simulator_v2.main'
+    current_file = os.path.abspath(__file__)
+    sim_dir = os.path.dirname(current_file)
+    repo_root = os.path.dirname(os.path.dirname(sim_dir))
+
+    for p in [repo_root, sim_dir]:
+        if p not in sys.path:
+            sys.path.insert(0, p)
+
+    existing_pythonpath = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = f"{repo_root}{os.pathsep}{sim_dir}{os.pathsep}{existing_pythonpath}".rstrip(os.pathsep)
+
+    port = int(os.getenv("PORT", "8080"))
+    app_module = "iot.simulator_v2.main:app"
+    print(f"🐝 HoneyChain Intelligent Simulator starting on http://localhost:{port}")
+    uvicorn.run(app_module, host="0.0.0.0", port=port, reload=True)
+
+
