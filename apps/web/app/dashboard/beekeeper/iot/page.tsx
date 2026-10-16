@@ -141,6 +141,15 @@ interface HiveTelemetryCacheEntry {
   cachedAt: number;
 }
 
+interface HiveDeviceStateCacheEntry {
+  simActive: boolean;
+  simStatus: string;
+  iotDeviceEnabled: boolean;
+  networkConnected: boolean;
+  bufferCount: number;
+  cachedAt: number;
+}
+
 function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.now()): HiveTelemetryCacheEntry {
   const oneDayAgo = nowMs - 24 * 60 * 60 * 1000;
   const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
@@ -436,6 +445,25 @@ export default function BeekeeperIoTPage() {
 
   // In-memory fast cache for 0ms instantaneous range & hive switching
   const telemetryMemoryCache = useRef<Record<string, HiveTelemetryCacheEntry>>({});
+  const deviceStateMemoryCache = useRef<Record<string, HiveDeviceStateCacheEntry>>({});
+
+  // Synchronous cache read for active hive device/simulator connection status
+  const initialDeviceCache = useMemo<HiveDeviceStateCacheEntry | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const active = localStorage.getItem("honeychain_active_hive") || selectedHiveCode;
+        if (!active) return null;
+        const cached = localStorage.getItem(`honeychain_cache_device_state_${active}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed === "object") {
+            return parsed;
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }, []);
 
   // Synchronous cache read for active hive telemetry with strict anti-fake/stale protection
   const initialCache = useMemo(() => {
@@ -487,20 +515,47 @@ export default function BeekeeperIoTPage() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
   const [nowTime, setNowTime] = useState(Date.now());
-  const [simActive, setSimActive] = useState<boolean>(false);
-  const [simStatus, setSimStatus] = useState<string>("STOPPED");
+  const [simActive, setSimActive] = useState<boolean>(() => initialDeviceCache?.simActive ?? false);
+  const [simStatus, setSimStatus] = useState<string>(() => initialDeviceCache?.simStatus ?? "STOPPED");
   const [simLoading, setSimLoading] = useState<boolean>(false);
   const [simError, setSimError] = useState<string | null>(null);
 
   // Decoupled Hardware & WiFi Network State
-  const [iotDeviceEnabled, setIotDeviceEnabled] = useState<boolean>(true);
-  const [networkConnected, setNetworkConnected] = useState<boolean>(true);
-  const [bufferCount, setBufferCount] = useState<number>(0);
+  const [iotDeviceEnabled, setIotDeviceEnabled] = useState<boolean>(() => initialDeviceCache?.iotDeviceEnabled ?? true);
+  const [networkConnected, setNetworkConnected] = useState<boolean>(() => initialDeviceCache?.networkConnected ?? true);
+  const [bufferCount, setBufferCount] = useState<number>(() => initialDeviceCache?.bufferCount ?? 0);
   const [syncingBuffer, setSyncingBuffer] = useState<boolean>(false);
   const [syncSuccessToast, setSyncSuccessToast] = useState<string | null>(null);
 
   const lastKnownReadingIdRef = useRef<number | null>(null);
   const packetContainerRef = useRef<HTMLDivElement>(null);
+
+  // Helper to persist hive device connection state across tabs, switches, and sessions
+  const saveDeviceState = (
+    code: string,
+    state: Partial<Omit<HiveDeviceStateCacheEntry, "cachedAt">>
+  ) => {
+    if (!code) return;
+    const existing = deviceStateMemoryCache.current[code] || {
+      simActive: false,
+      simStatus: "STOPPED",
+      iotDeviceEnabled: true,
+      networkConnected: true,
+      bufferCount: 0,
+      cachedAt: 0,
+    };
+    const updated: HiveDeviceStateCacheEntry = {
+      ...existing,
+      ...state,
+      cachedAt: Date.now(),
+    };
+    deviceStateMemoryCache.current[code] = updated;
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`honeychain_cache_device_state_${code}`, JSON.stringify(updated));
+      } catch (e) {}
+    }
+  };
 
   // Check simulator status on active hive change, periodically (every 3.5s), and on instant cross-tab events
   useEffect(() => {
@@ -515,22 +570,34 @@ export default function BeekeeperIoTPage() {
             return;
           }
           const isRunningOrDegraded = data?.active || data?.status === "RUNNING" || data?.status === "DEGRADED";
-          setSimActive(Boolean(isRunningOrDegraded));
-          setSimStatus(data?.status || (isRunningOrDegraded ? "RUNNING" : "STOPPED"));
-          if (data?.iotDeviceEnabled !== undefined) {
-            setIotDeviceEnabled(Boolean(data.iotDeviceEnabled));
-          }
-          if (data?.networkConnected !== undefined) {
-            setNetworkConnected(Boolean(data.networkConnected));
-          }
-          if (data?.bufferCount !== undefined) {
-            setBufferCount(Number(data.bufferCount));
-          }
+          const resolvedSimActive = Boolean(isRunningOrDegraded);
+          const resolvedSimStatus = data?.status || (isRunningOrDegraded ? "RUNNING" : "STOPPED");
+          const resolvedIotEnabled = data?.iotDeviceEnabled !== undefined ? Boolean(data.iotDeviceEnabled) : true;
+          const resolvedNetwork = data?.networkConnected !== undefined ? Boolean(data.networkConnected) : true;
+          const resolvedBuffer = data?.bufferCount !== undefined ? Number(data.bufferCount) : 0;
+
+          saveDeviceState(currentCode, {
+            simActive: resolvedSimActive,
+            simStatus: resolvedSimStatus,
+            iotDeviceEnabled: resolvedIotEnabled,
+            networkConnected: resolvedNetwork,
+            bufferCount: resolvedBuffer,
+          });
+
+          setSimActive(resolvedSimActive);
+          setSimStatus(resolvedSimStatus);
+          setIotDeviceEnabled(resolvedIotEnabled);
+          setNetworkConnected(resolvedNetwork);
+          setBufferCount(resolvedBuffer);
         })
         .catch(() => {
           if (reqId !== activeStatusRequestIdRef.current || selectedHiveCodeRef.current !== currentCode) {
             return;
           }
+          saveDeviceState(currentCode, {
+            simActive: false,
+            simStatus: "STOPPED",
+          });
           setSimActive(false);
           setSimStatus("STOPPED");
         });
@@ -548,20 +615,33 @@ export default function BeekeeperIoTPage() {
       }
       if (!detail) return;
       if (detail.hiveCode === "ALL" || detail.hiveCode === selectedHiveCodeRef.current) {
+        const partial: Partial<HiveDeviceStateCacheEntry> = {};
         if (detail.iotDeviceEnabled !== undefined) {
-          setIotDeviceEnabled(Boolean(detail.iotDeviceEnabled));
+          const val = Boolean(detail.iotDeviceEnabled);
+          setIotDeviceEnabled(val);
+          partial.iotDeviceEnabled = val;
         }
         if (detail.networkConnected !== undefined) {
-          setNetworkConnected(Boolean(detail.networkConnected));
+          const val = Boolean(detail.networkConnected);
+          setNetworkConnected(val);
+          partial.networkConnected = val;
         }
         if (detail.simActive !== undefined) {
-          setSimActive(Boolean(detail.simActive));
+          const val = Boolean(detail.simActive);
+          setSimActive(val);
+          partial.simActive = val;
         }
         if (detail.status !== undefined) {
           setSimStatus(detail.status);
+          partial.simStatus = detail.status;
         }
         if (detail.bufferCount !== undefined) {
-          setBufferCount(Number(detail.bufferCount));
+          const val = Number(detail.bufferCount);
+          setBufferCount(val);
+          partial.bufferCount = val;
+        }
+        if (detail.hiveCode && detail.hiveCode !== "ALL") {
+          saveDeviceState(detail.hiveCode, partial);
         }
       }
     };
@@ -587,6 +667,12 @@ export default function BeekeeperIoTPage() {
         setSimStatus("STOPPED");
         setNetworkConnected(false);
         setBufferCount(0);
+        saveDeviceState(selectedHiveCode, {
+          simActive: false,
+          simStatus: "STOPPED",
+          networkConnected: false,
+          bufferCount: 0,
+        });
         setTimeout(() => {
           loadTelemetry(selectedHiveCode, timeRange);
         }, 600);
@@ -598,6 +684,12 @@ export default function BeekeeperIoTPage() {
           setNetworkConnected(true);
           setLatestSource("DIGITAL_TWIN_SIMULATOR");
           setBufferCount(0);
+          saveDeviceState(selectedHiveCode, {
+            simActive: true,
+            simStatus: "RUNNING",
+            networkConnected: true,
+            bufferCount: 0,
+          });
           loadTelemetry(selectedHiveCode, timeRange, true);
         } else {
           throw new Error(res?.error || res?.message || "Failed to start simulator.");
@@ -622,8 +714,18 @@ export default function BeekeeperIoTPage() {
       setSimStatus("RUNNING");
       setLatestSource("DIGITAL_TWIN_SIMULATOR");
       setBufferCount(0);
+      saveDeviceState(selectedHiveCode, {
+        networkConnected: true,
+        simActive: true,
+        simStatus: "RUNNING",
+        bufferCount: 0,
+      });
     } else {
       setSimStatus("BUFFERING_OFFLINE");
+      saveDeviceState(selectedHiveCode, {
+        networkConnected: false,
+        simStatus: "BUFFERING_OFFLINE",
+      });
       setSyncSuccessToast(
         isHi
           ? "वाइफ़ाई डिस्कनेक्टेड। डेटा अब लोकल एज बफ़र में सुरक्षित होगा।"
@@ -672,6 +774,12 @@ export default function BeekeeperIoTPage() {
           setSimStatus("RUNNING");
           setLatestSource("DIGITAL_TWIN_SIMULATOR");
           setBufferCount(0);
+          saveDeviceState(selectedHiveCode, {
+            networkConnected: true,
+            simActive: true,
+            simStatus: "RUNNING",
+            bufferCount: 0,
+          });
           setSyncSuccessToast(
             flushed > 0
               ? isHi
@@ -688,6 +796,11 @@ export default function BeekeeperIoTPage() {
           setSimStatus("BUFFERING_OFFLINE");
           const newCount = res.affectedHives?.[selectedHiveCode]?.bufferCount ?? 0;
           setBufferCount(newCount);
+          saveDeviceState(selectedHiveCode, {
+            networkConnected: false,
+            simStatus: "BUFFERING_OFFLINE",
+            bufferCount: newCount,
+          });
         }
       } else {
         // Rollback on failure
@@ -695,6 +808,11 @@ export default function BeekeeperIoTPage() {
         if (nextConnected) {
           setSimActive(false);
           setSimStatus("STOPPED");
+          saveDeviceState(selectedHiveCode, {
+            networkConnected: false,
+            simActive: false,
+            simStatus: "STOPPED",
+          });
         }
         throw new Error(res?.error || "Failed to toggle WiFi network.");
       }
@@ -703,6 +821,11 @@ export default function BeekeeperIoTPage() {
       if (nextConnected) {
         setSimActive(false);
         setSimStatus("STOPPED");
+        saveDeviceState(selectedHiveCode, {
+          networkConnected: false,
+          simActive: false,
+          simStatus: "STOPPED",
+        });
       }
       setSimError(err.message || "Failed to communicate with device network controller.");
     } finally {
@@ -716,6 +839,10 @@ export default function BeekeeperIoTPage() {
 
     // 1. Instant 0ms Optimistic UI update
     setIotDeviceEnabled(nextState);
+    saveDeviceState(selectedHiveCode, {
+      iotDeviceEnabled: nextState,
+      ...(nextState ? { networkConnected: true } : {}),
+    });
     if (nextState) {
       setNetworkConnected(true);
       setSyncSuccessToast(isHi ? "हार्डवेयर पावर ऑन हुआ!" : "IoT Hardware power enabled!");
@@ -750,10 +877,12 @@ export default function BeekeeperIoTPage() {
       } else {
         // Rollback on failure
         setIotDeviceEnabled(!nextState);
+        saveDeviceState(selectedHiveCode, { iotDeviceEnabled: !nextState });
         throw new Error(res?.error || "Failed to toggle IoT hardware power.");
       }
     } catch (err: any) {
       setIotDeviceEnabled(!nextState);
+      saveDeviceState(selectedHiveCode, { iotDeviceEnabled: !nextState });
       setSimError(err.message || "Failed to communicate with device.");
     } finally {
       setSimLoading(false);
@@ -766,7 +895,9 @@ export default function BeekeeperIoTPage() {
     try {
       const res = await honeyApi.syncBuffer(selectedHiveCode);
       if (res?.success) {
-        setBufferCount(res.remainingBuffer || 0);
+        const remaining = res.remainingBuffer || 0;
+        setBufferCount(remaining);
+        saveDeviceState(selectedHiveCode, { bufferCount: remaining });
         setSyncSuccessToast(
           isHi
             ? `${res.flushed} पैकेट सफलतापूर्वक सिंक किए गए!`
@@ -966,30 +1097,61 @@ export default function BeekeeperIoTPage() {
             loadTelemetry(targetHive, timeRange, false);
           }
 
-          // Pre-fetch telemetry for all other hives in fleet in background for 0ms instantaneous switching
+          // Pre-fetch telemetry & device status for all hives in fleet in background for 0ms instantaneous switching
           list.forEach((h: any) => {
-            if (h.hiveCode && h.hiveCode !== targetHive && !telemetryMemoryCache.current[h.hiveCode]) {
+            if (h.hiveCode) {
+              // 1. Pre-fetch telemetry for other hives
+              if (h.hiveCode !== targetHive && !telemetryMemoryCache.current[h.hiveCode]) {
+                honeyApi
+                  .getHiveTelemetry(h.hiveCode, 500, "30d")
+                  .then((res) => {
+                    if (res && res.readings && Array.isArray(res.readings)) {
+                      const processed = processTelemetryData(res.readings, h.hiveCode);
+                      processed.latestSource = res.latestSource || "UNKNOWN";
+                      telemetryMemoryCache.current[h.hiveCode] = processed;
+                      try {
+                        const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
+                        localStorage.setItem(
+                          `honeychain_cache_telemetry_${h.hiveCode}`,
+                          JSON.stringify({
+                            history: processed.pointsByRange[rangeKey] || [],
+                            pointsByRange: processed.pointsByRange,
+                            latestPoint: processed.latestPoint,
+                            packetLogs: processed.packetLogs,
+                            latestSource: res.latestSource || "UNKNOWN",
+                            cachedAt: Date.now(),
+                          })
+                        );
+                      } catch (e) {}
+                    }
+                  })
+                  .catch(() => {});
+              }
+
+              // 2. Hydrate & Prefetch Device/Simulator Status for Fleet
+              if (typeof window !== "undefined") {
+                try {
+                  const cachedRaw = localStorage.getItem(`honeychain_cache_device_state_${h.hiveCode}`);
+                  if (cachedRaw) {
+                    const parsed = JSON.parse(cachedRaw);
+                    if (parsed && typeof parsed === "object") {
+                      deviceStateMemoryCache.current[h.hiveCode] = parsed;
+                    }
+                  }
+                } catch (e) {}
+              }
               honeyApi
-                .getHiveTelemetry(h.hiveCode, 500, "30d")
-                .then((res) => {
-                  if (res && res.readings && Array.isArray(res.readings)) {
-                    const processed = processTelemetryData(res.readings, h.hiveCode);
-                    processed.latestSource = res.latestSource || "UNKNOWN";
-                    telemetryMemoryCache.current[h.hiveCode] = processed;
-                    try {
-                      const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
-                      localStorage.setItem(
-                        `honeychain_cache_telemetry_${h.hiveCode}`,
-                        JSON.stringify({
-                          history: processed.pointsByRange[rangeKey] || [],
-                          pointsByRange: processed.pointsByRange,
-                          latestPoint: processed.latestPoint,
-                          packetLogs: processed.packetLogs,
-                          latestSource: res.latestSource || "UNKNOWN",
-                          cachedAt: Date.now(),
-                        })
-                      );
-                    } catch (e) {}
+                .getSimulatorStatus(h.hiveCode)
+                .then((statusData) => {
+                  if (statusData) {
+                    const isRunningOrDegraded = statusData?.active || statusData?.status === "RUNNING" || statusData?.status === "DEGRADED";
+                    saveDeviceState(h.hiveCode, {
+                      simActive: Boolean(isRunningOrDegraded),
+                      simStatus: statusData?.status || (isRunningOrDegraded ? "RUNNING" : "STOPPED"),
+                      iotDeviceEnabled: statusData?.iotDeviceEnabled !== undefined ? Boolean(statusData.iotDeviceEnabled) : true,
+                      networkConnected: statusData?.networkConnected !== undefined ? Boolean(statusData.networkConnected) : true,
+                      bufferCount: statusData?.bufferCount !== undefined ? Number(statusData.bufferCount) : 0,
+                    });
                   }
                 })
                 .catch(() => {});
@@ -1025,6 +1187,29 @@ export default function BeekeeperIoTPage() {
       window.dispatchEvent(
         new CustomEvent("honeychain:active-hive-change", { detail: { hiveCode: newCode } })
       );
+    }
+
+    // ── 0. Synchronously switch hardware & simulator state from cache (0ms instant sync) ──
+    let cachedDevice = deviceStateMemoryCache.current[newCode];
+    if (!cachedDevice && typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(`honeychain_cache_device_state_${newCode}`);
+        if (raw) cachedDevice = JSON.parse(raw);
+      } catch (e) {}
+    }
+    if (cachedDevice) {
+      setSimActive(cachedDevice.simActive);
+      setSimStatus(cachedDevice.simStatus);
+      setIotDeviceEnabled(cachedDevice.iotDeviceEnabled);
+      setNetworkConnected(cachedDevice.networkConnected);
+      setBufferCount(cachedDevice.bufferCount);
+    } else {
+      // Clean default state for unvisited hives (never inherit previous hive's connection flags)
+      setSimActive(false);
+      setSimStatus("STOPPED");
+      setIotDeviceEnabled(true);
+      setNetworkConnected(true);
+      setBufferCount(0);
     }
 
     const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
@@ -1315,12 +1500,28 @@ export default function BeekeeperIoTPage() {
       lower = Math.max(0, Math.min(30, Math.floor(dataMin / step) * step));
       upper = Math.min(100, Math.max(80, Math.ceil(dataMax / step) * step));
     } else {
-      // Weight: Standard calibrated beehive scale range [20kg, 45kg] with 5kg steps.
+      // Weight: Adaptive calibrated beehive scale range so diurnal foraging gain & night curing drops are visible
       const dataMin = values.length ? Math.min(...values) : 34;
       const dataMax = values.length ? Math.max(...values) : 38;
-      step = 5;
-      lower = Math.max(0, Math.min(20, Math.floor(dataMin / step) * step));
-      upper = Math.max(45, Math.ceil(dataMax / step) * step);
+      const range = dataMax - dataMin;
+      if (range <= 2.5) {
+        // Tight diurnal window: 0.5kg increments around active hive weight
+        step = 0.5;
+        lower = Math.max(0, Math.floor((dataMin - 0.5) * 2) / 2);
+        upper = Math.ceil((dataMax + 0.5) * 2) / 2;
+        if (upper - lower < 2.0) {
+          lower = Math.max(0, lower - 0.5);
+          upper = upper + 0.5;
+        }
+      } else if (range <= 8) {
+        step = 1;
+        lower = Math.max(0, Math.floor(dataMin - 1));
+        upper = Math.ceil(dataMax + 1);
+      } else {
+        step = 5;
+        lower = Math.max(0, Math.floor(dataMin / step) * step);
+        upper = Math.ceil(dataMax / step) * step;
+      }
     }
 
     const ticks: number[] = [];
