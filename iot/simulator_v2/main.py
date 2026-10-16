@@ -936,18 +936,6 @@ async def toggle_network_connectivity(
         async with lock:
             sess = get_session(code)
             sess["network_connected"] = connected
-            
-            # If switching to offline mode while hardware is active, immediately sample & save an initial buffer packet
-            if not connected and sess.get("iot_device_enabled", True) and sess.get("hive_biological_active", True):
-                if get_offline_buffer_count(code) == 0:
-                    try:
-                        twin = active_twins.get(code) or get_or_create_twin(code)
-                        payload = twin.step(dt_seconds=SIMULATION_STEP_SECONDS)
-                        save_twin_db(code, twin)
-                        push_offline_buffer(code, payload)
-                    except Exception as buf_err:
-                        print(f"⚠️ [OFFLINE BUFFER SAMPLE ERROR] {code}: {buf_err}")
-
             sess["buffer_count"] = get_offline_buffer_count(code)
             save_session_db(sess)
             results[code] = {

@@ -654,6 +654,9 @@ export default function BeekeeperIoTPage() {
           setTimeout(() => {
             loadTelemetry(selectedHiveCode, timeRange);
           }, 800);
+        } else {
+          const newCount = res.affectedHives?.[selectedHiveCode]?.bufferCount ?? 0;
+          setBufferCount(newCount);
         }
       } else {
         // Rollback on failure
@@ -1105,7 +1108,7 @@ export default function BeekeeperIoTPage() {
     if (!latest || !latest.timestamp) {
       return {
         state: "OFFLINE",
-        badgeText: isHi ? "स्टैंडबाय" : "Standby",
+        badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
         colorClass: "bg-stone-100 text-stone-700 border-stone-300",
         dotColor: "bg-stone-400",
         updatedText: isHi ? "सेंसर टेलीमेट्री की प्रतीक्षा है..." : "Awaiting hive sensor telemetry...",
@@ -1129,14 +1132,14 @@ export default function BeekeeperIoTPage() {
       updatedText = isHi ? `${diffHours} घंटे पहले अपडेट हुआ` : `Updated ${diffHours} hr ago`;
     }
 
-    // 0. Hardware switched off -> Standby
+    // 0. Hardware switched off -> Device Offline
     if (!iotDeviceEnabled) {
       return {
         state: "OFFLINE",
-        badgeText: isHi ? "स्टैंडबाय" : "Standby",
+        badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
         colorClass: "bg-stone-100 text-stone-700 border-stone-300",
         dotColor: "bg-stone-400",
-        updatedText: isHi ? "सेंसर स्टैंडबाय मोड में है" : "Sensor node in standby mode",
+        updatedText: isHi ? "सेंसर डिवाइस ऑफ़लाइन है" : "Sensor node offline",
       };
     }
 
@@ -1165,14 +1168,23 @@ export default function BeekeeperIoTPage() {
     // 1. Real Physical IoT Hardware Connected (verified hardware node transmits)
     if (latestSource === "ESP32_HARDWARE") {
       if (diffMinutes >= 15) {
+        const hasBacklog = bufferCount > 0;
         return {
-          state: "OFFLINE",
-          badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
-          colorClass: "bg-stone-100 text-stone-700 border-stone-300",
-          dotColor: "bg-stone-400",
-          updatedText: isHi
-            ? `हार्डवेयर सिग्नल खो गया (अंतिम: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
-            : `Hardware signal lost (Last: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`,
+          state: hasBacklog ? "BUFFERING" : "OFFLINE",
+          badgeText: hasBacklog
+            ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
+            : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
+          colorClass: hasBacklog
+            ? "bg-amber-50 text-amber-800 border-amber-300"
+            : "bg-stone-100 text-stone-700 border-stone-300",
+          dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
+          updatedText: hasBacklog
+            ? (isHi
+                ? `हार्डवेयर ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
+                : `Hardware signal lost • ${bufferCount} readings stored in local buffer`)
+            : (isHi
+                ? `हार्डवेयर सिग्नल खो गया (अंतिम: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
+                : `Hardware signal lost (Last: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`),
         };
       }
       return {
@@ -1202,13 +1214,22 @@ export default function BeekeeperIoTPage() {
       };
     }
 
-    // 3. Default when neither simulator is running nor physical hardware is transmitting -> Device Offline
+    // 3. Default when neither simulator is running nor physical hardware is transmitting -> Device Offline (or Stored Buffer if backlog exists)
+    const hasBacklog = bufferCount > 0;
     return {
-      state: "OFFLINE",
-      badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
-      colorClass: "bg-stone-100 text-stone-700 border-stone-300",
-      dotColor: "bg-stone-400",
-      updatedText: isHi ? "सिम्युलेटर बंद है (कोई हार्डवेयर नहीं)" : "Simulator stopped (No hardware)",
+      state: hasBacklog ? "BUFFERING" : "OFFLINE",
+      badgeText: hasBacklog
+        ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
+        : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
+      colorClass: hasBacklog
+        ? "bg-amber-50 text-amber-800 border-amber-300"
+        : "bg-stone-100 text-stone-700 border-stone-300",
+      dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
+      updatedText: hasBacklog
+        ? (isHi
+            ? `वाइफ़ाई ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
+            : `WiFi Disconnected • ${bufferCount} readings stored in local edge buffer`)
+        : (isHi ? "सिम्युलेटर बंद है (कोई हार्डवेयर नहीं)" : "Simulator stopped (No hardware)"),
     };
   }, [latest, nowTime, isHi, loading, telemetryLoading, simActive, simStatus, latestSource, networkConnected, iotDeviceEnabled, bufferCount]);
 
@@ -1326,6 +1347,8 @@ export default function BeekeeperIoTPage() {
     );
   }
 
+  const isVirtualConnected = simActive && networkConnected;
+
   return (
     <div className="space-y-6 page-enter pb-16 w-full max-w-6xl mx-auto min-w-0">
       {/* ─── 1. HIVE IDENTITY & CONNECTION STATUS HEADER ──────────────────── */}
@@ -1359,23 +1382,29 @@ export default function BeekeeperIoTPage() {
           </div>
 
           {/* Right: Uplink Status Toggle + Manual Sync + Hive Selector */}
-          <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-nowrap shrink-0">
             {/* Professional IoT Hardware Power & Rural Edge Buffer Simulation Toggle */}
             <button
               type="button"
-              onClick={!iotDeviceEnabled ? handleToggleHardware : handleToggleNetwork}
+              onClick={
+                !iotDeviceEnabled
+                  ? handleToggleHardware
+                  : isVirtualConnected
+                  ? handleToggleNetwork
+                  : (!simActive ? handleToggleSimulator : handleToggleNetwork)
+              }
               disabled={simLoading}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none shrink-0 whitespace-nowrap ${
                 !iotDeviceEnabled
                   ? "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200"
-                  : networkConnected
+                  : isVirtualConnected
                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
                   : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
               } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
               title={
                 !iotDeviceEnabled
                   ? (isHi ? "हार्डवेयर पावर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Power Disabled • Click to Power ON")
-                  : networkConnected
+                  : isVirtualConnected
                   ? (isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Disconnect Virtual Hive • Click to simulate rural offline buffering")
                   : (isHi ? "वर्चुअल छत्ता कनेक्ट करें • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to reconnect and flush edge buffer to cloud")
               }
@@ -1390,7 +1419,7 @@ export default function BeekeeperIoTPage() {
                   <PowerOff size={13} className="text-stone-500" />
                   <span>{isHi ? "पावर बंद (डिवाइस निष्क्रिय)" : "Power Disabled"}</span>
                 </>
-              ) : networkConnected ? (
+              ) : isVirtualConnected ? (
                 <>
                   <Wifi size={13} className="text-emerald-600" />
                   <span>{isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें" : "Disconnect Virtual Hive"}</span>
@@ -1398,24 +1427,20 @@ export default function BeekeeperIoTPage() {
               ) : (
                 <>
                   <WifiOff size={13} className="text-amber-600" />
-                  <span>
-                    {bufferCount > 0
-                      ? (isHi ? `वर्चुअल छत्ता कनेक्ट करें (${bufferCount})` : `Connect Virtual Hive (${bufferCount})`)
-                      : (isHi ? "वर्चुअल छत्ता कनेक्ट करें" : "Connect Virtual Hive")}
-                  </span>
+                  <span>{isHi ? "वर्चुअल छत्ता कनेक्ट करें" : "Connect Virtual Hive"}</span>
                 </>
               )}
             </button>
 
             {/* Hive Selector */}
-            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3.5 py-2 rounded-2xl flex-1 md:flex-initial">
+            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3.5 py-2 rounded-2xl shrink-0">
               <span className="text-xs font-bold text-gray-500 whitespace-nowrap">
                 {isHi ? "छत्ता चुनें:" : "Select Hive:"}
               </span>
               <select
                 value={selectedHiveCode}
                 onChange={(e) => handleHiveChange(e.target.value)}
-                className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none cursor-pointer pr-1 w-full flex-1 truncate"
+                className="text-xs font-bold text-gray-900 bg-transparent focus:outline-none cursor-pointer pr-1 max-w-[200px] sm:max-w-xs truncate"
               >
                 {hives.map((h) => (
                   <option key={h.id} value={h.hiveCode}>
