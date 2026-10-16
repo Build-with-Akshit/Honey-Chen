@@ -167,6 +167,24 @@ export default function DevControlCenter() {
           type: "success",
           text: `Hive ${hiveCode} biological state: ${active ? "Colony Active" : "Colony Paused"}.`,
         });
+        if (hiveCode === "ALL") {
+          setFleetStatus((prev) => {
+            const next: Record<string, any> = { ...prev };
+            Object.keys(next).forEach((c) => {
+              next[c] = { ...next[c], hiveBiologicalActive: active };
+            });
+            items.forEach((it) => {
+              const c = it.hive?.hiveCode || it.hiveCode;
+              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, hiveBiologicalActive: active };
+            });
+            return next;
+          });
+        } else {
+          setFleetStatus((prev) => ({
+            ...prev,
+            [hiveCode]: { ...(prev[hiveCode] || {}), hiveBiologicalActive: active },
+          }));
+        }
         const fleetRes = await honeyApi.getSimulatorFleetStatus();
         if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {
@@ -188,6 +206,24 @@ export default function DevControlCenter() {
           type: "success",
           text: `Virtual IoT device for ${hiveCode}: ${enabled ? "Hardware Active (Sensing)" : "Power Disabled"}.`,
         });
+        if (hiveCode === "ALL") {
+          setFleetStatus((prev) => {
+            const next: Record<string, any> = { ...prev };
+            Object.keys(next).forEach((c) => {
+              next[c] = { ...next[c], iotDeviceEnabled: enabled };
+            });
+            items.forEach((it) => {
+              const c = it.hive?.hiveCode || it.hiveCode;
+              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, iotDeviceEnabled: enabled };
+            });
+            return next;
+          });
+        } else {
+          setFleetStatus((prev) => ({
+            ...prev,
+            [hiveCode]: { ...(prev[hiveCode] || {}), iotDeviceEnabled: enabled },
+          }));
+        }
         const fleetRes = await honeyApi.getSimulatorFleetStatus();
         if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {
@@ -209,6 +245,24 @@ export default function DevControlCenter() {
           type: "success",
           text: `Hive ${hiveCode} WiFi link: ${connected ? "Connected (Live Sync)" : "Disconnected (Edge Buffer Mode)"}.`,
         });
+        if (hiveCode === "ALL") {
+          setFleetStatus((prev) => {
+            const next: Record<string, any> = { ...prev };
+            Object.keys(next).forEach((c) => {
+              next[c] = { ...next[c], networkConnected: connected };
+            });
+            items.forEach((it) => {
+              const c = it.hive?.hiveCode || it.hiveCode;
+              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, networkConnected: connected };
+            });
+            return next;
+          });
+        } else {
+          setFleetStatus((prev) => ({
+            ...prev,
+            [hiveCode]: { ...(prev[hiveCode] || {}), networkConnected: connected },
+          }));
+        }
         const fleetRes = await honeyApi.getSimulatorFleetStatus();
         if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {

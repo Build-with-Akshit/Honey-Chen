@@ -614,6 +614,8 @@ class ToggleRequest(BaseModel):
     active: Optional[bool] = None
     enabled: Optional[bool] = None
     connected: Optional[bool] = None
+    hiveCodes: Optional[List[str]] = None
+
 
 # ─── API Endpoints ──────────────────────────────────────────────────────────
 @app.get("/health")
@@ -842,7 +844,12 @@ async def toggle_hive_biology(
     target_code = req.hiveCode.strip()
     active = req.active if req.active is not None else True
     
-    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    if req.hiveCodes and len(req.hiveCodes) > 0:
+        codes = req.hiveCodes
+    elif target_code.upper() in ["ALL", "*"]:
+        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+    else:
+        codes = [target_code]
     results = {}
     for code in codes:
         lock = get_hive_lock(code)
@@ -873,7 +880,12 @@ async def toggle_iot_device(
     target_code = req.hiveCode.strip()
     enabled = req.enabled if req.enabled is not None else True
 
-    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    if req.hiveCodes and len(req.hiveCodes) > 0:
+        codes = req.hiveCodes
+    elif target_code.upper() in ["ALL", "*"]:
+        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+    else:
+        codes = [target_code]
     results = {}
     for code in codes:
         lock = get_hive_lock(code)
@@ -906,7 +918,12 @@ async def toggle_network_connectivity(
     target_code = req.hiveCode.strip()
     connected = req.connected if req.connected is not None else True
 
-    codes = list(active_sessions.keys()) if target_code.upper() in ["ALL", "*"] else [target_code]
+    if req.hiveCodes and len(req.hiveCodes) > 0:
+        codes = req.hiveCodes
+    elif target_code.upper() in ["ALL", "*"]:
+        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+    else:
+        codes = [target_code]
     results = {}
     flushed_total = 0
     for code in codes:

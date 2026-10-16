@@ -65,16 +65,43 @@ export async function GET(
 
     if (action === "fleet") {
       try {
-        const res = await fetch(`${simUrl}/api/simulator/fleet/status`, {
-          cache: "no-store",
-          headers: { "x-simulator-key": simKey },
-          signal: AbortSignal.timeout(4000),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          return NextResponse.json(data);
+        const [res, dbHives] = await Promise.all([
+          fetch(`${simUrl}/api/simulator/fleet/status`, {
+            cache: "no-store",
+            headers: { "x-simulator-key": simKey },
+            signal: AbortSignal.timeout(4000),
+          }).catch(() => null),
+          prisma.hive.findMany({
+            where: { status: { not: "DELETED" } },
+            select: { hiveCode: true },
+          }),
+        ]);
+
+        let fleetHives: Record<string, any> = {};
+        if (res && res.ok) {
+          const data = await res.json().catch(() => ({}));
+          fleetHives = data.hives || {};
         }
-        return NextResponse.json({ hives: {}, timestamp: new Date().toISOString() });
+
+        // Guarantee that EVERY registered hive in PostgreSQL exists in fleet status
+        for (const dh of dbHives) {
+          if (!fleetHives[dh.hiveCode]) {
+            fleetHives[dh.hiveCode] = {
+              hiveCode: dh.hiveCode,
+              status: "STOPPED",
+              desiredState: "STOPPED",
+              hiveBiologicalActive: true,
+              iotDeviceEnabled: true,
+              networkConnected: true,
+              bufferCount: 0,
+              lastSuccessfulSend: null,
+              consecutiveFailures: 0,
+              totalReadingsSent: 0,
+            };
+          }
+        }
+
+        return NextResponse.json({ hives: fleetHives, timestamp: new Date().toISOString() });
       } catch (e: any) {
         return NextResponse.json({ hives: {}, error: e.message }, { status: 200 });
       }
@@ -157,6 +184,15 @@ export async function POST(
       return NextResponse.json({ error: ownership.error }, { status: ownership.status });
     }
 
+    let targetHiveCodes: string[] | undefined = undefined;
+    if (hiveCode === "ALL") {
+      const allHives = await prisma.hive.findMany({
+        where: { status: { not: "DELETED" } },
+        select: { hiveCode: true },
+      });
+      targetHiveCodes = allHives.map((h) => h.hiveCode);
+    }
+
     const simUrl = getSimulatorBackendUrl();
     const simKey = getSimulatorKey();
 
@@ -169,6 +205,7 @@ export async function POST(
         },
         body: JSON.stringify({
           hiveCode,
+          hiveCodes: targetHiveCodes,
           active: body.active,
           enabled: body.enabled,
           connected: body.connected,
