@@ -1099,7 +1099,7 @@ export default function BeekeeperIoTPage() {
       return {
         state: "LOADING",
         badgeText: isHi ? "डेटा लोड हो रहा है..." : "Syncing Telemetry...",
-        colorClass: "bg-amber-50 text-amber-800 border-amber-200",
+        colorClass: "bg-amber-50 text-amber-800",
         dotColor: "bg-amber-500 animate-pulse",
         updatedText: isHi ? "लाइव सेंसर से कनेक्ट किया जा रहा है..." : "Connecting to hive sensors...",
       };
@@ -1109,7 +1109,7 @@ export default function BeekeeperIoTPage() {
       return {
         state: "OFFLINE",
         badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
-        colorClass: "bg-stone-100 text-stone-700 border-stone-300",
+        colorClass: "bg-stone-100 text-stone-700",
         dotColor: "bg-stone-400",
         updatedText: isHi ? "सेंसर टेलीमेट्री की प्रतीक्षा है..." : "Awaiting hive sensor telemetry...",
       };
@@ -1137,7 +1137,7 @@ export default function BeekeeperIoTPage() {
       return {
         state: "OFFLINE",
         badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
-        colorClass: "bg-stone-100 text-stone-700 border-stone-300",
+        colorClass: "bg-stone-100 text-stone-700",
         dotColor: "bg-stone-400",
         updatedText: isHi ? "सेंसर डिवाइस ऑफ़लाइन है" : "Sensor node offline",
       };
@@ -1152,8 +1152,8 @@ export default function BeekeeperIoTPage() {
           ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
           : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
         colorClass: hasBacklog
-          ? "bg-amber-50 text-amber-800 border-amber-300"
-          : "bg-stone-100 text-stone-700 border-stone-300",
+          ? "bg-amber-50 text-amber-800"
+          : "bg-stone-100 text-stone-700",
         dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
         updatedText: hasBacklog
           ? (isHi
@@ -1175,8 +1175,8 @@ export default function BeekeeperIoTPage() {
             ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
             : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
           colorClass: hasBacklog
-            ? "bg-amber-50 text-amber-800 border-amber-300"
-            : "bg-stone-100 text-stone-700 border-stone-300",
+            ? "bg-amber-50 text-amber-800"
+            : "bg-stone-100 text-stone-700",
           dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
           updatedText: hasBacklog
             ? (isHi
@@ -1190,7 +1190,7 @@ export default function BeekeeperIoTPage() {
       return {
         state: "CONNECTED",
         badgeText: isHi ? "IoT कनेक्टेड" : "IoT Connected",
-        colorClass: "bg-emerald-50 text-emerald-800 border-emerald-300",
+        colorClass: "bg-emerald-50 text-emerald-800",
         dotColor: "bg-emerald-500 pulse-dot",
         updatedText: isHi ? `${updatedText} • हार्डवेयर नोड` : `${updatedText} • Hardware Node`,
       };
@@ -1205,9 +1205,9 @@ export default function BeekeeperIoTPage() {
           ? (isHi ? "IoT सिम्युलेटेड (अस्थिर)" : "IoT Simulated (Degraded)")
           : (isHi ? "IoT सिम्युलेटेड" : "IoT Simulated"),
         colorClass: isDegraded
-          ? "bg-amber-50 text-amber-800 border-amber-300"
-          : "bg-sky-50 text-sky-800 border-sky-300",
-        dotColor: isDegraded ? "bg-amber-500 animate-ping" : "bg-sky-500 animate-pulse",
+          ? "bg-amber-50 text-amber-800"
+          : "bg-sky-50 text-sky-800",
+        dotColor: isDegraded ? "bg-amber-500 animate-ping" : "bg-sky-500",
         updatedText: isHi
           ? `${updatedText} • 24/7 ट्विन`
           : `${updatedText} • Digital Twin`,
@@ -1222,8 +1222,8 @@ export default function BeekeeperIoTPage() {
         ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
         : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
       colorClass: hasBacklog
-        ? "bg-amber-50 text-amber-800 border-amber-300"
-        : "bg-stone-100 text-stone-700 border-stone-300",
+        ? "bg-amber-50 text-amber-800"
+        : "bg-stone-100 text-stone-700",
       dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
       updatedText: hasBacklog
         ? (isHi
@@ -1365,7 +1365,7 @@ export default function BeekeeperIoTPage() {
                   {currentHive?.hiveCode || selectedHiveCode || (isHi ? "छत्ता लोड हो रहा है..." : "Loading Hive...")}
                 </h1>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${connectionStatus.colorClass}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${connectionStatus.colorClass}`}
                 >
                   <span className={`w-2 h-2 rounded-full ${connectionStatus.dotColor} ${connectionStatus.state === "CONNECTED" ? "pulse-dot" : ""}`} />
                   <span>{connectionStatus.badgeText}</span>
