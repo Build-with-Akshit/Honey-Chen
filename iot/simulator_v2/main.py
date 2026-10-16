@@ -649,6 +649,9 @@ def readyz_check():
 @app.get("/api/simulator/fleet/status")
 def get_fleet_status(_: None = Depends(verify_authorization)):
     """Returns runtime state for all registered or known simulator hives."""
+    for default_code in ["HC-HIVE-01", "HC-HIVE-02"]:
+        get_session(default_code)
+
     fleet = {}
     for code, sess in list(active_sessions.items()):
         twin = active_twins.get(code)
@@ -896,6 +899,8 @@ async def toggle_iot_device(
                 sess["desired_state"] = "RUNNING"
                 sess["is_active"] = True
                 sess["runtime_state"] = "RUNNING"
+                sess["hive_biological_active"] = True
+                sess["network_connected"] = True
             else:
                 sess["runtime_state"] = "HARDWARE_OFFLINE"
             save_session_db(sess)
@@ -931,6 +936,18 @@ async def toggle_network_connectivity(
         async with lock:
             sess = get_session(code)
             sess["network_connected"] = connected
+            
+            # If switching to offline mode while hardware is active, immediately sample & save an initial buffer packet
+            if not connected and sess.get("iot_device_enabled", True) and sess.get("hive_biological_active", True):
+                if get_offline_buffer_count(code) == 0:
+                    try:
+                        twin = active_twins.get(code) or get_or_create_twin(code)
+                        payload = twin.step(dt_seconds=SIMULATION_STEP_SECONDS)
+                        save_twin_db(code, twin)
+                        push_offline_buffer(code, payload)
+                    except Exception as buf_err:
+                        print(f"⚠️ [OFFLINE BUFFER SAMPLE ERROR] {code}: {buf_err}")
+
             sess["buffer_count"] = get_offline_buffer_count(code)
             save_session_db(sess)
             results[code] = {

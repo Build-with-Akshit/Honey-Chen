@@ -218,11 +218,11 @@ export default function DevControlCenter() {
       const next: Record<string, any> = { ...prev };
       if (hiveCode === "ALL") {
         Object.keys(next).forEach((c) => {
-          next[c] = { ...next[c], iotDeviceEnabled: enabled };
+          next[c] = { ...next[c], iotDeviceEnabled: enabled, ...(enabled ? { networkConnected: true } : {}) };
         });
         items.forEach((it) => {
           const c = it.hive?.hiveCode || it.hiveCode;
-          if (c) next[c] = { ...(next[c] || {}), hiveCode: c, iotDeviceEnabled: enabled };
+          if (c) next[c] = { ...(next[c] || {}), hiveCode: c, iotDeviceEnabled: enabled, ...(enabled ? { networkConnected: true } : {}) };
         });
       } else {
         next[hiveCode] = { ...(next[hiveCode] || {}), hiveCode, iotDeviceEnabled: enabled };
@@ -1433,9 +1433,13 @@ export default function DevControlCenter() {
                   <button
                     type="button"
                     disabled={togglingIot === "ALL"}
-                    onClick={() => handleToggleIotDevice("ALL", true)}
+                    onClick={async () => {
+                      await handleToggleIotDevice("ALL", true);
+                      await handleToggleNetwork("ALL", true);
+                      setTimeout(() => fetchEntities("sensors", searchQuery, true, true), 800);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-950/60 text-sky-300 border border-sky-600/40 hover:bg-sky-900/60 hover:border-sky-500/60 hover:text-white transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50"
-                    title="Enable All Virtual IoT Sensor Devices (Power ON)"
+                    title="Enable All Virtual IoT Sensor Devices & Uplinks (Power ON)"
                   >
                     {togglingIot === "ALL" ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400" />

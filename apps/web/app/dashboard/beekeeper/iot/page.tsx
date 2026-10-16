@@ -1376,8 +1376,8 @@ export default function BeekeeperIoTPage() {
                 !iotDeviceEnabled
                   ? (isHi ? "हार्डवेयर पावर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Power Disabled • Click to Power ON")
                   : networkConnected
-                  ? (isHi ? "वर्चुअल छत्ता • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to simulate rural offline buffering")
-                  : (isHi ? "ग्रामीण मोड सक्रिय • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Rural Mode • Click to reconnect and flush edge buffer to cloud")
+                  ? (isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Disconnect Virtual Hive • Click to simulate rural offline buffering")
+                  : (isHi ? "वर्चुअल छत्ता कनेक्ट करें • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to reconnect and flush edge buffer to cloud")
               }
             >
               {simLoading ? (
@@ -1393,15 +1393,15 @@ export default function BeekeeperIoTPage() {
               ) : networkConnected ? (
                 <>
                   <Wifi size={13} className="text-emerald-600" />
-                  <span>{isHi ? "वर्चुअल छत्ता कनेक्ट करें" : "Connect Virtual Hive"}</span>
+                  <span>{isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें" : "Disconnect Virtual Hive"}</span>
                 </>
               ) : (
                 <>
                   <WifiOff size={13} className="text-amber-600" />
                   <span>
                     {bufferCount > 0
-                      ? (isHi ? `एज बफ़र (${bufferCount})` : `Edge Buffer (${bufferCount})`)
-                      : (isHi ? "ऑफ़लाइन मोड" : "Edge Offline")}
+                      ? (isHi ? `वर्चुअल छत्ता कनेक्ट करें (${bufferCount})` : `Connect Virtual Hive (${bufferCount})`)
+                      : (isHi ? "वर्चुअल छत्ता कनेक्ट करें" : "Connect Virtual Hive")}
                   </span>
                 </>
               )}
