@@ -137,6 +137,7 @@ export async function POST(
       "iot-toggle": "/api/simulator/iot/toggle",
       "network-toggle": "/api/simulator/network/toggle",
       "sync-buffer": "/api/simulator/network/sync",
+      "hive-reset": "/api/simulator/hive/reset",
     };
 
     const targetEndpoint = actionMap[action];

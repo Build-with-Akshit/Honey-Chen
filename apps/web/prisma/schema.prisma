@@ -78,14 +78,16 @@ model Hive {
 }
 
 model SensorReading {
-  id          Int       @id @default(autoincrement())
-  hiveId      Int?      @map("hive_id")
-  temperature Decimal?  @db.Decimal(5, 2)
-  humidity    Decimal?  @db.Decimal(5, 2)
-  weight      Decimal?  @db.Decimal(8, 2)
-  beeActivity Decimal?  @map("bee_activity") @db.Decimal(3, 2)
-  battery     Decimal?  @db.Decimal(5, 2)
-  timestamp   DateTime? @default(now())
+  id            Int       @id @default(autoincrement())
+  hiveId        Int?      @map("hive_id")
+  temperature   Decimal?  @db.Decimal(5, 2)
+  humidity      Decimal?  @db.Decimal(5, 2)
+  weight        Decimal?  @db.Decimal(8, 2)
+  beeActivity   Decimal?  @map("bee_activity") @db.Decimal(3, 2)
+  battery       Decimal?  @db.Decimal(5, 2)
+  timestamp     DateTime? @default(now())
+  bufferIndex   Int?      @default(0) @map("buffer_index")
+  networkStatus String?   @default("ONLINE") @map("network_status") @db.VarChar(30)
 
   hive Hive? @relation(fields: [hiveId], references: [id])
 

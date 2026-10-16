@@ -12,6 +12,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
+  ReferenceLine,
 } from "recharts";
 import {
   Thermometer,
@@ -123,6 +124,67 @@ function parseReadingToPacket(r: any, seq: number, hiveCode: string): PacketLog 
     payload: JSON.stringify(payloadObj),
     crc: `0x${((seq * 37) % 65535).toString(16).toUpperCase().padStart(4, "0")}`,
     status: "OK",
+  };
+}
+
+// ─── Fast In-Memory Range Cache ─────────────────────────────────────────────
+interface HiveTelemetryCacheEntry {
+  rawReadings: any[];
+  pointsByRange: {
+    today: TelemetryPoint[];
+    "7d": TelemetryPoint[];
+    "30d": TelemetryPoint[];
+  };
+  latestPoint: TelemetryPoint | null;
+  packetLogs: PacketLog[];
+  latestSource?: string;
+  cachedAt: number;
+}
+
+function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.now()): HiveTelemetryCacheEntry {
+  const oneDayAgo = nowMs - 24 * 60 * 60 * 1000;
+  const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
+  const thirtyDaysAgo = nowMs - 30 * 24 * 60 * 60 * 1000;
+
+  const todayRaw: any[] = [];
+  const sevenDayRaw: any[] = [];
+  const thirtyDayRaw: any[] = [];
+
+  for (let i = 0; i < readings.length; i++) {
+    const r = readings[i];
+    const ts = r.timestamp ? new Date(r.timestamp).getTime() : nowMs;
+    if (ts >= thirtyDaysAgo) {
+      thirtyDayRaw.push(r);
+      if (ts >= sevenDaysAgo) {
+        sevenDayRaw.push(r);
+        if (ts >= oneDayAgo) {
+          todayRaw.push(r);
+        }
+      }
+    }
+  }
+
+  const todayPoints = todayRaw.map((r, idx) => parseReadingToPoint(r, idx, "today"));
+  const sevenDayPoints = sevenDayRaw.map((r, idx) => parseReadingToPoint(r, idx, "7d"));
+  const thirtyDayPoints = thirtyDayRaw.map((r, idx) => parseReadingToPoint(r, idx, "30d"));
+
+  const latestRaw = readings.length > 0 ? readings[readings.length - 1] : null;
+  const latestPoint = latestRaw ? parseReadingToPoint(latestRaw, readings.length - 1, "today") : null;
+
+  const pkts = readings.slice(-12).reverse().map((r: any, i: number) =>
+    parseReadingToPacket(r, 48300 + i, hiveCode)
+  );
+
+  return {
+    rawReadings: readings,
+    pointsByRange: {
+      today: todayPoints,
+      "7d": sevenDayPoints,
+      "30d": thirtyDayPoints,
+    },
+    latestPoint,
+    packetLogs: pkts,
+    cachedAt: nowMs,
   };
 }
 
@@ -346,8 +408,17 @@ export default function BeekeeperIoTPage() {
       if (active && !["test", "junk", "new"].some((j) => active.toLowerCase().includes(j))) {
         return active;
       }
+      try {
+        const cachedHives = localStorage.getItem("honeychain_cache_hives");
+        if (cachedHives) {
+          const parsed = JSON.parse(cachedHives);
+          if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]?.hiveCode) {
+            return parsed[0].hiveCode;
+          }
+        }
+      } catch {}
     }
-    return "HC-HIVE-01";
+    return "";
   });
 
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "all">("today");
@@ -355,16 +426,47 @@ export default function BeekeeperIoTPage() {
   const [scrubberStartPct, setScrubberStartPct] = useState<number>(0);
   const [scrubberEndPct, setScrubberEndPct] = useState<number>(100);
 
-  // Synchronous cache read for active hive telemetry
+  // In-memory fast cache for 0ms instantaneous range & hive switching
+  const telemetryMemoryCache = useRef<Record<string, HiveTelemetryCacheEntry>>({});
+
+  // Synchronous cache read for active hive telemetry with strict anti-fake/stale protection
   const initialCache = useMemo(() => {
     if (typeof window !== "undefined") {
       try {
-        const active = localStorage.getItem("honeychain_active_hive") || "HC-HIVE-01";
+        // Purge legacy hardcoded dummy / fake single-point artifact
+        const legacyKey = "honeychain_cache_telemetry_HC-HIVE-01";
+        const legacy = localStorage.getItem(legacyKey);
+        if (legacy && (legacy.includes("36.71") || legacy.includes('"temperature":35'))) {
+          localStorage.removeItem(legacyKey);
+        }
+
+        const active = localStorage.getItem("honeychain_active_hive");
+        if (!active) return null;
+
         const cached = localStorage.getItem(`honeychain_cache_telemetry_${active}`);
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (parsed?.history && Array.isArray(parsed.history) && parsed.history.length > 0) {
-            return parsed;
+          const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
+          if (isFresh) {
+            const points = parsed.pointsByRange?.today || parsed.history;
+            if (Array.isArray(points) && points.length > 0) {
+              if (parsed.pointsByRange) {
+                telemetryMemoryCache.current[active] = {
+                  rawReadings: [],
+                  pointsByRange: parsed.pointsByRange,
+                  latestPoint: parsed.latestPoint || null,
+                  packetLogs: parsed.packetLogs || [],
+                  latestSource: parsed.latestSource || "UNKNOWN",
+                  cachedAt: parsed.cachedAt,
+                };
+              }
+              return {
+                history: points,
+                latestPoint: parsed.latestPoint || null,
+                packetLogs: parsed.packetLogs || [],
+                latestSource: parsed.latestSource || "UNKNOWN",
+              };
+            }
           }
         }
       } catch {}
@@ -373,6 +475,7 @@ export default function BeekeeperIoTPage() {
   }, []);
 
   const [history, setHistory] = useState<TelemetryPoint[]>(() => initialCache?.history || []);
+  const [latestReading, setLatestReading] = useState<TelemetryPoint | null>(() => initialCache?.latestPoint || null);
   const [packetLogs, setPacketLogs] = useState<PacketLog[]>(() => initialCache?.packetLogs || []);
   const [latestSource, setLatestSource] = useState<string>(() => initialCache?.latestSource || "UNKNOWN");
 
@@ -562,53 +665,56 @@ export default function BeekeeperIoTPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch telemetry from server with cache persistence and optional silent revalidation
+  // Fetch telemetry from server with cache persistence, 30d range pre-computation, and optional silent revalidation
   const loadTelemetry = async (
     hiveCode: string,
-    range: "today" | "7d" | "30d" | "all",
+    targetRange: "today" | "7d" | "30d" | "all" = timeRange,
     isSilent = false
   ) => {
     if (!hiveCode) return;
-    if (!isSilent) {
+    const inMemory = telemetryMemoryCache.current[hiveCode];
+    if (!isSilent && (!inMemory || inMemory.rawReadings.length === 0)) {
       setTelemetryLoading(true);
     }
     try {
-      const limit = range === "today" ? 50 : range === "7d" ? 200 : 500;
-      const res = await honeyApi.getHiveTelemetry(hiveCode, limit, range);
+      // Fetch up to 500 readings for the 30-day window so all ranges are populated in a single call
+      const res = await honeyApi.getHiveTelemetry(hiveCode, 500, "30d");
 
       if (res && res.latestSource) {
         setLatestSource(res.latestSource);
       }
 
       if (res && res.readings && Array.isArray(res.readings)) {
+        const processed = processTelemetryData(res.readings, hiveCode);
+        processed.latestSource = res.latestSource || "UNKNOWN";
+        telemetryMemoryCache.current[hiveCode] = processed;
+
+        const rangeKey = (targetRange === "all" ? "30d" : targetRange) as "today" | "7d" | "30d";
+        const currentRangePoints = processed.pointsByRange[rangeKey] || [];
+        setHistory(currentRangePoints);
+        setLatestReading(processed.latestPoint);
+        setPacketLogs(processed.packetLogs);
+
         if (res.readings.length > 0) {
-          const points = res.readings.map((r: any, idx: number) => parseReadingToPoint(r, idx, range));
-          setHistory(points);
           const lastReading = res.readings[res.readings.length - 1];
           lastKnownReadingIdRef.current = lastReading?.id || null;
 
-          const pkts = res.readings.slice(-12).reverse().map((r: any, i: number) =>
-            parseReadingToPacket(r, 48300 + i, hiveCode)
-          );
-          setPacketLogs(pkts);
-
-          // Persist to local cache for 0ms instantaneous load on future visits
-          if (typeof window !== "undefined" && range === "today") {
+          if (typeof window !== "undefined") {
             try {
               localStorage.setItem(
                 `honeychain_cache_telemetry_${hiveCode}`,
                 JSON.stringify({
-                  history: points,
-                  packetLogs: pkts,
+                  history: currentRangePoints,
+                  pointsByRange: processed.pointsByRange,
+                  latestPoint: processed.latestPoint,
+                  packetLogs: processed.packetLogs,
                   latestSource: res.latestSource || "UNKNOWN",
                   cachedAt: Date.now(),
                 })
               );
             } catch (e) {}
           }
-        } else if (!isSilent) {
-          setHistory([]);
-          setPacketLogs([]);
+        } else {
           lastKnownReadingIdRef.current = null;
           if (typeof window !== "undefined") {
             try {
@@ -618,6 +724,7 @@ export default function BeekeeperIoTPage() {
         }
       } else if (!isSilent) {
         setHistory([]);
+        setLatestReading(null);
         setPacketLogs([]);
         lastKnownReadingIdRef.current = null;
         if (typeof window !== "undefined") {
@@ -628,8 +735,9 @@ export default function BeekeeperIoTPage() {
       }
     } catch (err) {
       console.warn("Failed to load telemetry:", err);
-      if (!isSilent) {
+      if (!isSilent && !telemetryMemoryCache.current[hiveCode]) {
         setHistory([]);
+        setLatestReading(null);
         setPacketLogs([]);
       }
     } finally {
@@ -641,23 +749,44 @@ export default function BeekeeperIoTPage() {
   useEffect(() => {
     const activeHive =
       (typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null) ||
-      selectedHiveCode ||
-      "HC-HIVE-01";
+      selectedHiveCode;
 
     let hasCachedHistory = false;
 
     // 0. Synchronously hydrate client state from localStorage immediately on mount
     if (typeof window !== "undefined") {
       try {
-        const cachedTelemetry = localStorage.getItem(`honeychain_cache_telemetry_${activeHive}`);
-        if (cachedTelemetry) {
-          const parsed = JSON.parse(cachedTelemetry);
-          if (parsed?.history && Array.isArray(parsed.history) && parsed.history.length > 0) {
-            setHistory(parsed.history);
-            if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
-            if (parsed.latestSource) setLatestSource(parsed.latestSource);
-            setTelemetryLoading(false);
-            hasCachedHistory = true;
+        const legacy = localStorage.getItem("honeychain_cache_telemetry_HC-HIVE-01");
+        if (legacy && (legacy.includes("36.71") || legacy.includes('"temperature":35'))) {
+          localStorage.removeItem("honeychain_cache_telemetry_HC-HIVE-01");
+        }
+
+        if (activeHive) {
+          const cachedTelemetry = localStorage.getItem(`honeychain_cache_telemetry_${activeHive}`);
+          if (cachedTelemetry) {
+            const parsed = JSON.parse(cachedTelemetry);
+            const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
+            if (isFresh) {
+              const points = parsed.pointsByRange?.[timeRange] || parsed.history;
+              if (Array.isArray(points) && points.length > 0) {
+                setHistory(points);
+                if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
+                if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
+                if (parsed.latestSource) setLatestSource(parsed.latestSource);
+                if (parsed.pointsByRange) {
+                  telemetryMemoryCache.current[activeHive] = {
+                    rawReadings: [],
+                    pointsByRange: parsed.pointsByRange,
+                    latestPoint: parsed.latestPoint || null,
+                    packetLogs: parsed.packetLogs || [],
+                    latestSource: parsed.latestSource || "UNKNOWN",
+                    cachedAt: parsed.cachedAt,
+                  };
+                }
+                setTelemetryLoading(false);
+                hasCachedHistory = true;
+              }
+            }
           }
         }
         const cachedHives = localStorage.getItem("honeychain_cache_hives");
@@ -671,8 +800,10 @@ export default function BeekeeperIoTPage() {
       } catch (e) {}
     }
 
-    // 1. Immediately launch telemetry fetch in parallel (silent if cache already rendered)
-    loadTelemetry(activeHive, timeRange, hasCachedHistory);
+    // 1. Immediately launch telemetry fetch in parallel
+    if (activeHive) {
+      loadTelemetry(activeHive, timeRange, hasCachedHistory);
+    }
 
     // 2. Concurrently fetch hives list and store in cache
     honeyApi
@@ -686,11 +817,14 @@ export default function BeekeeperIoTPage() {
             } catch (e) {}
           }
 
-          const targetHive = list.some((h: any) => h.hiveCode === activeHive)
+          const savedActive = typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
+          const targetHive = (savedActive && list.some((h: any) => h.hiveCode === savedActive))
+            ? savedActive
+            : (activeHive && list.some((h: any) => h.hiveCode === activeHive))
             ? activeHive
-            : list[0].hiveCode || "HC-HIVE-01";
+            : list[0].hiveCode;
 
-          if (targetHive !== activeHive) {
+          if (targetHive && targetHive !== selectedHiveCode) {
             setSelectedHiveCode(targetHive);
             if (typeof window !== "undefined") {
               localStorage.setItem("honeychain_active_hive", targetHive);
@@ -709,13 +843,32 @@ export default function BeekeeperIoTPage() {
     setScrubberEndPct(100);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", newCode);
-      // Check cache for instant switch with zero loading state
+    }
+
+    const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
+
+    // 1. Check in-memory fast cache for 0ms instant hive switch
+    const inMemory = telemetryMemoryCache.current[newCode];
+    if (inMemory && inMemory.pointsByRange?.[rangeKey]) {
+      setHistory(inMemory.pointsByRange[rangeKey]);
+      setLatestReading(inMemory.latestPoint);
+      setPacketLogs(inMemory.packetLogs);
+      setLatestSource(inMemory.latestSource || "UNKNOWN");
+      setTelemetryLoading(false);
+      loadTelemetry(newCode, timeRange, true);
+      return;
+    }
+
+    // 2. Check localStorage cache
+    if (typeof window !== "undefined") {
       try {
         const cached = localStorage.getItem(`honeychain_cache_telemetry_${newCode}`);
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (parsed?.history && Array.isArray(parsed.history) && parsed.history.length > 0) {
-            setHistory(parsed.history);
+          const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
+          if (isFresh && parsed?.pointsByRange?.[rangeKey]) {
+            setHistory(parsed.pointsByRange[rangeKey]);
+            if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
             if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
             if (parsed.latestSource) setLatestSource(parsed.latestSource);
             setTelemetryLoading(false);
@@ -725,6 +878,10 @@ export default function BeekeeperIoTPage() {
         }
       } catch (e) {}
     }
+
+    // 3. Fresh fetch
+    setHistory([]);
+    setLatestReading(null);
     loadTelemetry(newCode, timeRange, false);
   };
 
@@ -732,6 +889,22 @@ export default function BeekeeperIoTPage() {
     setTimeRange(newRange);
     setScrubberStartPct(0);
     setScrubberEndPct(100);
+
+    const targetKey = (newRange === "all" ? "30d" : newRange) as "today" | "7d" | "30d";
+
+    // 1. INSTANT 0ms MEMORY LOOKUP
+    const inMemory = telemetryMemoryCache.current[selectedHiveCode];
+    if (inMemory && inMemory.pointsByRange?.[targetKey]) {
+      setHistory(inMemory.pointsByRange[targetKey]);
+      if (inMemory.latestPoint) {
+        setLatestReading(inMemory.latestPoint);
+      }
+      // Silent background sync to keep data realtime
+      loadTelemetry(selectedHiveCode, newRange, true);
+      return;
+    }
+
+    // 2. Fallback if not yet loaded
     loadTelemetry(selectedHiveCode, newRange, false);
   };
 
@@ -771,8 +944,8 @@ export default function BeekeeperIoTPage() {
     return hives.find((h) => h.hiveCode === selectedHiveCode) || hives[0] || null;
   }, [hives, selectedHiveCode]);
 
-  // Latest measurement (strictly from real history, NULL if no readings exist)
-  const latest: TelemetryPoint | null = history.length > 0 ? history[history.length - 1] : null;
+  // Latest measurement (strictly from real history or memory cache, NULL if no readings exist)
+  const latest: TelemetryPoint | null = latestReading || (history.length > 0 ? history[history.length - 1] : null);
   const isFetching = loading || (telemetryLoading && !latest);
 
   // Real connection status derived strictly from database timestamp & telemetry source
@@ -790,10 +963,10 @@ export default function BeekeeperIoTPage() {
     if (!latest || !latest.timestamp) {
       return {
         state: "OFFLINE",
-        badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
+        badgeText: isHi ? "स्टैंडबाय" : "Standby",
         colorClass: "bg-stone-100 text-stone-700 border-stone-300",
         dotColor: "bg-stone-400",
-        updatedText: isHi ? "सेंसर सिग्नल की प्रतीक्षा..." : "Waiting for hive sensor...",
+        updatedText: isHi ? "सेंसर टेलीमेट्री की प्रतीक्षा है..." : "Awaiting hive sensor telemetry...",
       };
     }
 
@@ -814,14 +987,14 @@ export default function BeekeeperIoTPage() {
       updatedText = isHi ? `${diffHours} घंटे पहले अपडेट हुआ` : `Updated ${diffHours} hr ago`;
     }
 
-    // 0. Hardware switched off -> Device Offline
+    // 0. Hardware switched off -> Standby
     if (!iotDeviceEnabled) {
       return {
         state: "OFFLINE",
-        badgeText: isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline",
+        badgeText: isHi ? "स्टैंडबाय" : "Standby",
         colorClass: "bg-stone-100 text-stone-700 border-stone-300",
         dotColor: "bg-stone-400",
-        updatedText: isHi ? "सेंसर हार्डवेयर बॉक्स बंद है" : "Sensor hardware box is powered off",
+        updatedText: isHi ? "सेंसर स्टैंडबाय मोड में है" : "Sensor node in standby mode",
       };
     }
 
@@ -906,6 +1079,83 @@ export default function BeekeeperIoTPage() {
     return slice.length > 0 ? slice : history;
   }, [history, scrubberStartPct, scrubberEndPct]);
 
+  // Stable, calibrated physical Y-axis domains:
+  // Designed so Y-axis tick values stay static and do not jitter or jump on minor reading changes,
+  // expanding only when significant real physical variations occur.
+  const yAxisScale = useMemo(() => {
+    const key =
+      activeSensorTab === "temp"
+        ? "temperature"
+        : activeSensorTab === "humidity"
+        ? "humidity"
+        : "weight";
+
+    const values = visibleHistory
+      .map((p) => Number(p[key]))
+      .filter((v) => Number.isFinite(v));
+
+    let lower = 0;
+    let upper = 100;
+    let step = 5;
+
+    if (activeSensorTab === "temp") {
+      // Normal brood temperature is ~34.5°C - 35.5°C; apiary operating range is 20°C - 40°C.
+      const dataMin = values.length ? Math.min(...values) : 34;
+      const dataMax = values.length ? Math.max(...values) : 36;
+      step = 5;
+      lower = Math.min(20, Math.floor(dataMin / step) * step);
+      upper = Math.max(40, Math.ceil(dataMax / step) * step);
+    } else if (activeSensorTab === "humidity") {
+      // Normal hive humidity is ~50% - 70%; baseline range [30%, 80%] with 10% steps.
+      const dataMin = values.length ? Math.min(...values) : 55;
+      const dataMax = values.length ? Math.max(...values) : 65;
+      step = 10;
+      lower = Math.max(0, Math.min(30, Math.floor(dataMin / step) * step));
+      upper = Math.min(100, Math.max(80, Math.ceil(dataMax / step) * step));
+    } else {
+      // Weight: Standard calibrated beehive scale range [20kg, 45kg] with 5kg steps.
+      const dataMin = values.length ? Math.min(...values) : 34;
+      const dataMax = values.length ? Math.max(...values) : 38;
+      step = 5;
+      lower = Math.max(0, Math.min(20, Math.floor(dataMin / step) * step));
+      upper = Math.max(45, Math.ceil(dataMax / step) * step);
+    }
+
+    const ticks: number[] = [];
+    for (let t = lower; t <= upper + 0.001; t += step) {
+      ticks.push(Math.round(t * 10) / 10);
+    }
+
+    const strokeColor =
+      activeSensorTab === "temp"
+        ? "#d97706"
+        : activeSensorTab === "humidity"
+        ? "#2563eb"
+        : "#059669";
+
+    const fillColor =
+      activeSensorTab === "temp"
+        ? "#f59e0b"
+        : activeSensorTab === "humidity"
+        ? "#3b82f6"
+        : "#10b981";
+
+    const unit = activeSensorTab === "temp" ? "°C" : activeSensorTab === "humidity" ? "%" : "kg";
+
+    // Dynamic dot radius based on density of data points
+    const dotRadius = visibleHistory.length > 100 ? 2.5 : visibleHistory.length > 40 ? 3 : 3.5;
+
+    return {
+      domain: [lower, upper] as [number, number],
+      ticks,
+      step,
+      strokeColor,
+      fillColor,
+      unit,
+      dotRadius,
+    };
+  }, [visibleHistory, activeSensorTab]);
+
   // Empty state when no hives exist
   if (!loading && hives.length === 0) {
     return (
@@ -937,40 +1187,17 @@ export default function BeekeeperIoTPage() {
   return (
     <div className="space-y-6 page-enter pb-16 w-full max-w-6xl mx-auto min-w-0">
       {/* ─── 1. HIVE IDENTITY & CONNECTION STATUS HEADER ──────────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-5 sm:p-6 rounded-3xl border border-amber-200/80 shadow-sm">
-        {/* Subtle decorative glowing ambient orbs */}
-        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        {/* Subtle decorative Honeycomb SVG lattice pattern */}
-        <svg
-          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
-          fill="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern id="honeycomb-header-iot" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
-              <path
-                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                fill="none"
-              />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#honeycomb-header-iot)" />
-        </svg>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200/90 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Left: Hive Name, Crop/Flora, Real Status */}
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-900 flex items-center justify-center text-2xl shrink-0 shadow-2xs">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center text-2xl shrink-0 shadow-2xs">
               🐝
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
-                  {currentHive?.hiveCode || selectedHiveCode}
+                <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight font-[family-name:var(--font-outfit)]">
+                  {currentHive?.hiveCode || selectedHiveCode || (isHi ? "छत्ता लोड हो रहा है..." : "Loading Hive...")}
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${connectionStatus.colorClass}`}
@@ -979,7 +1206,7 @@ export default function BeekeeperIoTPage() {
                   <span>{connectionStatus.badgeText}</span>
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-amber-900/70 mt-1 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-gray-500 mt-1 flex-wrap">
                 <span className="font-semibold text-amber-900">
                   {currentHive?.flowerSource || (isHi ? "सामान्य वनस्पति" : "Flora Unspecified")}
                 </span>
@@ -989,49 +1216,64 @@ export default function BeekeeperIoTPage() {
             </div>
           </div>
 
-          {/* Right: Single IoT Connection Button & Hive Selector Switcher */}
-          <div className="flex items-center gap-2.5 w-full md:w-auto flex-wrap">
-            {/* IoT WiFi / LoRa Network Connection Button */}
+          {/* Right: Uplink Status Toggle + Manual Sync + Hive Selector */}
+          <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
+            {/* Professional IoT Uplink / Rural Edge Buffer Simulation Toggle */}
             <button
               type="button"
-              onClick={handleToggleHardware}
+              onClick={handleToggleNetwork}
               disabled={simLoading}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs font-bold transition-all shadow-xs cursor-pointer select-none ${
-                !iotDeviceEnabled
-                  ? "bg-stone-800 hover:bg-stone-900 text-white shadow-xs"
-                  : networkConnected
-                  ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 active:scale-95 shadow-xs"
-                  : "bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95 shadow-emerald-600/20 shadow-md"
-              } ${simLoading ? "opacity-75 cursor-wait" : ""}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none ${
+                networkConnected
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
+                  : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
+              } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
               title={
-                !iotDeviceEnabled
-                  ? (isHi ? "हार्डवेयर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Off • Click to Power ON Hardware")
-                  : networkConnected
-                  ? (isHi ? "वाइफ़ाई डिस्कनेक्ट करें" : "WiFi Connected • Click to Disconnect")
-                  : (isHi ? "IoT कनेक्ट करें और बफ़र डेटा सिंक करें" : "Click to Connect IoT (Flush Edge Buffer to Cloud)")
+                networkConnected
+                  ? (isHi ? "अपलिंक सक्रिय है • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Uplink Online • Click to simulate rural offline buffering")
+                  : (isHi ? "ग्रामीण मोड सक्रिय • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Rural Mode • Click to reconnect and flush edge buffer to cloud")
               }
             >
               {simLoading ? (
                 <>
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
                   <span>{isHi ? "सिंक हो रहा है..." : "Syncing..."}</span>
-                </>
-              ) : !iotDeviceEnabled ? (
-                <>
-                  <Power size={13} className="text-amber-400" />
-                  <span>{isHi ? "पावर ऑन करें" : "Power On"}</span>
                 </>
               ) : networkConnected ? (
                 <>
-                  <Wifi size={14} className="text-amber-800" />
-                  <span>{isHi ? "वाइफ़ाई कनेक्टेड" : "WiFi Connected"}</span>
+                  <Wifi size={13} className="text-emerald-600" />
+                  <span>{isHi ? "अपलिंक ऑनलाइन" : "Uplink Online"}</span>
                 </>
               ) : (
                 <>
-                  <WifiOff size={14} className="text-white" />
-                  <span>{isHi ? "IoT कनेक्ट करें" : "Connect IoT"}</span>
+                  <WifiOff size={13} className="text-amber-600" />
+                  <span>
+                    {bufferCount > 0
+                      ? (isHi ? `एज बफ़र (${bufferCount})` : `Edge Buffer (${bufferCount})`)
+                      : (isHi ? "ऑफ़लाइन मोड" : "Edge Offline")}
+                  </span>
                 </>
               )}
+            </button>
+
+            {/* Quick Refresh / Telemetry Sync Action */}
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedHiveCode) {
+                  loadTelemetry(selectedHiveCode, timeRange, false);
+                  if (bufferCount > 0) handleSyncBufferNow();
+                }
+              }}
+              disabled={telemetryLoading || syncingBuffer}
+              title={isHi ? "ताज़ा टेलीमेट्री डेटा सिंक करें" : "Sync Latest Telemetry"}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs cursor-pointer select-none disabled:opacity-50"
+            >
+              <RotateCcw
+                size={13}
+                className={`text-gray-500 ${telemetryLoading || syncingBuffer ? "animate-spin text-amber-600" : ""}`}
+              />
+              <span>{isHi ? "सिंक" : "Sync"}</span>
             </button>
 
             {/* Hive Selector */}
@@ -1252,13 +1494,18 @@ export default function BeekeeperIoTPage() {
         {/* Graph Header: Title + Timeline + Metric Selectors */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-gray-100">
           <div>
-            <h3 className="text-base font-extrabold text-gray-900 font-[family-name:var(--font-outfit)]">
-              {isHi ? "सेंसर इतिहास" : "History"}
-            </h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-base font-extrabold text-gray-900 font-[family-name:var(--font-outfit)]">
+                {isHi ? "सेंसर इतिहास" : "Sensor History"}
+              </h3>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                {isHi ? "डिस्क्रीट इंटरवल माप" : "Discrete Interval Telemetry"}
+              </span>
+            </div>
             <p className="text-xs text-gray-500 mt-0.5">
               {latestSource === "DIGITAL_TWIN_SIMULATOR"
-                ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री" : "Telemetry generated by calibrated 24/7 Digital Twin")
-                : (isHi ? "हार्डवेयर सेंसर नोड से वास्तविक माप" : "Verified hardware IoT node telemetry stored in database")}
+                ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री • वास्तविक अंतराल माप" : "Telemetry generated by calibrated 24/7 Digital Twin • Discrete Interval Points")
+                : (isHi ? "हार्डवेयर सेंसर नोड से वास्तविक माप • स्थिर कैलिब्रेटेड स्केल" : "Verified hardware IoT node telemetry • Static Calibrated Scale")}
             </p>
           </div>
 
@@ -1332,40 +1579,28 @@ export default function BeekeeperIoTPage() {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={visibleHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <AreaChart data={visibleHistory} margin={{ top: 12, right: 12, left: -15, bottom: 4 }}>
                 <defs>
                   <linearGradient id="sensorPlotGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop
                       offset="5%"
-                      stopColor={
-                        activeSensorTab === "temp"
-                          ? "#f59e0b"
-                          : activeSensorTab === "humidity"
-                          ? "#3b82f6"
-                          : "#10b981"
-                      }
-                      stopOpacity={0.25}
+                      stopColor={yAxisScale.fillColor}
+                      stopOpacity={0.22}
                     />
                     <stop
                       offset="95%"
-                      stopColor={
-                        activeSensorTab === "temp"
-                          ? "#f59e0b"
-                          : activeSensorTab === "humidity"
-                          ? "#3b82f6"
-                          : "#10b981"
-                      }
-                      stopOpacity={0.0}
+                      stopColor={yAxisScale.fillColor}
+                      stopOpacity={0.02}
                     />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="none" vertical={true} horizontal={true} stroke="#e2e8f0" />
                 <XAxis
                   dataKey="timeLabel"
                   tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={{ stroke: "#e2e8f0" }}
-                  tickLine={false}
-                  minTickGap={45}
+                  axisLine={{ stroke: "#94a3b8" }}
+                  tickLine={{ stroke: "#cbd5e1" }}
+                  minTickGap={35}
                 />
                 <YAxis
                   dataKey={
@@ -1376,44 +1611,39 @@ export default function BeekeeperIoTPage() {
                       : "weight"
                   }
                   tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                  domain={
-                    activeSensorTab === "temp"
-                      ? [(dataMin: number) => Math.max(0, Math.floor(dataMin - 1.5)), (dataMax: number) => Math.ceil(dataMax + 1.5)]
-                      : activeSensorTab === "humidity"
-                      ? [(dataMin: number) => Math.max(0, Math.floor(dataMin - 5)), (dataMax: number) => Math.min(100, Math.ceil(dataMax + 5))]
-                      : [(dataMin: number) => Math.max(0, Math.floor(dataMin - 1)), (dataMax: number) => Math.ceil(dataMax + 1)]
-                  }
-                  tickFormatter={(val) =>
-                    activeSensorTab === "temp"
-                      ? `${val}°C`
-                      : activeSensorTab === "humidity"
-                      ? `${val}%`
-                      : `${val}kg`
-                  }
+                  axisLine={{ stroke: "#94a3b8" }}
+                  tickLine={{ stroke: "#cbd5e1" }}
+                  ticks={yAxisScale.ticks}
+                  domain={yAxisScale.domain}
+                  tickFormatter={(val) => `${val}${yAxisScale.unit}`}
                 />
+                <ReferenceLine y={yAxisScale.domain[1]} stroke="#cbd5e1" strokeWidth={1} />
                 <Tooltip
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const pt = payload[0].payload as TelemetryPoint;
                     return (
-                      <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-md text-xs space-y-1.5 min-w-[170px]">
-                        <p className="text-[11px] font-bold text-gray-500 pb-1 border-b border-gray-100 flex items-center gap-1.5">
-                          <Clock size={11} className="text-gray-400" />
-                          <span>{pt.tooltipDate || pt.timeLabel}</span>
-                        </p>
+                      <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-md text-xs space-y-1.5 min-w-[190px]">
+                        <div className="text-[11px] font-bold text-gray-500 pb-1 border-b border-gray-100 flex items-center justify-between gap-1.5">
+                          <span className="flex items-center gap-1">
+                            <Clock size={11} className="text-gray-400" />
+                            <span>{pt.tooltipDate || pt.timeLabel}</span>
+                          </span>
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-bold border border-amber-200/60">
+                            {isHi ? "इंटरवल माप" : "Interval Pt"}
+                          </span>
+                        </div>
                         <div className="space-y-1 pt-0.5">
-                          <div className="flex items-center justify-between text-gray-900 font-medium">
-                            <span className="text-gray-500">🌡️ Temperature</span>
+                          <div className={`flex items-center justify-between font-medium ${activeSensorTab === "temp" ? "text-amber-950 font-bold bg-amber-50/70 px-1.5 py-0.5 rounded" : "text-gray-900"}`}>
+                            <span className="text-gray-500">🌡️ {isHi ? "तापमान" : "Temperature"}</span>
                             <span className="font-mono font-bold">{pt.temperature.toFixed(1)}°C</span>
                           </div>
-                          <div className="flex items-center justify-between text-gray-900 font-medium">
-                            <span className="text-gray-500">💧 Humidity</span>
+                          <div className={`flex items-center justify-between font-medium ${activeSensorTab === "humidity" ? "text-blue-950 font-bold bg-blue-50/70 px-1.5 py-0.5 rounded" : "text-gray-900"}`}>
+                            <span className="text-gray-500">💧 {isHi ? "नमी" : "Humidity"}</span>
                             <span className="font-mono font-bold">{pt.humidity.toFixed(1)}%</span>
                           </div>
-                          <div className="flex items-center justify-between text-gray-900 font-medium">
-                            <span className="text-gray-500">⚖️ Weight</span>
+                          <div className={`flex items-center justify-between font-medium ${activeSensorTab === "weight" ? "text-emerald-950 font-bold bg-emerald-50/70 px-1.5 py-0.5 rounded" : "text-gray-900"}`}>
+                            <span className="text-gray-500">⚖️ {isHi ? "वजन" : "Weight"}</span>
                             <span className="font-mono font-bold">{pt.weight.toFixed(2)} kg</span>
                           </div>
                         </div>
@@ -1423,7 +1653,7 @@ export default function BeekeeperIoTPage() {
                 />
                 <Area
                   isAnimationActive={false}
-                  type="monotone"
+                  type="linear"
                   dataKey={
                     activeSensorTab === "temp"
                       ? "temperature"
@@ -1431,15 +1661,21 @@ export default function BeekeeperIoTPage() {
                       ? "humidity"
                       : "weight"
                   }
-                  stroke={
-                    activeSensorTab === "temp"
-                      ? "#d97706"
-                      : activeSensorTab === "humidity"
-                      ? "#2563eb"
-                      : "#059669"
-                  }
-                  strokeWidth={2}
+                  stroke={yAxisScale.strokeColor}
+                  strokeWidth={2.2}
                   fill="url(#sensorPlotGradient)"
+                  dot={{
+                    r: yAxisScale.dotRadius,
+                    fill: yAxisScale.strokeColor,
+                    stroke: "#ffffff",
+                    strokeWidth: 1.5,
+                  }}
+                  activeDot={{
+                    r: Math.max(5, yAxisScale.dotRadius + 2.5),
+                    fill: yAxisScale.strokeColor,
+                    stroke: "#ffffff",
+                    strokeWidth: 2,
+                  }}
                 />
               </AreaChart>
             </ResponsiveContainer>

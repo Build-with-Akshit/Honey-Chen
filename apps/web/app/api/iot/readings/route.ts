@@ -162,17 +162,37 @@ export async function POST(req: Request) {
       }, { status: 200 });
     }
 
-    const reading = await prisma.sensorReading.create({
-      data: {
-        hive: { connect: { id: targetHive.id } },
-        temperature: telemetry.temperature,
-        humidity: telemetry.humidity,
-        weight: telemetry.weight,
-        beeActivity: telemetry.beeActivity,
-        battery: telemetry.battery,
-        ...(telemetry.timestamp ? { timestamp: telemetry.timestamp } : {}),
-      },
-    });
+    const rawBufferIndex =
+      typeof (body as any).bufferIndex === "number"
+        ? (body as any).bufferIndex
+        : typeof (body as any).rawData?.bufferIndex === "number"
+          ? (body as any).rawData.bufferIndex
+          : 0;
+    const rawNetStatus =
+      typeof (body as any).networkStatus === "string"
+        ? (body as any).networkStatus
+        : typeof (body as any).rawData?.networkStatus === "string"
+          ? (body as any).rawData.networkStatus
+          : rawBufferIndex > 0
+            ? "OFFLINE_BUFFER"
+            : "ONLINE";
+
+    const readingRes: any[] = await prisma.$queryRawUnsafe(`
+      INSERT INTO sensor_readings (hive_id, temperature, humidity, weight, bee_activity, battery, timestamp, buffer_index, network_status)
+      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamp, CURRENT_TIMESTAMP), $8, $9)
+      RETURNING id, hive_id as "hiveId", timestamp, buffer_index as "bufferIndex", network_status as "networkStatus";
+    `,
+      targetHive.id,
+      telemetry.temperature,
+      telemetry.humidity,
+      telemetry.weight,
+      telemetry.beeActivity,
+      telemetry.battery,
+      telemetry.timestamp ? telemetry.timestamp.toISOString() : null,
+      rawBufferIndex,
+      rawNetStatus
+    );
+    const reading = readingRes[0];
 
     let edgePrediction: any = null;
     if (body.predictions && typeof body.predictions === "object") {

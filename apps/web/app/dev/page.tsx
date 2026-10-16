@@ -629,6 +629,43 @@ export default function DevControlCenter() {
     return [];
   }, [items, activeTab, selectedIds]);
 
+  // Logical per-reading network status & buffer sequence index for sensors tab
+  const sensorRowMetadataMap = useMemo(() => {
+    if (activeTab !== "sensors" || items.length === 0) {
+      return new Map<number | string, { isNetConnected: boolean; bufferCount: number }>();
+    }
+
+    const map = new Map<number | string, { isNetConnected: boolean; bufferCount: number }>();
+
+    // Group sensor items by hiveCode
+    const hiveGroups: Record<string, any[]> = {};
+    for (const it of items) {
+      const code = it.hive?.hiveCode || it.hiveCode || "UNKNOWN";
+      if (!hiveGroups[code]) hiveGroups[code] = [];
+      hiveGroups[code].push(it);
+    }
+
+    for (const [code, groupItems] of Object.entries(hiveGroups)) {
+      const hiveSim = fleetStatus?.[code];
+      const liveBufferCount = hiveSim?.bufferCount || 0;
+      const liveNetConnected = hiveSim?.networkConnected ?? true;
+
+      // Consistent Edge Node State: A hive has a single network interface.
+      // Every record of the hive uniformly reflects the hive's actual live connection status:
+      // - If WiFi Online: All records show clean WiFi Online (buffer 0).
+      // - If WiFi Offline: All records show WiFi Offline with the live edge buffer count.
+      groupItems.forEach((rec) => {
+        const recId = rec.id !== undefined ? rec.id : getItemIdentifier(rec);
+        map.set(recId, {
+          isNetConnected: liveNetConnected,
+          bufferCount: !liveNetConnected ? liveBufferCount : 0,
+        });
+      });
+    }
+
+    return map;
+  }, [items, activeTab, fleetStatus]);
+
   const toggleSelectAll = () => {
     if (selectedIds.size === items.length) {
       setSelectedIds(new Set());
@@ -1764,6 +1801,7 @@ export default function DevControlCenter() {
                                 onTogglePassword: () => toggleShowPassword(item.id),
                                 onSyncMetaMask: () => handleSyncMetaMaskToUser(item),
                                 fleetStatus,
+                                sensorRowMetadata: sensorRowMetadataMap,
                                 togglingHive,
                                 togglingIot,
                                 togglingNet,
@@ -2043,6 +2081,7 @@ function renderTableCells(
     onTogglePassword?: () => void;
     onSyncMetaMask?: () => void;
     fleetStatus?: Record<string, any>;
+    sensorRowMetadata?: Map<number | string, { isNetConnected: boolean; bufferCount: number }>;
     togglingHive?: string | null;
     togglingIot?: string | null;
     togglingNet?: string | null;
@@ -2362,8 +2401,16 @@ function renderTableCells(
       const hiveCode = item.hive?.hiveCode || item.hiveCode;
       const hiveSim = options?.fleetStatus?.[hiveCode];
       const isIotEnabled = hiveSim !== undefined ? hiveSim.iotDeviceEnabled : true;
-      const isNetConnected = hiveSim !== undefined ? hiveSim.networkConnected : true;
-      const bufferCount = hiveSim?.bufferCount || 0;
+      const currentFleetNet = hiveSim !== undefined ? hiveSim.networkConnected : true;
+
+      const liveBufferCount = hiveSim?.bufferCount || 0;
+
+      // Consistent Hardware & Network State:
+      // A virtual hive has a single network uplink. All rows of that hive consistently
+      // display the hive's actual live WiFi connection status and active edge buffer count.
+      const isNetConnected = currentFleetNet;
+      const bufferCount = !currentFleetNet ? liveBufferCount : 0;
+
       const isTogglingIot = options?.togglingIot === hiveCode;
       const isTogglingNet = options?.togglingNet === hiveCode;
 
@@ -2414,7 +2461,7 @@ function renderTableCells(
               <button
                 type="button"
                 disabled={isTogglingNet || !isIotEnabled}
-                onClick={() => options?.onToggleNetwork?.(hiveCode, !isNetConnected)}
+                onClick={() => options?.onToggleNetwork?.(hiveCode, !currentFleetNet)}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border transition-all ${
                   !isIotEnabled
                     ? "bg-stone-900 text-stone-500 border-stone-800 cursor-not-allowed"
@@ -2422,13 +2469,22 @@ function renderTableCells(
                     ? "bg-emerald-950/80 text-emerald-300 border-emerald-800 hover:bg-emerald-900 cursor-pointer"
                     : "bg-amber-950/80 text-amber-300 border-amber-800 hover:bg-amber-900 cursor-pointer"
                 }`}
-                title={isNetConnected ? "Click to Disconnect WiFi (Switch to Offline Buffer)" : "Click to Connect WiFi (Sync Buffer)"}
+                title={
+                  !isIotEnabled
+                    ? "Hardware is disabled"
+                    : currentFleetNet
+                    ? "WiFi is currently Connected. Click to Disconnect (Switch to Offline Buffer)"
+                    : `WiFi is currently Disconnected. Click to Reconnect WiFi (Sync Buffer to Cloud)`
+                }
               >
                 {isNetConnected ? <Wifi className="w-2.5 h-2.5 text-emerald-400" /> : <WifiOff className="w-2.5 h-2.5 text-amber-400" />}
                 <span>{isNetConnected ? "WiFi Online" : "WiFi Offline"}</span>
               </button>
               {bufferCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
+                <span 
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono shadow-[0_0_8px_rgba(245,158,11,0.2)]"
+                  title={`Packet #${bufferCount} in edge buffer sequence`}
+                >
                   Buf: {bufferCount}
                 </span>
               )}

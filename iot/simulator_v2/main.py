@@ -113,6 +113,19 @@ def init_db():
 def push_offline_buffer(hive_code: str, payload: Dict[str, Any]):
     """Caches telemetry reading locally in edge storage when network is offline."""
     now_iso = datetime.now(timezone.utc).isoformat()
+    # Compute 1-based sequential buffer index for this offline outage period
+    curr_count = get_offline_buffer_count(hive_code)
+    seq_buf_idx = curr_count + 1
+
+    payload["bufferIndex"] = seq_buf_idx
+    payload["networkStatus"] = "OFFLINE_BUFFER"
+    payload["wasBuffered"] = True
+    if "rawData" not in payload or not isinstance(payload.get("rawData"), dict):
+        payload["rawData"] = {}
+    payload["rawData"]["bufferIndex"] = seq_buf_idx
+    payload["rawData"]["networkStatus"] = "OFFLINE_BUFFER"
+    payload["rawData"]["wasBuffered"] = True
+
     with get_db_connection() as conn:
         conn.execute("""
             INSERT INTO offline_buffer (hive_code, payload_json, created_at)
@@ -133,37 +146,66 @@ def get_offline_buffer_count(hive_code: str) -> int:
         row = cur.fetchone()
         return int(row["cnt"]) if row else 0
 
+buffer_flush_locks: Dict[str, asyncio.Lock] = {}
+
+def get_flush_lock(hive_code: str) -> asyncio.Lock:
+    if hive_code not in buffer_flush_locks:
+        buffer_flush_locks[hive_code] = asyncio.Lock()
+    return buffer_flush_locks[hive_code]
+
 async def flush_offline_buffer(hive_code: str) -> Tuple[int, int]:
     """Flushes all queued edge buffer readings to cloud in FIFO order when WiFi/LoRa reconnects."""
-    with get_db_connection() as conn:
-        cur = conn.execute("SELECT id, payload_json FROM offline_buffer WHERE hive_code = ? ORDER BY id ASC", (hive_code,))
-        rows = cur.fetchall()
-
-    if not rows:
+    flush_lock = get_flush_lock(hive_code)
+    if flush_lock.locked():
+        # Already flushing in another concurrent task
         return 0, 0
 
-    success_count = 0
-    failed_count = 0
-    print(f"🔄 [SYNCING BUFFER] Flushing {len(rows)} cached edge packets for {hive_code}...")
+    async with flush_lock:
+        with get_db_connection() as conn:
+            cur = conn.execute("SELECT id, payload_json FROM offline_buffer WHERE hive_code = ? ORDER BY id ASC", (hive_code,))
+            rows = cur.fetchall()
 
-    for row in rows:
-        try:
-            payload = json.loads(row["payload_json"])
-            ok = await transmit_payload(payload)
-            if ok:
-                success_count += 1
-                with get_db_connection() as conn:
-                    conn.execute("DELETE FROM offline_buffer WHERE id = ?", (row["id"],))
-                    conn.commit()
-            else:
+        if not rows:
+            return 0, 0
+
+        success_count = 0
+        failed_count = 0
+        print(f"🔄 [SYNCING BUFFER] Flushing {len(rows)} cached edge packets for {hive_code}...")
+
+        for idx, row in enumerate(rows, 1):
+            try:
+                payload = json.loads(row["payload_json"])
+                # Ensure bufferIndex is sequentially accurate (1 to N)
+                payload["bufferIndex"] = payload.get("bufferIndex", idx)
+                payload["networkStatus"] = "OFFLINE_BUFFER"
+                payload["wasBuffered"] = True
+                if "rawData" in payload and isinstance(payload.get("rawData"), dict):
+                    payload["rawData"]["bufferIndex"] = payload["bufferIndex"]
+                    payload["rawData"]["networkStatus"] = "OFFLINE_BUFFER"
+                    payload["rawData"]["wasBuffered"] = True
+                ok = await transmit_payload(payload)
+                if ok:
+                    success_count += 1
+                    with get_db_connection() as conn:
+                        conn.execute("DELETE FROM offline_buffer WHERE id = ?", (row["id"],))
+                        conn.commit()
+                    # Dynamically update session buffer count in real-time as each packet flushes
+                    sess = get_session(hive_code)
+                    sess["buffer_count"] = get_offline_buffer_count(hive_code)
+                    save_session_db(sess)
+                else:
+                    failed_count += 1
+                    break
+            except Exception as e:
+                print(f"⚠️ Error flushing buffered packet {row['id']}: {e}")
                 failed_count += 1
                 break
-        except Exception as e:
-            print(f"⚠️ Error flushing buffered packet {row['id']}: {e}")
-            failed_count += 1
-            break
 
-    return success_count, failed_count
+        sess = get_session(hive_code)
+        sess["buffer_count"] = get_offline_buffer_count(hive_code)
+        save_session_db(sess)
+        return success_count, failed_count
+
 
 def save_session_db(sess: Dict[str, Any]):
     with get_db_connection() as conn:
@@ -478,6 +520,15 @@ async def background_loop():
                             if buf_cnt > 0:
                                 flushed, failed = await flush_offline_buffer(hive_code)
                                 print(f"🔄 [BUFFER SYNC] {hive_code} reconnected -> Synced {flushed} backlog packets to cloud.")
+
+                            # Live packet transmission: Buffer index is 0 and status is ONLINE
+                            payload["bufferIndex"] = 0
+                            payload["networkStatus"] = "ONLINE"
+                            payload["wasBuffered"] = False
+                            if "rawData" in payload and isinstance(payload.get("rawData"), dict):
+                                payload["rawData"]["bufferIndex"] = 0
+                                payload["rawData"]["networkStatus"] = "ONLINE"
+                                payload["rawData"]["wasBuffered"] = False
 
                             success = await transmit_payload(payload)
                             sess["buffer_count"] = get_offline_buffer_count(hive_code)
@@ -863,10 +914,6 @@ async def toggle_network_connectivity(
         async with lock:
             sess = get_session(code)
             sess["network_connected"] = connected
-            if connected:
-                # Immediate flush of offline backlog on reconnection!
-                flushed, failed = await flush_offline_buffer(code)
-                flushed_total += flushed
             sess["buffer_count"] = get_offline_buffer_count(code)
             save_session_db(sess)
             results[code] = {
@@ -874,11 +921,15 @@ async def toggle_network_connectivity(
                 "bufferCount": sess["buffer_count"]
             }
 
+        # If reconnected and edge buffer has pending packets, launch background task
+        # so HTTP endpoint returns immediately (<50ms) without triggering Next.js 4-9s timeouts
+        if connected and get_offline_buffer_count(code) > 0:
+            asyncio.create_task(flush_offline_buffer(code))
+
     return {
         "success": True,
         "action": "network_toggle",
         "connected": connected,
-        "flushedPackets": flushed_total,
         "affectedHives": results,
         "message": f"WiFi/LoRa {'connected' if connected else 'disconnected'} for {target_code}."
     }
@@ -888,23 +939,45 @@ async def sync_buffer_now(
     req: ToggleRequest,
     _: None = Depends(verify_authorization)
 ):
-    """Manually forces immediate synchronization of all cached offline buffer readings."""
+    """Manually forces background synchronization of all cached offline buffer readings."""
     target_code = req.hiveCode.strip()
-    lock = get_hive_lock(target_code)
-    async with lock:
-        flushed, failed = await flush_offline_buffer(target_code)
-        remaining = get_offline_buffer_count(target_code)
-        sess = get_session(target_code)
-        sess["buffer_count"] = remaining
-        save_session_db(sess)
+    remaining = get_offline_buffer_count(target_code)
+    if remaining > 0:
+        asyncio.create_task(flush_offline_buffer(target_code))
 
     return {
         "success": True,
         "hiveCode": target_code,
-        "flushed": flushed,
-        "failed": failed,
-        "remainingBuffer": remaining,
-        "message": f"Synchronized {flushed} buffered telemetry packets with cloud."
+        "queued": remaining,
+        "message": f"Background synchronization triggered for {remaining} buffered telemetry packets."
+    }
+
+@app.post("/api/simulator/hive/reset")
+async def reset_hive_state(
+    req: ControlRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Cleans up in-memory twin, SQLite twin row, and offline buffer for a hive when readings are wiped."""
+    target_code = req.hiveCode.strip()
+    lock = get_hive_lock(target_code)
+    async with lock:
+        active_twins.pop(target_code, None)
+        with get_db_connection() as conn:
+            conn.execute("DELETE FROM twins WHERE hive_code = ?", (target_code,))
+            conn.execute("DELETE FROM offline_buffer WHERE hive_code = ?", (target_code,))
+            conn.commit()
+        sess = get_session(target_code)
+        sess["buffer_count"] = 0
+        sess["total_readings_sent"] = 0
+        sess["desired_state"] = "STOPPED"
+        sess["runtime_state"] = "STOPPED"
+        sess["is_active"] = False
+        sess["iot_device_enabled"] = False
+        save_session_db(sess)
+    return {
+        "success": True,
+        "hiveCode": target_code,
+        "message": f"Reset twin state, stopped device, and cleared buffer for {target_code}."
     }
 
 if __name__ == "__main__":

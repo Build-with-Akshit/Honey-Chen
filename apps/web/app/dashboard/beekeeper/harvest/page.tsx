@@ -524,31 +524,8 @@ export default function BeekeeperHarvestPage() {
       {/* ── ON-SCREEN INTERACTIVE DASHBOARD VIEW (Suppressed during print when batch is created) ── */}
       <div className={`${createdBatch ? "print:hidden" : ""} space-y-6`}>
         {/* ── 1. Hero / Header Card (Clean SVG Icons, No Emojis) ── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-200/80 shadow-sm">
-        {/* Subtle decorative glowing ambient orbs */}
-        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        {/* Subtle decorative Honeycomb SVG lattice pattern */}
-        <svg
-          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
-          fill="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern id="honeycomb-header-harvest" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
-              <path
-                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                fill="none"
-              />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#honeycomb-header-harvest)" />
-        </svg>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/15 via-amber-100/60 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-300 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-900 shadow-2xs shrink-0 mt-0.5">
               <Droplets size={22} className="text-amber-800" />
@@ -571,9 +548,9 @@ export default function BeekeeperHarvestPage() {
             <button
               type="button"
               onClick={() => setShowHowItWorks((prev) => !prev)}
-              className="bg-white/95 hover:bg-white text-gray-800 border border-gray-200 font-bold text-xs py-2 px-3.5 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+              className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <ShieldCheck size={14} className="text-amber-700" />
+              <ShieldCheck size={14} className="text-amber-800" />
               <span>{isHi ? "सुरक्षित रिकॉर्डिंग कैसे काम करती है" : "How secure recording works"}</span>
             </button>
           </div>

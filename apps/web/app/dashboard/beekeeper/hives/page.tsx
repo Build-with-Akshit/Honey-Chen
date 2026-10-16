@@ -453,31 +453,8 @@ export default function BeekeeperHivesPage() {
   return (
     <div className="space-y-6 page-enter">
       {/* ─── Top Header Card ────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-200/80 shadow-sm">
-        {/* Subtle decorative glowing ambient orbs */}
-        <div className="absolute -right-12 -top-12 w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -left-12 -bottom-12 w-64 h-64 bg-orange-400/15 rounded-full blur-3xl pointer-events-none" />
-
-        {/* Subtle decorative Honeycomb SVG lattice pattern */}
-        <svg
-          className="absolute right-0 top-0 bottom-0 h-full w-96 text-amber-800/10 pointer-events-none select-none"
-          fill="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <pattern id="honeycomb-header-hives" width="48" height="84" patternUnits="userSpaceOnUse" patternTransform="scale(0.85)">
-              <path
-                d="M24 0 L48 14 L48 42 L24 56 L0 42 L0 14 Z M24 42 L48 56 L48 84 L24 98 L0 84 L0 56 Z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                fill="none"
-              />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#honeycomb-header-hives)" />
-        </svg>
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
+      <div className="relative overflow-hidden bg-gradient-to-r from-amber-500/15 via-amber-100/60 to-orange-500/10 p-6 md:p-8 rounded-3xl border border-amber-300 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl md:text-3xl font-black text-amber-950 tracking-tight font-[family-name:var(--font-outfit)]">
@@ -491,10 +468,10 @@ export default function BeekeeperHivesPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/dashboard/beekeeper/iot"
-              className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-white text-gray-800 border border-gray-200 font-bold text-xs py-2 px-3.5 rounded-xl shadow-2xs hover:shadow-xs transition-all cursor-pointer"
+              className="bg-white/95 hover:bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs py-2.5 px-4 rounded-xl shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <span>📡</span>
               <span>{isHi ? "लाइव सेंसर मॉनिटर" : "Live Sensor Monitor"}</span>
@@ -503,9 +480,9 @@ export default function BeekeeperHivesPage() {
             <button
               type="button"
               onClick={openRegistrationModal}
-              className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-bold text-xs py-2 px-4 rounded-xl shadow-xs hover:shadow-sm transition-all cursor-pointer active:scale-95"
+              className="btn-primary text-xs font-extrabold py-2.5 px-5 rounded-xl shadow-xs cursor-pointer flex items-center gap-2"
             >
-              <span className="text-sm leading-none font-black">+</span>
+              <span>+</span>
               <span>{isHi ? "नया छत्ता पंजीकृत करें" : "Register New Hive"}</span>
             </button>
           </div>
@@ -898,13 +875,13 @@ export default function BeekeeperHivesPage() {
       ) : (
         <div className="space-y-4">
           {/* Quick Filter Bar & Honey Readiness Status */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-gray-200 shadow-2xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-amber-200/90 shadow-2xs">
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setFilterStatus("all")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${filterStatus === "all"
-                  ? "bg-gray-900 text-white shadow-xs"
+                  ? "bg-amber-600 text-white shadow-xs"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                   }`}
               >
@@ -915,7 +892,7 @@ export default function BeekeeperHivesPage() {
                 onClick={() => setFilterStatus("ready")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${filterStatus === "ready"
                   ? "bg-amber-600 text-white shadow-xs"
-                  : "bg-gray-50 text-gray-700 border border-gray-200 hover:bg-gray-100"
+                  : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
                   }`}
               >
                 <span>🍯</span>
@@ -925,8 +902,8 @@ export default function BeekeeperHivesPage() {
                 type="button"
                 onClick={() => setFilterStatus("maturing")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${filterStatus === "maturing"
-                  ? "bg-gray-900 text-white shadow-xs"
-                  : "bg-gray-50 text-gray-700 border border-gray-200 hover:bg-gray-100"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "bg-blue-50 text-blue-900 border border-blue-200 hover:bg-blue-100"
                   }`}
               >
                 <span>⏳</span>
@@ -1031,11 +1008,11 @@ export default function BeekeeperHivesPage() {
                       )}
 
                       {/* 3. Flower Source + Health % */}
-                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs">
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-amber-50/60 border border-amber-200/60 text-xs">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-base shrink-0">🌸</span>
                           <div className="truncate">
-                            <span className="text-[10px] text-gray-500 block font-bold uppercase leading-none mb-0.5">
+                            <span className="text-[10px] text-amber-900/60 block font-bold uppercase leading-none mb-0.5">
                               {isHi ? "फूल स्रोत" : "Flower Source"}
                             </span>
                             <span className="font-extrabold text-gray-900 truncate block text-xs">
@@ -1060,7 +1037,7 @@ export default function BeekeeperHivesPage() {
                       </div>
 
                       {/* 4. Sensor Readings (Large Numbers, Short Vernacular Labels, Clear Icons) */}
-                      <div className="grid grid-cols-3 divide-x divide-gray-100 bg-gray-50/60 rounded-2xl border border-gray-200 p-3 text-center shadow-2xs">
+                      <div className="grid grid-cols-3 divide-x divide-amber-100 bg-[#fffdfa] rounded-2xl border border-amber-200/70 p-3 text-center shadow-2xs">
                         {/* Temperature */}
                         <div className="px-1" title={isHi ? "तापमान" : "Temperature"}>
                           <div className="flex items-center justify-center gap-1 text-gray-500 mb-1">
@@ -1095,9 +1072,9 @@ export default function BeekeeperHivesPage() {
                               {isHi ? "वजन" : "Weight"}
                             </span>
                           </div>
-                          <div className={`text-base sm:text-lg font-black tracking-tight ${isReady ? "text-amber-800 font-extrabold" : "text-gray-900"
+                          <div className={`text-base sm:text-lg font-black tracking-tight ${isReady ? "text-amber-950 font-extrabold" : "text-gray-900"
                             }`}>
-                            {numWeight.toFixed(1)} <span className="text-xs font-bold text-gray-500">kg</span>
+                            {numWeight.toFixed(1)} <span className="text-xs font-bold text-amber-800">kg</span>
                           </div>
                         </div>
                       </div>
@@ -1109,14 +1086,14 @@ export default function BeekeeperHivesPage() {
                       {isReady ? (
                         <Link
                           href={`/dashboard/beekeeper/harvest?hive=${encodeURIComponent(hive.hiveCode)}`}
-                          className="min-h-[40px] w-full text-xs sm:text-sm font-bold justify-center flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white shadow-xs hover:shadow-sm transition-all active:scale-[0.98] cursor-pointer"
+                          className="btn-primary !min-h-[44px] w-full text-xs sm:text-sm font-black justify-center flex items-center gap-2 rounded-xl text-[#1C1308] shadow-xs hover:shadow-md transition-all active:scale-[0.98] cursor-pointer"
                         >
                           <span className="text-base">🍯</span>
                           <span>{isHi ? "शहद निकालें (तैयार है)" : "Harvest Honey (Ready)"}</span>
                         </Link>
                       ) : (
                         <div
-                          className="w-full min-h-[40px] py-2 px-3 rounded-xl text-xs font-bold text-gray-700 bg-gray-50 border border-gray-200 flex flex-col items-center justify-center gap-1.5 select-none"
+                          className="w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold text-amber-900 bg-amber-50/70 border border-amber-200/80 flex flex-col items-center justify-center gap-1.5 select-none"
                           title={
                             isHi
                               ? `शहद अभी पक रहा है (वर्तमान भार ${numWeight.toFixed(1)} kg — KVIC मानक अनुसार 38.0 kg होने पर निकासी होगी)`
@@ -1132,7 +1109,7 @@ export default function BeekeeperHivesPage() {
                             </span>
                           </div>
                           {/* Mini Progress Bar toward 38 kg */}
-                          <div className="w-full max-w-[200px] h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="w-full max-w-[200px] h-1.5 bg-amber-200/60 rounded-full overflow-hidden">
                             <div
                               className="h-full bg-amber-500 rounded-full transition-all duration-300"
                               style={{
@@ -1147,7 +1124,7 @@ export default function BeekeeperHivesPage() {
                       <div className="grid grid-cols-2 gap-2">
                         <Link
                           href="/dashboard/beekeeper/iot"
-                          className="min-h-[38px] py-2 px-3 rounded-xl text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-2xs hover:border-gray-300 text-center cursor-pointer"
+                          className="min-h-[40px] py-2 px-3 rounded-xl text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-2xs hover:border-gray-300 text-center cursor-pointer"
                         >
                           <span className="text-sm">📡</span>
                           <span>{isHi ? "सेंसर" : "Sensors"}</span>
@@ -1155,7 +1132,7 @@ export default function BeekeeperHivesPage() {
 
                         <Link
                           href={`/dashboard/beekeeper/ai?hive=${encodeURIComponent(hive.hiveCode)}`}
-                          className="min-h-[38px] py-2 px-3 rounded-xl text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 transition-all flex items-center justify-center gap-1.5 shadow-2xs hover:border-gray-300 text-center cursor-pointer"
+                          className="min-h-[40px] py-2 px-3 rounded-xl text-xs font-bold text-amber-950 bg-amber-50/70 hover:bg-amber-100 border border-amber-200/80 transition-all flex items-center justify-center gap-1.5 shadow-2xs text-center cursor-pointer"
                         >
                           <span className="text-sm">🤖</span>
                           <span>{isHi ? "AI से पूछें" : "Ask AI"}</span>

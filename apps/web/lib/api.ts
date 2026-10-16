@@ -291,5 +291,11 @@ export const honeyApi = {
       body: JSON.stringify({ hiveCode }),
     });
   },
+  resetHiveSimulator: async (hiveCode: string) => {
+    return await fetchApi<any>("/iot/simulator/hive-reset", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode }),
+    });
+  },
 };
 

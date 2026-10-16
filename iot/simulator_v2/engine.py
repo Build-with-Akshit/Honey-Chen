@@ -438,7 +438,14 @@ class HiveDigitalTwin:
 
             if ts:
                 dt_obj = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-                self.simulated_time_epoch = dt_obj.timestamp()
+                read_epoch = dt_obj.timestamp()
+                now_epoch = time.time()
+                # If cloud reading timestamp is fresh (within 5 minutes), resume from it;
+                # otherwise, live simulation clock MUST align with current real wall-clock time
+                if abs(now_epoch - read_epoch) <= 300.0:
+                    self.simulated_time_epoch = read_epoch
+                else:
+                    self.simulated_time_epoch = now_epoch
                 self.last_step_time = self.simulated_time_epoch
                 self._last_checkpoint_epoch = self.simulated_time_epoch
 
@@ -459,7 +466,9 @@ class HiveDigitalTwin:
 
         self.ticks += 1
         self.sequence_number += 1
-        self.simulated_time_epoch += dt_seconds
+        now_epoch = time.time()
+        # Enforce that simulated_time_epoch never runs ahead into the future or lags behind real time
+        self.simulated_time_epoch = now_epoch
         self.last_step_time = self.simulated_time_epoch
 
         sim_dt = datetime.fromtimestamp(self.simulated_time_epoch, tz=timezone.utc)
@@ -799,7 +808,13 @@ class HiveDigitalTwin:
     def from_dict(cls, data: Dict[str, Any]) -> "HiveDigitalTwin":
         """Reconstructs digital twin from serialized state with exact deterministic recovery."""
         twin = cls(data["hive_code"], behavior_type=data.get("behavior_type"))
-        twin.simulated_time_epoch = data.get("simulated_time_epoch", time.time())
+        loaded_epoch = data.get("simulated_time_epoch")
+        now_epoch = time.time()
+        # Enforce wall-clock alignment: if loaded_epoch is missing or older than 60s, snap to current real time
+        if not loaded_epoch or loaded_epoch < (now_epoch - 60.0):
+            twin.simulated_time_epoch = now_epoch
+        else:
+            twin.simulated_time_epoch = loaded_epoch
         twin.ticks = data.get("ticks", 0)
         twin.sequence_number = data.get("sequence_number", 0)
         twin.current_temp = data.get("current_temp", twin.current_temp)

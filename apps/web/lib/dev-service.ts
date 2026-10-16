@@ -202,19 +202,46 @@ export async function getEntityList(entityType: string, search?: string, limit?:
     }
 
     case "sensors": {
-      const where: any = {};
-      if (search?.trim()) {
-        const q = search.trim();
-        where.OR = [
-          { hive: { hiveCode: { contains: q, mode: "insensitive" } } },
-        ];
+      const searchTrim = search?.trim();
+      if (searchTrim) {
+        return prisma.$queryRawUnsafe(`
+          SELECT 
+            sr.id,
+            sr.hive_id as "hiveId",
+            sr.temperature::float as "temperature",
+            sr.humidity::float as "humidity",
+            sr.weight::float as "weight",
+            sr.bee_activity::float as "beeActivity",
+            sr.battery::float as "battery",
+            sr.timestamp,
+            COALESCE(sr.buffer_index, 0) as "bufferIndex",
+            COALESCE(sr.network_status, 'ONLINE') as "networkStatus",
+            json_build_object('id', h.id, 'hiveCode', h.hive_code) as "hive"
+          FROM sensor_readings sr
+          LEFT JOIN hives h ON sr.hive_id = h.id
+          WHERE h.hive_code ILIKE $1
+          ORDER BY sr.timestamp DESC
+          LIMIT $2;
+        `, `%${searchTrim}%`, limit);
       }
-      return prisma.sensorReading.findMany({
-        where,
-        take: limit,
-        orderBy: { timestamp: "desc" },
-        include: { hive: { select: { id: true, hiveCode: true } } },
-      });
+      return prisma.$queryRawUnsafe(`
+        SELECT 
+          sr.id,
+          sr.hive_id as "hiveId",
+          sr.temperature::float as "temperature",
+          sr.humidity::float as "humidity",
+          sr.weight::float as "weight",
+          sr.bee_activity::float as "beeActivity",
+          sr.battery::float as "battery",
+          sr.timestamp,
+          COALESCE(sr.buffer_index, 0) as "bufferIndex",
+          COALESCE(sr.network_status, 'ONLINE') as "networkStatus",
+          json_build_object('id', h.id, 'hiveCode', h.hive_code) as "hive"
+        FROM sensor_readings sr
+        LEFT JOIN hives h ON sr.hive_id = h.id
+        ORDER BY sr.timestamp DESC
+        LIMIT $1;
+      `, limit);
     }
 
     case "ai": {
