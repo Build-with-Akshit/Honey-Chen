@@ -936,11 +936,20 @@ async def toggle_network_connectivity(
         async with lock:
             sess = get_session(code)
             sess["network_connected"] = connected
+            if connected and sess.get("iot_device_enabled", True) and sess.get("hive_biological_active", True):
+                sess["desired_state"] = "RUNNING"
+                sess["runtime_state"] = "RUNNING"
+                sess["is_active"] = True
+            elif not connected:
+                sess["runtime_state"] = "BUFFERING_OFFLINE"
+
             sess["buffer_count"] = get_offline_buffer_count(code)
             save_session_db(sess)
             results[code] = {
                 "connected": connected,
-                "bufferCount": sess["buffer_count"]
+                "bufferCount": sess["buffer_count"],
+                "status": sess.get("runtime_state", "RUNNING" if connected else "BUFFERING_OFFLINE"),
+                "active": bool(sess.get("is_active", connected))
             }
 
         # If reconnected and edge buffer has pending packets, launch background task

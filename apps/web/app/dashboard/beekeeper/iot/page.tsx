@@ -554,6 +554,12 @@ export default function BeekeeperIoTPage() {
         if (detail.networkConnected !== undefined) {
           setNetworkConnected(Boolean(detail.networkConnected));
         }
+        if (detail.simActive !== undefined) {
+          setSimActive(Boolean(detail.simActive));
+        }
+        if (detail.status !== undefined) {
+          setSimStatus(detail.status);
+        }
         if (detail.bufferCount !== undefined) {
           setBufferCount(Number(detail.bufferCount));
         }
@@ -579,6 +585,8 @@ export default function BeekeeperIoTPage() {
         await honeyApi.stopSimulator(selectedHiveCode);
         setSimActive(false);
         setSimStatus("STOPPED");
+        setNetworkConnected(false);
+        setBufferCount(0);
         setTimeout(() => {
           loadTelemetry(selectedHiveCode, timeRange);
         }, 600);
@@ -587,10 +595,10 @@ export default function BeekeeperIoTPage() {
         if (res && res.success !== false) {
           setSimActive(true);
           setSimStatus("RUNNING");
+          setNetworkConnected(true);
           setLatestSource("DIGITAL_TWIN_SIMULATOR");
-          setTimeout(() => {
-            loadTelemetry(selectedHiveCode, timeRange);
-          }, 1000);
+          setBufferCount(0);
+          loadTelemetry(selectedHiveCode, timeRange, true);
         } else {
           throw new Error(res?.error || res?.message || "Failed to start simulator.");
         }
@@ -607,9 +615,15 @@ export default function BeekeeperIoTPage() {
     if (!selectedHiveCode) return;
     const nextConnected = !networkConnected;
 
-    // 1. Instant 0ms Optimistic UI update
+    // 1. Instant 0ms Optimistic UI update - sync both network & sim state
     setNetworkConnected(nextConnected);
-    if (!nextConnected) {
+    if (nextConnected) {
+      setSimActive(true);
+      setSimStatus("RUNNING");
+      setLatestSource("DIGITAL_TWIN_SIMULATOR");
+      setBufferCount(0);
+    } else {
+      setSimStatus("BUFFERING_OFFLINE");
       setSyncSuccessToast(
         isHi
           ? "वाइफ़ाई डिस्कनेक्टेड। डेटा अब लोकल एज बफ़र में सुरक्षित होगा।"
@@ -623,11 +637,24 @@ export default function BeekeeperIoTPage() {
       try {
         localStorage.setItem(
           "honeychain:sim_sync",
-          JSON.stringify({ hiveCode: selectedHiveCode, networkConnected: nextConnected, t: Date.now() })
+          JSON.stringify({
+            hiveCode: selectedHiveCode,
+            networkConnected: nextConnected,
+            simActive: nextConnected,
+            status: nextConnected ? "RUNNING" : "BUFFERING_OFFLINE",
+            bufferCount: nextConnected ? 0 : bufferCount,
+            t: Date.now(),
+          })
         );
         window.dispatchEvent(
           new CustomEvent("honeychain:simulator-sync", {
-            detail: { hiveCode: selectedHiveCode, networkConnected: nextConnected },
+            detail: {
+              hiveCode: selectedHiveCode,
+              networkConnected: nextConnected,
+              simActive: nextConnected,
+              status: nextConnected ? "RUNNING" : "BUFFERING_OFFLINE",
+              bufferCount: nextConnected ? 0 : bufferCount,
+            },
           })
         );
       } catch (err) {}
@@ -640,6 +667,10 @@ export default function BeekeeperIoTPage() {
       if (res?.success) {
         if (nextConnected) {
           const flushed = res.flushedPackets || 0;
+          setNetworkConnected(true);
+          setSimActive(true);
+          setSimStatus("RUNNING");
+          setLatestSource("DIGITAL_TWIN_SIMULATOR");
           setBufferCount(0);
           setSyncSuccessToast(
             flushed > 0
@@ -651,20 +682,28 @@ export default function BeekeeperIoTPage() {
               : "WiFi Connected! Live telemetry streaming resumed."
           );
           setTimeout(() => setSyncSuccessToast(null), 5000);
-          setTimeout(() => {
-            loadTelemetry(selectedHiveCode, timeRange);
-          }, 800);
+          loadTelemetry(selectedHiveCode, timeRange, true);
         } else {
+          setNetworkConnected(false);
+          setSimStatus("BUFFERING_OFFLINE");
           const newCount = res.affectedHives?.[selectedHiveCode]?.bufferCount ?? 0;
           setBufferCount(newCount);
         }
       } else {
         // Rollback on failure
         setNetworkConnected(!nextConnected);
+        if (nextConnected) {
+          setSimActive(false);
+          setSimStatus("STOPPED");
+        }
         throw new Error(res?.error || "Failed to toggle WiFi network.");
       }
     } catch (err: any) {
       setNetworkConnected(!nextConnected);
+      if (nextConnected) {
+        setSimActive(false);
+        setSimStatus("STOPPED");
+      }
       setSimError(err.message || "Failed to communicate with device network controller.");
     } finally {
       setSimLoading(false);
