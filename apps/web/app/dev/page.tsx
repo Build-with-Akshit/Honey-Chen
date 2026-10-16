@@ -159,45 +159,91 @@ export default function DevControlCenter() {
   }, [isUnlocked, activeTab]);
 
   const handleToggleHiveBiology = async (hiveCode: string, active: boolean) => {
+    // 1. Instant optimistic state update (0ms response)
+    setFleetStatus((prev) => {
+      const next: Record<string, any> = { ...prev };
+      if (hiveCode === "ALL") {
+        Object.keys(next).forEach((c) => {
+          next[c] = { ...next[c], hiveBiologicalActive: active };
+        });
+        items.forEach((it) => {
+          const c = it.hive?.hiveCode || it.hiveCode;
+          if (c) next[c] = { ...(next[c] || {}), hiveCode: c, hiveBiologicalActive: active };
+        });
+      } else {
+        next[hiveCode] = { ...(next[hiveCode] || {}), hiveCode, hiveBiologicalActive: active };
+      }
+      return next;
+    });
+
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "honeychain:sim_sync",
+          JSON.stringify({ hiveCode, hiveBiologicalActive: active, t: Date.now() })
+        );
+        window.dispatchEvent(
+          new CustomEvent("honeychain:simulator-sync", {
+            detail: { hiveCode, hiveBiologicalActive: active },
+          })
+        );
+      } catch (err) {}
+    }
+
     setTogglingHive(hiveCode);
     try {
       const res = await honeyApi.toggleHiveBiology(hiveCode, active);
       if (res?.success) {
         setStatusMessage({
           type: "success",
-          text: `Hive ${hiveCode} biological state: ${active ? "Colony Active" : "Colony Paused"}.`,
+          text: `Biological simulation for ${hiveCode}: ${active ? "Active (Living Colony)" : "Biology Paused"}.`,
         });
-        if (hiveCode === "ALL") {
-          setFleetStatus((prev) => {
-            const next: Record<string, any> = { ...prev };
-            Object.keys(next).forEach((c) => {
-              next[c] = { ...next[c], hiveBiologicalActive: active };
-            });
-            items.forEach((it) => {
-              const c = it.hive?.hiveCode || it.hiveCode;
-              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, hiveBiologicalActive: active };
-            });
-            return next;
-          });
-        } else {
-          setFleetStatus((prev) => ({
-            ...prev,
-            [hiveCode]: { ...(prev[hiveCode] || {}), hiveBiologicalActive: active },
-          }));
-        }
-        const fleetRes = await honeyApi.getSimulatorFleetStatus();
-        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {
         setStatusMessage({ type: "error", text: res?.error || "Failed to toggle hive biology." });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       }
     } catch (e: any) {
       setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+      const fleetRes = await honeyApi.getSimulatorFleetStatus();
+      if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
     } finally {
       setTogglingHive(null);
     }
   };
 
   const handleToggleIotDevice = async (hiveCode: string, enabled: boolean) => {
+    // 1. Instant optimistic state update (0ms response)
+    setFleetStatus((prev) => {
+      const next: Record<string, any> = { ...prev };
+      if (hiveCode === "ALL") {
+        Object.keys(next).forEach((c) => {
+          next[c] = { ...next[c], iotDeviceEnabled: enabled };
+        });
+        items.forEach((it) => {
+          const c = it.hive?.hiveCode || it.hiveCode;
+          if (c) next[c] = { ...(next[c] || {}), hiveCode: c, iotDeviceEnabled: enabled };
+        });
+      } else {
+        next[hiveCode] = { ...(next[hiveCode] || {}), hiveCode, iotDeviceEnabled: enabled };
+      }
+      return next;
+    });
+
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "honeychain:sim_sync",
+          JSON.stringify({ hiveCode, iotDeviceEnabled: enabled, t: Date.now() })
+        );
+        window.dispatchEvent(
+          new CustomEvent("honeychain:simulator-sync", {
+            detail: { hiveCode, iotDeviceEnabled: enabled },
+          })
+        );
+      } catch (err) {}
+    }
+
     setTogglingIot(hiveCode);
     try {
       const res = await honeyApi.toggleIotDevice(hiveCode, enabled);
@@ -206,37 +252,52 @@ export default function DevControlCenter() {
           type: "success",
           text: `Virtual IoT device for ${hiveCode}: ${enabled ? "Hardware Active (Sensing)" : "Power Disabled"}.`,
         });
-        if (hiveCode === "ALL") {
-          setFleetStatus((prev) => {
-            const next: Record<string, any> = { ...prev };
-            Object.keys(next).forEach((c) => {
-              next[c] = { ...next[c], iotDeviceEnabled: enabled };
-            });
-            items.forEach((it) => {
-              const c = it.hive?.hiveCode || it.hiveCode;
-              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, iotDeviceEnabled: enabled };
-            });
-            return next;
-          });
-        } else {
-          setFleetStatus((prev) => ({
-            ...prev,
-            [hiveCode]: { ...(prev[hiveCode] || {}), iotDeviceEnabled: enabled },
-          }));
-        }
-        const fleetRes = await honeyApi.getSimulatorFleetStatus();
-        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {
         setStatusMessage({ type: "error", text: res?.error || "Failed to toggle IoT hardware." });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       }
     } catch (e: any) {
       setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+      const fleetRes = await honeyApi.getSimulatorFleetStatus();
+      if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
     } finally {
       setTogglingIot(null);
     }
   };
 
   const handleToggleNetwork = async (hiveCode: string, connected: boolean) => {
+    // 1. Instant optimistic state update (0ms response)
+    setFleetStatus((prev) => {
+      const next: Record<string, any> = { ...prev };
+      if (hiveCode === "ALL") {
+        Object.keys(next).forEach((c) => {
+          next[c] = { ...next[c], networkConnected: connected };
+        });
+        items.forEach((it) => {
+          const c = it.hive?.hiveCode || it.hiveCode;
+          if (c) next[c] = { ...(next[c] || {}), hiveCode: c, networkConnected: connected };
+        });
+      } else {
+        next[hiveCode] = { ...(next[hiveCode] || {}), hiveCode, networkConnected: connected };
+      }
+      return next;
+    });
+
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "honeychain:sim_sync",
+          JSON.stringify({ hiveCode, networkConnected: connected, t: Date.now() })
+        );
+        window.dispatchEvent(
+          new CustomEvent("honeychain:simulator-sync", {
+            detail: { hiveCode, networkConnected: connected },
+          })
+        );
+      } catch (err) {}
+    }
+
     setTogglingNet(hiveCode);
     try {
       const res = await honeyApi.toggleNetwork(hiveCode, connected);
@@ -245,31 +306,15 @@ export default function DevControlCenter() {
           type: "success",
           text: `Hive ${hiveCode} WiFi link: ${connected ? "Connected (Live Sync)" : "Disconnected (Edge Buffer Mode)"}.`,
         });
-        if (hiveCode === "ALL") {
-          setFleetStatus((prev) => {
-            const next: Record<string, any> = { ...prev };
-            Object.keys(next).forEach((c) => {
-              next[c] = { ...next[c], networkConnected: connected };
-            });
-            items.forEach((it) => {
-              const c = it.hive?.hiveCode || it.hiveCode;
-              if (c) next[c] = { ...(next[c] || {}), hiveCode: c, networkConnected: connected };
-            });
-            return next;
-          });
-        } else {
-          setFleetStatus((prev) => ({
-            ...prev,
-            [hiveCode]: { ...(prev[hiveCode] || {}), networkConnected: connected },
-          }));
-        }
-        const fleetRes = await honeyApi.getSimulatorFleetStatus();
-        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       } else {
         setStatusMessage({ type: "error", text: res?.error || "Failed to toggle network link." });
+        const fleetRes = await honeyApi.getSimulatorFleetStatus();
+        if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
       }
     } catch (e: any) {
       setStatusMessage({ type: "error", text: e.message || "Failed to contact simulator." });
+      const fleetRes = await honeyApi.getSimulatorFleetStatus();
+      if (fleetRes?.hives) setFleetStatus(fleetRes.hives);
     } finally {
       setTogglingNet(null);
     }
@@ -838,9 +883,14 @@ export default function DevControlCenter() {
     setBulkActing(true);
     setBulkActionType("delete");
     try {
-      const idsParam = Array.from(selectedIds).join(",");
-      const res = await fetch(`/api/dev/entities?entity=${activeTab}&ids=${encodeURIComponent(idsParam)}`, {
+      const idList = Array.from(selectedIds);
+      const res = await fetch(`/api/dev/entities`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity: activeTab,
+          ids: idList,
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -1859,6 +1909,8 @@ export default function DevControlCenter() {
                                 togglingHive,
                                 togglingIot,
                                 togglingNet,
+                                onToggleHiveBiology: handleToggleHiveBiology,
+                                onToggleIotDevice: handleToggleIotDevice,
                                 onToggleNetwork: handleToggleNetwork,
                                 onSelectGroup: (groupKey: string) => {
                                   const group = entityGroups.find((g) => g.label === groupKey);

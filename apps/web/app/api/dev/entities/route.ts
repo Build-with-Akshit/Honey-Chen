@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
 import { requireDevAdmin } from "@/lib/dev-guard";
 import { encrypt } from "@/lib/auth";
 import {
@@ -105,19 +106,31 @@ export async function DELETE(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const entity = searchParams.get("entity");
-    const id = searchParams.get("id");
-    const ids = searchParams.get("ids");
+    const body = await request.json().catch(() => null);
+
+    const entity = searchParams.get("entity") || body?.entity;
+    const id = searchParams.get("id") || body?.id;
+    const ids = searchParams.get("ids") || (Array.isArray(body?.ids) ? body.ids.join(",") : body?.ids);
 
     if (!entity || (!id && !ids)) {
       return NextResponse.json(
-        { success: false, error: "Entity and id or ids query parameters required." },
+        { success: false, error: "Entity and id or ids required." },
         { status: 400 }
       );
     }
 
     if (ids) {
-      const idList = ids.split(",").map((s) => s.trim()).filter(Boolean);
+      const idList = String(ids).split(",").map((s) => s.trim()).filter(Boolean);
+
+      // High-performance single-query batch delete for sensor readings
+      if (entity === "sensors") {
+        const numIds = idList.map(Number).filter((n) => !isNaN(n));
+        const res = await prisma.sensorReading.deleteMany({
+          where: { id: { in: numIds } },
+        });
+        return NextResponse.json({ success: true, entity, count: res.count });
+      }
+
       const deletedList = [];
       for (const recId of idList) {
         const result = await deleteEntityRecord(entity, recId);

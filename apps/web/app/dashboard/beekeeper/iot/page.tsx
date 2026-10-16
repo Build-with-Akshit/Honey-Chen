@@ -33,6 +33,7 @@ import {
   WifiOff,
   CheckCircle2,
   Power,
+  PowerOff,
 } from "lucide-react";
 
 interface TelemetryPoint {
@@ -501,7 +502,7 @@ export default function BeekeeperIoTPage() {
   const lastKnownReadingIdRef = useRef<number | null>(null);
   const packetContainerRef = useRef<HTMLDivElement>(null);
 
-  // Check simulator status on active hive change and periodically (every 3.5s)
+  // Check simulator status on active hive change, periodically (every 3.5s), and on instant cross-tab events
   useEffect(() => {
     if (!selectedHiveCode) return;
     const checkStatus = () => {
@@ -528,7 +529,37 @@ export default function BeekeeperIoTPage() {
     };
     checkStatus();
     const interval = setInterval(checkStatus, 3500);
-    return () => clearInterval(interval);
+
+    // Instant 0ms Cross-Tab Sync via storage & custom window events
+    const handleSyncEvent = (e: any) => {
+      let detail = e.detail;
+      if (!detail && e.key === "honeychain:sim_sync" && e.newValue) {
+        try {
+          detail = JSON.parse(e.newValue);
+        } catch (err) {}
+      }
+      if (!detail) return;
+      if (detail.hiveCode === "ALL" || detail.hiveCode === selectedHiveCode) {
+        if (detail.iotDeviceEnabled !== undefined) {
+          setIotDeviceEnabled(Boolean(detail.iotDeviceEnabled));
+        }
+        if (detail.networkConnected !== undefined) {
+          setNetworkConnected(Boolean(detail.networkConnected));
+        }
+        if (detail.bufferCount !== undefined) {
+          setBufferCount(Number(detail.bufferCount));
+        }
+      }
+    };
+
+    window.addEventListener("honeychain:simulator-sync", handleSyncEvent);
+    window.addEventListener("storage", handleSyncEvent);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("honeychain:simulator-sync", handleSyncEvent);
+      window.removeEventListener("storage", handleSyncEvent);
+    };
   }, [selectedHiveCode]);
 
   const handleToggleSimulator = async () => {
@@ -566,13 +597,39 @@ export default function BeekeeperIoTPage() {
 
   const handleToggleNetwork = async () => {
     if (!selectedHiveCode) return;
+    const nextConnected = !networkConnected;
+
+    // 1. Instant 0ms Optimistic UI update
+    setNetworkConnected(nextConnected);
+    if (!nextConnected) {
+      setSyncSuccessToast(
+        isHi
+          ? "वाइफ़ाई डिस्कनेक्टेड। डेटा अब लोकल एज बफ़र में सुरक्षित होगा।"
+          : "WiFi Disconnected. Telemetry is now safely cached in local edge buffer."
+      );
+      setTimeout(() => setSyncSuccessToast(null), 4000);
+    }
+
+    // 2. Broadcast across tabs immediately
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "honeychain:sim_sync",
+          JSON.stringify({ hiveCode: selectedHiveCode, networkConnected: nextConnected, t: Date.now() })
+        );
+        window.dispatchEvent(
+          new CustomEvent("honeychain:simulator-sync", {
+            detail: { hiveCode: selectedHiveCode, networkConnected: nextConnected },
+          })
+        );
+      } catch (err) {}
+    }
+
     setSimLoading(true);
     setSimError(null);
     try {
-      const nextConnected = !networkConnected;
       const res = await honeyApi.toggleNetwork(selectedHiveCode, nextConnected);
       if (res?.success) {
-        setNetworkConnected(nextConnected);
         if (nextConnected) {
           const flushed = res.flushedPackets || 0;
           setBufferCount(0);
@@ -589,18 +646,14 @@ export default function BeekeeperIoTPage() {
           setTimeout(() => {
             loadTelemetry(selectedHiveCode, timeRange);
           }, 800);
-        } else {
-          setSyncSuccessToast(
-            isHi
-              ? "वाइफ़ाई डिस्कनेक्टेड। डेटा अब लोकल एज बफ़र में सुरक्षित होगा।"
-              : "WiFi Disconnected. Telemetry is now safely cached in local edge buffer."
-          );
-          setTimeout(() => setSyncSuccessToast(null), 4000);
         }
       } else {
+        // Rollback on failure
+        setNetworkConnected(!nextConnected);
         throw new Error(res?.error || "Failed to toggle WiFi network.");
       }
     } catch (err: any) {
+      setNetworkConnected(!nextConnected);
       setSimError(err.message || "Failed to communicate with device network controller.");
     } finally {
       setSimLoading(false);
@@ -609,24 +662,48 @@ export default function BeekeeperIoTPage() {
 
   const handleToggleHardware = async () => {
     if (!selectedHiveCode) return;
+    const nextState = !iotDeviceEnabled;
+
+    // 1. Instant 0ms Optimistic UI update
+    setIotDeviceEnabled(nextState);
+    if (nextState) {
+      setNetworkConnected(true);
+      setSyncSuccessToast(isHi ? "हार्डवेयर पावर ऑन हुआ!" : "IoT Hardware power enabled!");
+    } else {
+      setSyncSuccessToast(isHi ? "हार्डवेयर पावर बंद हुआ।" : "IoT Hardware power disabled.");
+    }
+    setTimeout(() => setSyncSuccessToast(null), 3500);
+
+    // 2. Broadcast across tabs immediately
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(
+          "honeychain:sim_sync",
+          JSON.stringify({ hiveCode: selectedHiveCode, iotDeviceEnabled: nextState, t: Date.now() })
+        );
+        window.dispatchEvent(
+          new CustomEvent("honeychain:simulator-sync", {
+            detail: { hiveCode: selectedHiveCode, iotDeviceEnabled: nextState },
+          })
+        );
+      } catch (err) {}
+    }
+
     setSimLoading(true);
     setSimError(null);
     try {
-      if (!iotDeviceEnabled) {
-        const res = await honeyApi.toggleIotDevice(selectedHiveCode, true);
-        if (res?.success) {
-          setIotDeviceEnabled(true);
-          setNetworkConnected(true);
-          setSyncSuccessToast(isHi ? "हार्डवेयर पावर ऑन हुआ!" : "IoT Hardware power enabled!");
-          setTimeout(() => setSyncSuccessToast(null), 3500);
+      const res = await honeyApi.toggleIotDevice(selectedHiveCode, nextState);
+      if (res?.success) {
+        if (nextState) {
           setTimeout(() => loadTelemetry(selectedHiveCode, timeRange, true), 500);
-        } else {
-          throw new Error(res?.error || "Failed to turn on IoT hardware.");
         }
       } else {
-        await handleToggleNetwork();
+        // Rollback on failure
+        setIotDeviceEnabled(!nextState);
+        throw new Error(res?.error || "Failed to toggle IoT hardware power.");
       }
     } catch (err: any) {
+      setIotDeviceEnabled(!nextState);
       setSimError(err.message || "Failed to communicate with device.");
     } finally {
       setSimLoading(false);
@@ -1218,18 +1295,22 @@ export default function BeekeeperIoTPage() {
 
           {/* Right: Uplink Status Toggle + Manual Sync + Hive Selector */}
           <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
-            {/* Professional IoT Uplink / Rural Edge Buffer Simulation Toggle */}
+            {/* Professional IoT Hardware Power & Rural Edge Buffer Simulation Toggle */}
             <button
               type="button"
-              onClick={handleToggleNetwork}
+              onClick={!iotDeviceEnabled ? handleToggleHardware : handleToggleNetwork}
               disabled={simLoading}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none ${
-                networkConnected
+                !iotDeviceEnabled
+                  ? "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200"
+                  : networkConnected
                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
                   : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
               } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
               title={
-                networkConnected
+                !iotDeviceEnabled
+                  ? (isHi ? "हार्डवेयर पावर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Power Disabled • Click to Power ON")
+                  : networkConnected
                   ? (isHi ? "अपलिंक सक्रिय है • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Uplink Online • Click to simulate rural offline buffering")
                   : (isHi ? "ग्रामीण मोड सक्रिय • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Rural Mode • Click to reconnect and flush edge buffer to cloud")
               }
@@ -1238,6 +1319,11 @@ export default function BeekeeperIoTPage() {
                 <>
                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
                   <span>{isHi ? "सिंक हो रहा है..." : "Syncing..."}</span>
+                </>
+              ) : !iotDeviceEnabled ? (
+                <>
+                  <PowerOff size={13} className="text-stone-500" />
+                  <span>{isHi ? "पावर बंद (डिवाइस निष्क्रिय)" : "Power Disabled"}</span>
                 </>
               ) : networkConnected ? (
                 <>
