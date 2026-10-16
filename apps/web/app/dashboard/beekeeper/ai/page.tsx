@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { honeyApi } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
@@ -79,6 +79,13 @@ export default function BeekeeperAIPage() {
     return "";
   });
 
+  const selectedHiveRef = useRef<string>(selectedHive);
+  useEffect(() => {
+    selectedHiveRef.current = selectedHive;
+  }, [selectedHive]);
+
+  const activeAiRequestIdRef = useRef<number>(0);
+
   const [aiData, setAiData] = useState<any>(() => {
     if (typeof window !== "undefined") {
       const active = localStorage.getItem("honeychain_active_hive");
@@ -98,31 +105,34 @@ export default function BeekeeperAIPage() {
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const { isSpeaking: globalIsSpeaking, toggleSpeech: globalToggleSpeech } = useBeekeeperAudio();
 
-
-
   // ─── Fetch AI Telemetry & Real-Time Synchronization ─────────────────
   const fetchAI = async (hiveCode: string) => {
     if (!hiveCode) return;
+    const reqId = ++activeAiRequestIdRef.current;
     setLoading(true);
     try {
       const res = await honeyApi.getHiveAI(hiveCode);
-      if (res && (res.health_score !== undefined || res.healthScore !== undefined)) {
-        setAiData(res);
-        if (typeof window !== "undefined") {
-          localStorage.setItem(`honeychain_ai_cache_${hiveCode}`, JSON.stringify(res));
+      if (reqId === activeAiRequestIdRef.current && selectedHiveRef.current === hiveCode) {
+        if (res && (res.health_score !== undefined || res.healthScore !== undefined)) {
+          setAiData(res);
+          if (typeof window !== "undefined") {
+            localStorage.setItem(`honeychain_ai_cache_${hiveCode}`, JSON.stringify(res));
+          }
+          return;
         }
-        return;
       }
     } catch (err) {
       console.warn("[AI Advisor] Primary AI route error, checking IoT telemetry fallback:", err);
     } finally {
-      setLoading(false);
+      if (reqId === activeAiRequestIdRef.current && selectedHiveRef.current === hiveCode) {
+        setLoading(false);
+      }
     }
 
     // Telemetry Fallback: If AI endpoint had network issue, sync with real sensor readings
     try {
       const iotRes = await honeyApi.getHiveTelemetry(hiveCode, 10);
-      if (iotRes && Array.isArray(iotRes.readings) && iotRes.readings.length > 0) {
+      if (reqId === activeAiRequestIdRef.current && selectedHiveRef.current === hiveCode) {
         const r = iotRes.readings[iotRes.readings.length - 1];
         const prev = iotRes.readings.length > 1 ? iotRes.readings[iotRes.readings.length - 2] : null;
         const temp = Number(Number(r.temperature || 35.0).toFixed(1));
@@ -185,6 +195,7 @@ export default function BeekeeperAIPage() {
   };
 
   const handleHiveChange = (hiveCode: string) => {
+    selectedHiveRef.current = hiveCode;
     setSelectedHive(hiveCode);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", hiveCode);

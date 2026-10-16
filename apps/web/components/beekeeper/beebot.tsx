@@ -142,6 +142,13 @@ export default function BeeBot({
     return "";
   });
 
+  const selectedHiveRef = useRef<string>(selectedHive);
+  useEffect(() => {
+    selectedHiveRef.current = selectedHive;
+  }, [selectedHive]);
+
+  const activeTelemetryRequestIdRef = useRef<number>(0);
+
   const [telemetryContext, setTelemetryContext] = useState<any>(null);
 
   // ─── Floating Draggable Chat Bubble & Modal State ─────────────────────
@@ -230,9 +237,10 @@ export default function BeeBot({
   // ─── Fetch Hives & Telemetry for context ──────────────────────────────
   const fetchTelemetry = async (hiveCode: string) => {
     if (!hiveCode) return;
+    const reqId = ++activeTelemetryRequestIdRef.current;
     try {
       const res = await honeyApi.getHiveAI(hiveCode);
-      if (res) {
+      if (reqId === activeTelemetryRequestIdRef.current && selectedHiveRef.current === hiveCode && res) {
         setTelemetryContext(res);
         return;
       }
@@ -240,7 +248,7 @@ export default function BeeBot({
 
     try {
       const iotRes = await honeyApi.getHiveTelemetry(hiveCode, 5);
-      if (iotRes && Array.isArray(iotRes.readings) && iotRes.readings.length > 0) {
+      if (reqId === activeTelemetryRequestIdRef.current && selectedHiveRef.current === hiveCode && iotRes && Array.isArray(iotRes.readings) && iotRes.readings.length > 0) {
         const r = iotRes.readings[iotRes.readings.length - 1];
         setTelemetryContext({
           sensor_data: {
@@ -326,6 +334,7 @@ export default function BeeBot({
   }, [selectedHive]);
 
   const handleHiveChange = (hiveCode: string) => {
+    selectedHiveRef.current = hiveCode;
     setSelectedHive(hiveCode);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", hiveCode);

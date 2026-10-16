@@ -21,7 +21,6 @@ import {
   Activity,
   Battery,
   Radio,
-  RotateCcw,
   Cpu,
   ChevronDown,
   ChevronUp,
@@ -422,6 +421,14 @@ export default function BeekeeperIoTPage() {
     return "";
   });
 
+  const selectedHiveCodeRef = useRef<string>(selectedHiveCode);
+  useEffect(() => {
+    selectedHiveCodeRef.current = selectedHiveCode;
+  }, [selectedHiveCode]);
+
+  const activeTelemetryRequestIdRef = useRef<number>(0);
+  const activeStatusRequestIdRef = useRef<number>(0);
+
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "all">("today");
   const [activeSensorTab, setActiveSensorTab] = useState<"temp" | "humidity" | "weight">("temp");
   const [scrubberStartPct, setScrubberStartPct] = useState<number>(0);
@@ -434,14 +441,7 @@ export default function BeekeeperIoTPage() {
   const initialCache = useMemo(() => {
     if (typeof window !== "undefined") {
       try {
-        // Purge legacy hardcoded dummy / fake single-point artifact
-        const legacyKey = "honeychain_cache_telemetry_HC-HIVE-01";
-        const legacy = localStorage.getItem(legacyKey);
-        if (legacy && (legacy.includes("36.71") || legacy.includes('"temperature":35'))) {
-          localStorage.removeItem(legacyKey);
-        }
-
-        const active = localStorage.getItem("honeychain_active_hive");
+        const active = localStorage.getItem("honeychain_active_hive") || selectedHiveCode;
         if (!active) return null;
 
         const cached = localStorage.getItem(`honeychain_cache_telemetry_${active}`);
@@ -450,7 +450,7 @@ export default function BeekeeperIoTPage() {
           const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
           if (isFresh) {
             const points = parsed.pointsByRange?.today || parsed.history;
-            if (Array.isArray(points) && points.length > 0) {
+            if (Array.isArray(points)) {
               if (parsed.pointsByRange) {
                 telemetryMemoryCache.current[active] = {
                   rawReadings: [],
@@ -505,10 +505,15 @@ export default function BeekeeperIoTPage() {
   // Check simulator status on active hive change, periodically (every 3.5s), and on instant cross-tab events
   useEffect(() => {
     if (!selectedHiveCode) return;
+    const currentCode = selectedHiveCode;
     const checkStatus = () => {
+      const reqId = ++activeStatusRequestIdRef.current;
       honeyApi
-        .getSimulatorStatus(selectedHiveCode)
+        .getSimulatorStatus(currentCode)
         .then((data) => {
+          if (reqId !== activeStatusRequestIdRef.current || selectedHiveCodeRef.current !== currentCode) {
+            return;
+          }
           const isRunningOrDegraded = data?.active || data?.status === "RUNNING" || data?.status === "DEGRADED";
           setSimActive(Boolean(isRunningOrDegraded));
           setSimStatus(data?.status || (isRunningOrDegraded ? "RUNNING" : "STOPPED"));
@@ -523,6 +528,9 @@ export default function BeekeeperIoTPage() {
           }
         })
         .catch(() => {
+          if (reqId !== activeStatusRequestIdRef.current || selectedHiveCodeRef.current !== currentCode) {
+            return;
+          }
           setSimActive(false);
           setSimStatus("STOPPED");
         });
@@ -539,7 +547,7 @@ export default function BeekeeperIoTPage() {
         } catch (err) {}
       }
       if (!detail) return;
-      if (detail.hiveCode === "ALL" || detail.hiveCode === selectedHiveCode) {
+      if (detail.hiveCode === "ALL" || detail.hiveCode === selectedHiveCodeRef.current) {
         if (detail.iotDeviceEnabled !== undefined) {
           setIotDeviceEnabled(Boolean(detail.iotDeviceEnabled));
         }
@@ -749,6 +757,7 @@ export default function BeekeeperIoTPage() {
     isSilent = false
   ) => {
     if (!hiveCode) return;
+    const reqId = ++activeTelemetryRequestIdRef.current;
     const inMemory = telemetryMemoryCache.current[hiveCode];
     if (!isSilent && (!inMemory || inMemory.rawReadings.length === 0)) {
       setTelemetryLoading(true);
@@ -757,10 +766,6 @@ export default function BeekeeperIoTPage() {
       // Fetch up to 500 readings for the 30-day window so all ranges are populated in a single call
       const res = await honeyApi.getHiveTelemetry(hiveCode, 500, "30d");
 
-      if (res && res.latestSource) {
-        setLatestSource(res.latestSource);
-      }
-
       if (res && res.readings && Array.isArray(res.readings)) {
         const processed = processTelemetryData(res.readings, hiveCode);
         processed.latestSource = res.latestSource || "UNKNOWN";
@@ -768,13 +773,13 @@ export default function BeekeeperIoTPage() {
 
         const rangeKey = (targetRange === "all" ? "30d" : targetRange) as "today" | "7d" | "30d";
         const currentRangePoints = processed.pointsByRange[rangeKey] || [];
-        setHistory(currentRangePoints);
-        setLatestReading(processed.latestPoint);
-        setPacketLogs(processed.packetLogs);
 
+        // Save to localStorage for instant startup next session
         if (res.readings.length > 0) {
           const lastReading = res.readings[res.readings.length - 1];
-          lastKnownReadingIdRef.current = lastReading?.id || null;
+          if (selectedHiveCodeRef.current === hiveCode) {
+            lastKnownReadingIdRef.current = lastReading?.id || null;
+          }
 
           if (typeof window !== "undefined") {
             try {
@@ -792,14 +797,26 @@ export default function BeekeeperIoTPage() {
             } catch (e) {}
           }
         } else {
-          lastKnownReadingIdRef.current = null;
+          if (selectedHiveCodeRef.current === hiveCode) {
+            lastKnownReadingIdRef.current = null;
+          }
           if (typeof window !== "undefined") {
             try {
               localStorage.removeItem(`honeychain_cache_telemetry_${hiveCode}`);
             } catch (e) {}
           }
         }
-      } else if (!isSilent) {
+
+        // RACE CONDITION GUARD: Only update active UI state if this request is STILL current!
+        if (reqId === activeTelemetryRequestIdRef.current && selectedHiveCodeRef.current === hiveCode) {
+          if (res.latestSource) {
+            setLatestSource(res.latestSource);
+          }
+          setHistory(currentRangePoints);
+          setLatestReading(processed.latestPoint);
+          setPacketLogs(processed.packetLogs);
+        }
+      } else if (!isSilent && reqId === activeTelemetryRequestIdRef.current && selectedHiveCodeRef.current === hiveCode) {
         setHistory([]);
         setLatestReading(null);
         setPacketLogs([]);
@@ -812,13 +829,15 @@ export default function BeekeeperIoTPage() {
       }
     } catch (err) {
       console.warn("Failed to load telemetry:", err);
-      if (!isSilent && !telemetryMemoryCache.current[hiveCode]) {
+      if (!isSilent && reqId === activeTelemetryRequestIdRef.current && selectedHiveCodeRef.current === hiveCode && !telemetryMemoryCache.current[hiveCode]) {
         setHistory([]);
         setLatestReading(null);
         setPacketLogs([]);
       }
     } finally {
-      setTelemetryLoading(false);
+      if (reqId === activeTelemetryRequestIdRef.current && selectedHiveCodeRef.current === hiveCode) {
+        setTelemetryLoading(false);
+      }
     }
   };
 
@@ -826,18 +845,13 @@ export default function BeekeeperIoTPage() {
   useEffect(() => {
     const activeHive =
       (typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null) ||
-      selectedHiveCode;
+      selectedHiveCodeRef.current;
 
     let hasCachedHistory = false;
 
     // 0. Synchronously hydrate client state from localStorage immediately on mount
     if (typeof window !== "undefined") {
       try {
-        const legacy = localStorage.getItem("honeychain_cache_telemetry_HC-HIVE-01");
-        if (legacy && (legacy.includes("36.71") || legacy.includes('"temperature":35'))) {
-          localStorage.removeItem("honeychain_cache_telemetry_HC-HIVE-01");
-        }
-
         if (activeHive) {
           const cachedTelemetry = localStorage.getItem(`honeychain_cache_telemetry_${activeHive}`);
           if (cachedTelemetry) {
@@ -845,7 +859,7 @@ export default function BeekeeperIoTPage() {
             const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
             if (isFresh) {
               const points = parsed.pointsByRange?.[timeRange] || parsed.history;
-              if (Array.isArray(points) && points.length > 0) {
+              if (Array.isArray(points)) {
                 setHistory(points);
                 if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
                 if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
@@ -901,25 +915,74 @@ export default function BeekeeperIoTPage() {
             ? activeHive
             : list[0].hiveCode;
 
-          if (targetHive && targetHive !== selectedHiveCode) {
+          if (targetHive && targetHive !== selectedHiveCodeRef.current) {
+            selectedHiveCodeRef.current = targetHive;
             setSelectedHiveCode(targetHive);
             if (typeof window !== "undefined") {
               localStorage.setItem("honeychain_active_hive", targetHive);
             }
             loadTelemetry(targetHive, timeRange, false);
           }
+
+          // Pre-fetch telemetry for all other hives in fleet in background for 0ms instantaneous switching
+          list.forEach((h: any) => {
+            if (h.hiveCode && h.hiveCode !== targetHive && !telemetryMemoryCache.current[h.hiveCode]) {
+              honeyApi
+                .getHiveTelemetry(h.hiveCode, 500, "30d")
+                .then((res) => {
+                  if (res && res.readings && Array.isArray(res.readings)) {
+                    const processed = processTelemetryData(res.readings, h.hiveCode);
+                    processed.latestSource = res.latestSource || "UNKNOWN";
+                    telemetryMemoryCache.current[h.hiveCode] = processed;
+                    try {
+                      const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
+                      localStorage.setItem(
+                        `honeychain_cache_telemetry_${h.hiveCode}`,
+                        JSON.stringify({
+                          history: processed.pointsByRange[rangeKey] || [],
+                          pointsByRange: processed.pointsByRange,
+                          latestPoint: processed.latestPoint,
+                          packetLogs: processed.packetLogs,
+                          latestSource: res.latestSource || "UNKNOWN",
+                          cachedAt: Date.now(),
+                        })
+                      );
+                    } catch (e) {}
+                  }
+                })
+                .catch(() => {});
+            }
+          });
         }
       })
       .catch((err) => console.error("Failed to load hives:", err))
       .finally(() => setLoading(false));
+
+    // Listen to external active hive changes (e.g. from BeeBot or AI Advisor)
+    const handleExternalHiveChange = (e: any) => {
+      const newHive = e?.detail?.hiveCode || (typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null);
+      if (newHive && newHive !== selectedHiveCodeRef.current) {
+        handleHiveChange(newHive);
+      }
+    };
+    window.addEventListener("honeychain:active-hive-change" as any, handleExternalHiveChange);
+
+    return () => {
+      window.removeEventListener("honeychain:active-hive-change" as any, handleExternalHiveChange);
+    };
   }, []);
 
   const handleHiveChange = (newCode: string) => {
+    if (!newCode || newCode === selectedHiveCodeRef.current) return;
+    selectedHiveCodeRef.current = newCode;
     setSelectedHiveCode(newCode);
     setScrubberStartPct(0);
     setScrubberEndPct(100);
     if (typeof window !== "undefined") {
       localStorage.setItem("honeychain_active_hive", newCode);
+      window.dispatchEvent(
+        new CustomEvent("honeychain:active-hive-change", { detail: { hiveCode: newCode } })
+      );
     }
 
     const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
@@ -945,9 +1008,9 @@ export default function BeekeeperIoTPage() {
           const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
           if (isFresh && parsed?.pointsByRange?.[rangeKey]) {
             setHistory(parsed.pointsByRange[rangeKey]);
-            if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
-            if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
-            if (parsed.latestSource) setLatestSource(parsed.latestSource);
+            setLatestReading(parsed.latestPoint || null);
+            setPacketLogs(parsed.packetLogs || []);
+            setLatestSource(parsed.latestSource || "UNKNOWN");
             setTelemetryLoading(false);
             loadTelemetry(newCode, timeRange, true);
             return;
@@ -956,9 +1019,11 @@ export default function BeekeeperIoTPage() {
       } catch (e) {}
     }
 
-    // 3. Fresh fetch
+    // 3. Not in cache yet: smoothly show skeleton loader for new hive (never flash "No reading")
     setHistory([]);
     setLatestReading(null);
+    setPacketLogs([]);
+    setTelemetryLoading(true);
     loadTelemetry(newCode, timeRange, false);
   };
 
@@ -970,19 +1035,19 @@ export default function BeekeeperIoTPage() {
     const targetKey = (newRange === "all" ? "30d" : newRange) as "today" | "7d" | "30d";
 
     // 1. INSTANT 0ms MEMORY LOOKUP
-    const inMemory = telemetryMemoryCache.current[selectedHiveCode];
+    const inMemory = telemetryMemoryCache.current[selectedHiveCodeRef.current];
     if (inMemory && inMemory.pointsByRange?.[targetKey]) {
       setHistory(inMemory.pointsByRange[targetKey]);
       if (inMemory.latestPoint) {
         setLatestReading(inMemory.latestPoint);
       }
       // Silent background sync to keep data realtime
-      loadTelemetry(selectedHiveCode, newRange, true);
+      loadTelemetry(selectedHiveCodeRef.current, newRange, true);
       return;
     }
 
     // 2. Fallback if not yet loaded
-    loadTelemetry(selectedHiveCode, newRange, false);
+    loadTelemetry(selectedHiveCodeRef.current, newRange, false);
   };
 
   // Real-time live polling (every 3.5s) & Window Focus / Cross-tab Data Sync
@@ -991,7 +1056,7 @@ export default function BeekeeperIoTPage() {
 
     // Silent background refresh that updates readings, graph, packets, and cards seamlessly
     const syncLatestTelemetry = () => {
-      loadTelemetry(selectedHiveCode, timeRange, true);
+      loadTelemetry(selectedHiveCodeRef.current, timeRange, true);
     };
 
     const interval = setInterval(syncLatestTelemetry, 3500);
@@ -1342,26 +1407,6 @@ export default function BeekeeperIoTPage() {
               )}
             </button>
 
-            {/* Quick Refresh / Telemetry Sync Action */}
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedHiveCode) {
-                  loadTelemetry(selectedHiveCode, timeRange, false);
-                  if (bufferCount > 0) handleSyncBufferNow();
-                }
-              }}
-              disabled={telemetryLoading || syncingBuffer}
-              title={isHi ? "ताज़ा टेलीमेट्री डेटा सिंक करें" : "Sync Latest Telemetry"}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs cursor-pointer select-none disabled:opacity-50"
-            >
-              <RotateCcw
-                size={13}
-                className={`text-gray-500 ${telemetryLoading || syncingBuffer ? "animate-spin text-amber-600" : ""}`}
-              />
-              <span>{isHi ? "सिंक" : "Sync"}</span>
-            </button>
-
             {/* Hive Selector */}
             <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3.5 py-2 rounded-2xl flex-1 md:flex-initial">
               <span className="text-xs font-bold text-gray-500 whitespace-nowrap">
@@ -1665,7 +1710,11 @@ export default function BeekeeperIoTPage() {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={visibleHistory} margin={{ top: 12, right: 12, left: -15, bottom: 4 }}>
+              <AreaChart
+                key={`${selectedHiveCode}-${timeRange}-${activeSensorTab}`}
+                data={visibleHistory}
+                margin={{ top: 12, right: 12, left: -15, bottom: 4 }}
+              >
                 <defs>
                   <linearGradient id="sensorPlotGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop
