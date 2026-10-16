@@ -1146,7 +1146,7 @@ export default function BeekeeperIoTPage() {
       return {
         state: hasBacklog ? "BUFFERING" : "OFFLINE",
         badgeText: hasBacklog
-          ? (isHi ? `बफ़रिंग (${bufferCount} पैकेट)` : `Buffering (${bufferCount} pkts)`)
+          ? (isHi ? `स्टोर्ड बफ़र (${bufferCount})` : `Stored Buffer (${bufferCount})`)
           : (isHi ? "डिवाइस ऑफ़लाइन" : "Device Offline"),
         colorClass: hasBacklog
           ? "bg-amber-50 text-amber-800 border-amber-300"
@@ -1376,7 +1376,7 @@ export default function BeekeeperIoTPage() {
                 !iotDeviceEnabled
                   ? (isHi ? "हार्डवेयर पावर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Power Disabled • Click to Power ON")
                   : networkConnected
-                  ? (isHi ? "अपलिंक सक्रिय है • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Uplink Online • Click to simulate rural offline buffering")
+                  ? (isHi ? "वर्चुअल छत्ता • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to simulate rural offline buffering")
                   : (isHi ? "ग्रामीण मोड सक्रिय • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Rural Mode • Click to reconnect and flush edge buffer to cloud")
               }
             >
@@ -1393,7 +1393,7 @@ export default function BeekeeperIoTPage() {
               ) : networkConnected ? (
                 <>
                   <Wifi size={13} className="text-emerald-600" />
-                  <span>{isHi ? "अपलिंक ऑनलाइन" : "Uplink Online"}</span>
+                  <span>{isHi ? "वर्चुअल छत्ता कनेक्ट करें" : "Connect Virtual Hive"}</span>
                 </>
               ) : (
                 <>
