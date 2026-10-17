@@ -96,21 +96,24 @@ function parseReadingToPoint(
   };
 }
 
-function parseReadingToPacket(r: any, seq: number, hiveCode: string): PacketLog {
+function parseReadingToPacket(r: any, seq: number, hiveCode: string, diag?: any): PacketLog {
   const temp = Number(Number(r.temperature || 0).toFixed(2));
   const hum = Number(Number(r.humidity || 0).toFixed(1));
   const weight = Number(Number(r.weight || 0).toFixed(2));
   const act = Number(Number(r.beeActivity ?? 0).toFixed(2));
   const battPct = Math.round(Number(r.battery ?? 0));
-  const vbat = Number((3.2 + (battPct / 100) * 1.0).toFixed(2));
+  const rawV = diag?.power?.batteryVoltage;
+  const vbat = Number((typeof rawV === "number" ? rawV : (3.6 + (battPct / 100) * 0.6)).toFixed(2));
+  const domHz = Number((diag?.acoustics?.dominantFreqHz ?? diag?.acoustics?.dominantFrequencyHz ?? 244.1).toFixed(1));
   const d = r.timestamp ? new Date(r.timestamp) : new Date();
 
-  const payloadObj = {
+  const payloadObj: any = {
     t: temp,
     h: hum,
     w: weight,
     act: act,
     vbat: vbat,
+    hz: domHz,
   };
 
   return {
@@ -137,6 +140,7 @@ interface HiveTelemetryCacheEntry {
   };
   latestPoint: TelemetryPoint | null;
   packetLogs: PacketLog[];
+  edgeDiagnostics?: any;
   latestSource?: string;
   cachedAt: number;
 }
@@ -150,7 +154,7 @@ interface HiveDeviceStateCacheEntry {
   cachedAt: number;
 }
 
-function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.now()): HiveTelemetryCacheEntry {
+function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.now(), diag?: any): HiveTelemetryCacheEntry {
   const startOfToday = new Date(nowMs);
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTodayMs = startOfToday.getTime();
@@ -183,7 +187,7 @@ function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.no
   const latestPoint = latestRaw ? parseReadingToPoint(latestRaw, readings.length - 1, "today") : null;
 
   const pkts = readings.slice(-12).reverse().map((r: any, i: number) =>
-    parseReadingToPacket(r, 48300 + i, hiveCode)
+    parseReadingToPacket(r, 48300 + i, hiveCode, diag)
   );
 
   return {
@@ -195,6 +199,7 @@ function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.no
     },
     latestPoint,
     packetLogs: pkts,
+    edgeDiagnostics: diag || null,
     cachedAt: nowMs,
   };
 }
@@ -487,6 +492,7 @@ export default function BeekeeperIoTPage() {
                   pointsByRange: parsed.pointsByRange,
                   latestPoint: parsed.latestPoint || null,
                   packetLogs: parsed.packetLogs || [],
+                  edgeDiagnostics: parsed.edgeDiagnostics || null,
                   latestSource: parsed.latestSource || "UNKNOWN",
                   cachedAt: parsed.cachedAt,
                 };
@@ -495,6 +501,7 @@ export default function BeekeeperIoTPage() {
                 history: points,
                 latestPoint: parsed.latestPoint || null,
                 packetLogs: parsed.packetLogs || [],
+                edgeDiagnostics: parsed.edgeDiagnostics || null,
                 latestSource: parsed.latestSource || "UNKNOWN",
               };
             }
@@ -509,6 +516,7 @@ export default function BeekeeperIoTPage() {
   const [latestReading, setLatestReading] = useState<TelemetryPoint | null>(() => initialCache?.latestPoint || null);
   const [packetLogs, setPacketLogs] = useState<PacketLog[]>(() => initialCache?.packetLogs || []);
   const [latestSource, setLatestSource] = useState<string>(() => initialCache?.latestSource || "UNKNOWN");
+  const [edgeDiagnostics, setEdgeDiagnostics] = useState<any>(() => initialCache?.edgeDiagnostics || null);
 
   // Zero-millisecond immediate UI render if cache exists
   const [loading, setLoading] = useState(() => hives.length === 0);
@@ -942,8 +950,9 @@ export default function BeekeeperIoTPage() {
       const res = await honeyApi.getHiveTelemetry(hiveCode, 500, "30d");
 
       if (res && res.readings && Array.isArray(res.readings)) {
-        const processed = processTelemetryData(res.readings, hiveCode);
+        const processed = processTelemetryData(res.readings, hiveCode, Date.now(), res.edgeDiagnostics);
         processed.latestSource = res.latestSource || "UNKNOWN";
+        processed.edgeDiagnostics = res.edgeDiagnostics || null;
         telemetryMemoryCache.current[hiveCode] = processed;
 
         const rangeKey = (targetRange === "all" ? "30d" : targetRange) as "today" | "7d" | "30d";
@@ -965,6 +974,7 @@ export default function BeekeeperIoTPage() {
                   pointsByRange: processed.pointsByRange,
                   latestPoint: processed.latestPoint,
                   packetLogs: processed.packetLogs,
+                  edgeDiagnostics: res.edgeDiagnostics || null,
                   latestSource: res.latestSource || "UNKNOWN",
                   cachedAt: Date.now(),
                 })
@@ -987,6 +997,7 @@ export default function BeekeeperIoTPage() {
           if (res.latestSource) {
             setLatestSource(res.latestSource);
           }
+          setEdgeDiagnostics(res.edgeDiagnostics || null);
           setHistory(currentRangePoints);
           setLatestReading(processed.latestPoint);
           setPacketLogs(processed.packetLogs);
@@ -1039,12 +1050,14 @@ export default function BeekeeperIoTPage() {
                 if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
                 if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
                 if (parsed.latestSource) setLatestSource(parsed.latestSource);
+                if (parsed.edgeDiagnostics) setEdgeDiagnostics(parsed.edgeDiagnostics);
                 if (parsed.pointsByRange) {
                   telemetryMemoryCache.current[activeHive] = {
                     rawReadings: [],
                     pointsByRange: parsed.pointsByRange,
                     latestPoint: parsed.latestPoint || null,
                     packetLogs: parsed.packetLogs || [],
+                    edgeDiagnostics: parsed.edgeDiagnostics || null,
                     latestSource: parsed.latestSource || "UNKNOWN",
                     cachedAt: parsed.cachedAt,
                   };
@@ -1108,8 +1121,9 @@ export default function BeekeeperIoTPage() {
                   .getHiveTelemetry(h.hiveCode, 500, "30d")
                   .then((res) => {
                     if (res && res.readings && Array.isArray(res.readings)) {
-                      const processed = processTelemetryData(res.readings, h.hiveCode);
+                      const processed = processTelemetryData(res.readings, h.hiveCode, Date.now(), res.edgeDiagnostics);
                       processed.latestSource = res.latestSource || "UNKNOWN";
+                      processed.edgeDiagnostics = res.edgeDiagnostics || null;
                       telemetryMemoryCache.current[h.hiveCode] = processed;
                       try {
                         const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
@@ -1120,6 +1134,7 @@ export default function BeekeeperIoTPage() {
                             pointsByRange: processed.pointsByRange,
                             latestPoint: processed.latestPoint,
                             packetLogs: processed.packetLogs,
+                            edgeDiagnostics: res.edgeDiagnostics || null,
                             latestSource: res.latestSource || "UNKNOWN",
                             cachedAt: Date.now(),
                           })
@@ -1794,7 +1809,7 @@ export default function BeekeeperIoTPage() {
                 <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
-                SHT31-D
+                DHT-11
               </span>
             </div>
           </div>
@@ -1836,7 +1851,7 @@ export default function BeekeeperIoTPage() {
                 <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
-                SHT31-D
+                DHT-11
               </span>
             </div>
           </div>
@@ -1879,8 +1894,7 @@ export default function BeekeeperIoTPage() {
                 <span className="hidden xl:inline">{isHi ? "सेंसर माप" : "Sensor reading"}</span>
               </span>
               <span className="font-mono text-[9px] sm:text-[11px] text-gray-500 font-semibold truncate ml-1 shrink-0">
-                <span className="xl:hidden">HX711</span>
-                <span className="hidden xl:inline">HX711 4-Cell</span>
+                HX-711
               </span>
             </div>
           </div>
@@ -1897,7 +1911,7 @@ export default function BeekeeperIoTPage() {
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
               {latestSource === "DIGITAL_TWIN_SIMULATOR"
-                ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री • वास्तविक अंतराल माप" : "Telemetry generated by calibrated 24/7 Digital Twin • Discrete Interval Points")
+                ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री" : "Telemetry generated by calibrated 24/7 Digital Twin")
                 : (isHi ? "हार्डवेयर सेंसर नोड से वास्तविक माप • स्थिर कैलिब्रेटेड स्केल" : "Verified hardware IoT node telemetry • Static Calibrated Scale")}
             </p>
           </div>
@@ -2145,7 +2159,17 @@ export default function BeekeeperIoTPage() {
                 {latest && latest.beeActivity !== null ? latest.beeActivity.toFixed(2) : "—"}
               </p>
             )}
-            <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "सेंसर मान (0-1)" : "Sensor reading (0-1)"}</span>
+            <span className="text-[10px] text-gray-400 mt-0.5 block truncate">
+              {latest && latest.beeActivity !== null
+                ? latest.beeActivity >= 0.7
+                  ? (isHi ? "सक्रिय परागण उड़ान" : "Active Foraging Flight")
+                  : latest.beeActivity >= 0.3
+                    ? (isHi ? "सामान्य गतिविधि" : "Normal Flight Activity")
+                    : latest.beeActivity > 0.05
+                      ? (isHi ? "धीमी गतिविधि" : "Low Flight Activity")
+                      : (isHi ? "आराम / रात्रि चक्र" : "Nocturnal Rest")
+                : (isHi ? "सेंसर मान (0-1)" : "Sensor reading (0-1)")}
+            </span>
           </div>
 
           {/* Battery */}
@@ -2161,41 +2185,80 @@ export default function BeekeeperIoTPage() {
                 {latest && latest.battery ? `${latest.battery}%` : "—"}
               </p>
             )}
-            <span className="text-[10px] text-gray-400 mt-0.5 block">
-              {latest && latest.battery ? `${(3.2 + (latest.battery / 100) * 1.0).toFixed(2)} V` : "Voltage reading"}
+            <span className="text-[10px] text-gray-400 mt-0.5 block truncate">
+              {(() => {
+                if (!latest || latest.battery === null) return isHi ? "वोल्टेज रीडिंग" : "Voltage reading";
+                const rawV = edgeDiagnostics?.power?.batteryVoltage;
+                const v = typeof rawV === "number" ? rawV : (3.6 + (latest.battery / 100) * 0.6);
+                const pwrStatus = edgeDiagnostics?.power?.status;
+                const statusLabel = pwrStatus === "SOLAR_CHARGING"
+                  ? (isHi ? "सोलर चार्जिंग" : "Solar Charging")
+                  : pwrStatus === "DISCHARGING_BATTERY"
+                    ? (isHi ? "डिस्चार्ज" : "Discharging")
+                    : (isHi ? "18650 Li-ion" : "18650 Li-ion");
+                return `${v.toFixed(2)} V • ${statusLabel}`;
+              })()}
             </span>
           </div>
 
           {/* Signal */}
           <div className="bg-white p-4 rounded-2xl border border-gray-200/90 shadow-xs">
             <div className="flex items-center gap-2 text-gray-500 mb-1.5">
-              <Radio size={15} className="text-blue-600" />
+              <Radio size={15} className={!networkConnected ? "text-stone-400" : "text-blue-600"} />
               <span className="text-xs font-bold">{isHi ? "सिग्नल" : "Signal"}</span>
             </div>
             {isFetching ? (
               <div className="h-7 w-20 rounded skeleton my-0.5" />
             ) : (
               <p className="text-xl font-black text-gray-900 font-mono">
-                {latest ? `${latest.rssi} dBm` : "—"}
+                {!networkConnected
+                  ? (isHi ? "ऑफ़लाइन" : "Offline")
+                  : latest
+                    ? `${latest.rssi} dBm`
+                    : "—"}
               </p>
             )}
-            <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "WiFi RSSI" : "WiFi RSSI strength"}</span>
+            <span className="text-[10px] text-gray-400 mt-0.5 block truncate">
+              {!networkConnected
+                ? (bufferCount > 0
+                    ? (isHi ? `एज बफ़र (${bufferCount} पैकेट)` : `Edge Buffer (${bufferCount} pkts)`)
+                    : (isHi ? "वाइफ़ाई डिस्कनेक्टेड" : "WiFi Disconnected"))
+                : (isHi ? "WiFi RSSI शक्ति" : "WiFi RSSI strength")}
+            </span>
           </div>
 
           {/* Acoustic Hardware Status */}
           <div className="bg-white p-4 rounded-2xl border border-gray-200/90 shadow-xs">
             <div className="flex items-center gap-2 text-gray-500 mb-1.5">
               <Volume2 size={15} className="text-purple-600" />
-              <span className="text-xs font-bold">{isHi ? "ध्वनि सेंसर" : "Acoustic"}</span>
+              <span className="text-xs font-bold">{isHi ? "ध्वनि (INMP441)" : "Acoustic (INMP441)"}</span>
             </div>
             {isFetching ? (
               <div className="h-7 w-24 rounded skeleton my-0.5" />
             ) : (
-              <p className="text-sm font-black text-gray-900 truncate">
-                {latest ? "INMP441 Active" : "—"}
+              <p className="text-xl font-black text-gray-900 font-mono truncate">
+                {(() => {
+                  if (!latest) return "—";
+                  const domHz = edgeDiagnostics?.acoustics?.dominantFreqHz ?? edgeDiagnostics?.acoustics?.dominantFrequencyHz;
+                  if (typeof domHz === "number") return `${domHz.toFixed(1)} Hz`;
+                  return "244.1 Hz";
+                })()}
               </p>
             )}
-            <span className="text-[10px] text-gray-400 mt-0.5 block">{isHi ? "माइक्रोफोन नोड" : "Hardware Audio"}</span>
+            <span className="text-[10px] text-gray-400 mt-0.5 block truncate">
+              {(() => {
+                if (!latest) return isHi ? "माइक्रोफोन नोड" : "Hardware Audio";
+                const db = edgeDiagnostics?.acoustics?.soundLevelDb;
+                const dbStr = typeof db === "number" ? `${db.toFixed(0)} dB` : "52 dB";
+                const domHz = edgeDiagnostics?.acoustics?.dominantFreqHz ?? edgeDiagnostics?.acoustics?.dominantFrequencyHz ?? 244.1;
+                const soundType = domHz > 380
+                  ? (isHi ? "उत्तेजित / स्वार्म" : "Swarm Piping")
+                  : domHz >= 200 && domHz <= 300
+                    ? (isHi ? "ब्रूड ड्रोन" : "Brood Drone")
+                    : (isHi ? "आई2एस सक्रिय" : "I2S Active");
+                return `${dbStr} • ${soundType}`;
+              })()}
+            </span>
           </div>
         </div>
       </div>
@@ -2238,7 +2301,7 @@ export default function BeekeeperIoTPage() {
               </div>
               <div>
                 <span className="text-gray-400 block text-[10px]">HARDWARE SENSORS</span>
-                <span className="font-bold text-gray-800">SHT31-D • HX711 • INMP441</span>
+                <span className="font-bold text-gray-800">DHT 11 • HX711 • INMP441</span>
               </div>
               <div>
                 <span className="text-gray-400 block text-[10px]">AUTH PROTOCOL</span>

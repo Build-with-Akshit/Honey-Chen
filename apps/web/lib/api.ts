@@ -79,6 +79,7 @@ export const honeyApi = {
         honeyType: string;
       }>;
       latestPrediction?: any;
+      edgeDiagnostics?: any;
       latestSource?: string;
       serverTime: string;
     }>(`/iot?${q.toString()}`);

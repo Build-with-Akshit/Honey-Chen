@@ -220,6 +220,7 @@ export async function POST(req: Request) {
         dht11: body.rawData?.dht11 || null,
         bme280: body.rawData?.bme280 || body.rawData?.dht11 || null,
         hx711: body.rawData?.hx711 || null,
+        power: body.rawData?.power || body.rawData?.powerBms || null,
         varroa: p.varroaRisk || null,
         queen: p.queenStatus || null,
         swarming: p.swarming || null,

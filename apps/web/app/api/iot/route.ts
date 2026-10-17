@@ -122,6 +122,18 @@ export async function GET(req: Request) {
     const limitParam = url.searchParams.get("limit");
     const limit = Math.min(500, Math.max(1, parseInt(limitParam || "30", 10)));
 
+    const action = url.searchParams.get("action");
+    if (action === "hives" || hiveCode?.toUpperCase() === "ALL") {
+      const activeHives = await prisma.hive.findMany({
+        where: { status: { not: "DELETED" } },
+        select: { id: true, hiveCode: true, status: true, location: true },
+        orderBy: { hiveCode: "asc" },
+      });
+      return NextResponse.json({
+        hives: activeHives.map((h) => ({ hiveCode: h.hiveCode, status: h.status, location: h.location })),
+      });
+    }
+
     if (!hiveCode) {
       const recentReadings = await prisma.sensorReading.findMany({
         take: limit,
@@ -166,7 +178,7 @@ export async function GET(req: Request) {
 
     // Fetch sensor readings, first reading boundary, and harvest batches concurrently
     // Always order by timestamp: "desc" to ensure the absolute most recent readings are returned
-    const [readings, firstReading, honeyBatches] = await Promise.all([
+    const [readings, firstReading, honeyBatches, latestEdgePred] = await Promise.all([
       prisma.sensorReading.findMany({
         where: {
           hiveId: hive.id,
@@ -192,6 +204,13 @@ export async function GET(req: Request) {
         },
         orderBy: { harvestDate: "desc" },
       }),
+      prisma.aiPrediction.findFirst({
+        where: {
+          hiveId: hive.id,
+          explanation: { startsWith: "{" },
+        },
+        orderBy: { id: "desc" },
+      }),
     ]);
 
     const harvestEvents = honeyBatches.map((b) => ({
@@ -206,13 +225,26 @@ export async function GET(req: Request) {
     const formattedReadings = range ? [...readings].reverse() : readings;
 
     let latestSource: "DIGITAL_TWIN_SIMULATOR" | "ESP32_HARDWARE" | "UNKNOWN" = "UNKNOWN";
+    let edgeDiagnostics: any = null;
+    if (latestEdgePred?.explanation) {
+      try {
+        edgeDiagnostics = JSON.parse(latestEdgePred.explanation);
+      } catch { }
+    }
     for (const pred of hive.aiPredictions) {
       if (!pred?.explanation) continue;
       const exp = pred.explanation;
+      if (!edgeDiagnostics && typeof exp === "string" && exp.trim().startsWith("{")) {
+        try {
+          edgeDiagnostics = JSON.parse(exp);
+        } catch { }
+      }
       if (
         exp.includes("DIGITAL_TWIN_SIMULATOR") ||
         exp.includes("HoneyChain-ESP32-S3-v2.4") ||
+        exp.includes("HoneyChain-ESP32-S3-v4.0") ||
         exp.includes("UrBAN-TinyML-INT8-Multimodal") ||
+        exp.includes("DeepLearning-Multimodal-GRU") ||
         exp.includes("Virtual ESP32")
       ) {
         latestSource = "DIGITAL_TWIN_SIMULATOR";
@@ -238,6 +270,7 @@ export async function GET(req: Request) {
       readings: formattedReadings,
       harvestEvents,
       latestPrediction: hive.aiPredictions[0] || null,
+      edgeDiagnostics,
       latestSource,
       serverTime: new Date().toISOString(),
     });

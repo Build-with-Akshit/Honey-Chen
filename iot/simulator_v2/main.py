@@ -20,8 +20,8 @@ import asyncio
 import requests
 from urllib.parse import urlparse, urljoin
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional, List, Tuple
-from fastapi import FastAPI, Header, HTTPException, Depends, status, Response
+from typing import Dict, Any, Optional, List, Tuple, Set
+from fastapi import FastAPI, Header, HTTPException, Depends, status, Response, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from contextlib import asynccontextmanager
@@ -327,6 +327,64 @@ def fetch_last_reading_from_backend(hive_code: str) -> Optional[Dict[str, Any]]:
         pass
     return None
 
+def fetch_registered_hives_from_backend() -> List[str]:
+    """
+    Queries Next.js API for all registered, non-deleted hives in PostgreSQL.
+    Allows simulator to dynamically discover the live fleet without hardcoded hive codes.
+    """
+    try:
+        parsed = urlparse(API_ENDPOINT)
+        base_url = f"{parsed.scheme}://{parsed.netloc}"
+        query_url = f"{base_url}/api/iot?action=hives"
+        headers = {"x-device-key": IOT_DEVICE_KEY}
+        resp = requests.get(query_url, headers=headers, timeout=4.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            hives = data.get("hives", [])
+            codes = [h["hiveCode"] for h in hives if isinstance(h, dict) and h.get("hiveCode")]
+            if codes:
+                return sorted(list(set(codes)))
+    except Exception as e:
+        print(f"⚠️ [FLEET DISCOVERY] Could not reach backend hive registry: {e}")
+    return []
+
+def discover_registered_hives() -> List[str]:
+    """
+    Aggregates registered hives dynamically from:
+    1. Remote PostgreSQL backend registry (/api/iot?action=hives)
+    2. Local SQLite sessions and twins tables
+    3. AUTO_START_HIVES environment variable (if specified)
+    """
+    discovered: Set[str] = set()
+
+    # 1. Cloud-synced backend registry
+    backend_codes = fetch_registered_hives_from_backend()
+    if backend_codes:
+        discovered.update(backend_codes)
+
+    # 2. Local SQLite persistence
+    try:
+        with get_db_connection() as conn:
+            cur = conn.execute("SELECT hive_code FROM sessions")
+            for row in cur.fetchall():
+                if row["hive_code"]:
+                    discovered.add(row["hive_code"])
+            cur = conn.execute("SELECT hive_code FROM twins")
+            for row in cur.fetchall():
+                if row["hive_code"]:
+                    discovered.add(row["hive_code"])
+    except Exception:
+        pass
+
+    # 3. Environment configuration if provided
+    raw_env = os.getenv("AUTO_START_HIVES", "").strip()
+    if raw_env:
+        for c in raw_env.split(","):
+            if c.strip():
+                discovered.add(c.strip())
+
+    return sorted(list(discovered))
+
 def get_or_create_twin(hive_code: str, behavior_type: Optional[str] = None) -> HiveDigitalTwin:
     """Retrieves twin from memory, SQLite, or hydrates from backend history."""
     if hive_code not in active_twins:
@@ -465,7 +523,10 @@ async def background_loop():
             # Process all active/known hives
             target_codes = list(active_sessions.keys())
             if not target_codes:
-                target_codes = ["HC-HIVE-02"]
+                discovered = discover_registered_hives()
+                for c in discovered:
+                    get_session(c)
+                target_codes = list(active_sessions.keys())
 
             for hive_code in target_codes:
                 try:
@@ -552,19 +613,23 @@ async def lifespan(app: FastAPI):
     load_persisted_state()
     print(f"💾 Loaded SQLite persistence: {len(active_sessions)} sessions, {len(active_twins)} twins.")
 
-    # Auto-initialize default hives on boot only if configured
-    raw_env = os.getenv("AUTO_START_HIVES", "").strip()
-    configured_codes = [c.strip() for c in raw_env.split(",") if c.strip()]
-    if configured_codes:
-        for code in configured_codes:
-            twin = get_or_create_twin(code)
-            sess = get_session(code)
+    # Dynamically auto-provision digital twins for ALL discovered hives on boot
+    discovered_codes = discover_registered_hives()
+    print(f"🐝 Discovered {len(discovered_codes)} hives in fleet: {discovered_codes}")
+    for code in discovered_codes:
+        twin = get_or_create_twin(code)
+        sess = get_session(code)
+        # Ensure discovered hives boot in active 24/7 running mode unless explicitly stopped
+        if sess.get("desired_state") != "STOPPED":
             sess["desired_state"] = "RUNNING"
             sess["runtime_state"] = "RUNNING"
             sess["is_active"] = True
+            sess["hive_biological_active"] = True
+            sess["iot_device_enabled"] = True
+            sess["network_connected"] = True
             sess["behavior_type"] = twin.behavior_type
             save_session_db(sess)
-            print(f"🐝 Auto-provisioned digital twin for {code} ({twin.behavior_type})")
+        print(f"🐝 Provisioned digital twin for {code} ({twin.behavior_type}, status: {sess.get('runtime_state')})")
 
     bg_task = asyncio.create_task(background_loop())
     yield
@@ -649,8 +714,9 @@ def readyz_check():
 @app.get("/api/simulator/fleet/status")
 def get_fleet_status(_: None = Depends(verify_authorization)):
     """Returns runtime state for all registered or known simulator hives."""
-    for default_code in ["HC-HIVE-01", "HC-HIVE-02"]:
-        get_session(default_code)
+    discovered = discover_registered_hives()
+    for code in discovered:
+        get_session(code)
 
     fleet = {}
     for code, sess in list(active_sessions.items()):
@@ -674,11 +740,15 @@ def get_fleet_status(_: None = Depends(verify_authorization)):
 
 @app.get("/api/simulator/status")
 def get_status(
-    hiveCode: str = "HC-HIVE-02",
+    hiveCode: Optional[str] = Query(None),
     _: None = Depends(verify_authorization)
 ):
     """Returns honest, per-hive runtime state based on transmission health and freshness."""
-    hive_code = hiveCode.strip()
+    if hiveCode:
+        hive_code = hiveCode.strip()
+    else:
+        discovered = discover_registered_hives()
+        hive_code = discovered[0] if discovered else (list(active_sessions.keys())[0] if active_sessions else "HC-HIVE-01")
     sess = get_session(hive_code)
     twin = active_twins.get(hive_code)
 
@@ -850,7 +920,8 @@ async def toggle_hive_biology(
     if req.hiveCodes and len(req.hiveCodes) > 0:
         codes = req.hiveCodes
     elif target_code.upper() in ["ALL", "*"]:
-        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+        discovered = discover_registered_hives()
+        codes = list(set(list(active_sessions.keys()) + discovered))
     else:
         codes = [target_code]
     results = {}
@@ -886,7 +957,8 @@ async def toggle_iot_device(
     if req.hiveCodes and len(req.hiveCodes) > 0:
         codes = req.hiveCodes
     elif target_code.upper() in ["ALL", "*"]:
-        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+        discovered = discover_registered_hives()
+        codes = list(set(list(active_sessions.keys()) + discovered))
     else:
         codes = [target_code]
     results = {}
@@ -926,7 +998,8 @@ async def toggle_network_connectivity(
     if req.hiveCodes and len(req.hiveCodes) > 0:
         codes = req.hiveCodes
     elif target_code.upper() in ["ALL", "*"]:
-        codes = list(set(list(active_sessions.keys()) + ["HC-HIVE-01", "HC-HIVE-02"]))
+        discovered = discover_registered_hives()
+        codes = list(set(list(active_sessions.keys()) + discovered))
     else:
         codes = [target_code]
     results = {}
