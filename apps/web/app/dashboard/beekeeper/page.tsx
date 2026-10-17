@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { honeyApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
@@ -21,22 +21,44 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+// ── Verified Cloud-Synced Cache Validation ──
+// Reads cache ONLY if it is fresh (< 5 mins), properly structured, and contains verified health scores.
+// If cache is missing, stale, or lacks health scores, returns null so the clean skeleton loader displays
+// and NEVER prematurely renders false green "all healthy" indicators.
+function getInitialVerifiedCache(): any[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const rawV2 = localStorage.getItem("honeychain_cache_hives_v2");
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      const isFresh = parsed?.cachedAt && Date.now() - parsed.cachedAt < 5 * 60 * 1000;
+      if (isFresh && Array.isArray(parsed.data) && parsed.data.length > 0) {
+        const hasCompleteScores = parsed.data.every(
+          (h: any) => typeof h.healthScore === "number" && h.latestReading !== undefined
+        );
+        if (hasCompleteScores) return parsed.data;
+      }
+    }
+    // Clean legacy unverified cache so stale assumptions don't linger
+    localStorage.removeItem("honeychain_cache_hives");
+  } catch (e) {}
+  return null;
+}
+
+// ── Dynamic Box Number Extractor ──
+// Accurately extracts the numeric identifier from hiveCode (e.g. "HC-HIVE-02" -> 2, "HC-HIVE-05" -> 5)
+// ensuring Box #1, Box #2, Box #5 always correspond to the true hive identity.
+function getBoxNumber(hiveCode?: string, fallback: number = 1): number {
+  if (!hiveCode) return fallback;
+  const match = String(hiveCode).match(/\d+$/);
+  return match ? parseInt(match[0], 10) : fallback;
+}
+
 export default function BeekeeperDashboard() {
   const { user } = useAuth();
   const { language } = useLanguage();
 
-  const [hives, setHives] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("honeychain_cache_hives");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch (e) {}
-    }
-    return [];
-  });
+  const [hives, setHives] = useState<any[]>(() => getInitialVerifiedCache() || []);
 
   const [batches, setBatches] = useState<any[]>(() => {
     if (typeof window !== "undefined") {
@@ -51,12 +73,7 @@ export default function BeekeeperDashboard() {
     return [];
   });
 
-  const [loading, setLoading] = useState(() => {
-    if (typeof window !== "undefined") {
-      return !localStorage.getItem("honeychain_cache_hives");
-    }
-    return true;
-  });
+  const [loading, setLoading] = useState(() => !getInitialVerifiedCache());
   const [isRevalidating, setIsRevalidating] = useState(false);
 
   const isHi = language === "hi";
@@ -72,6 +89,10 @@ export default function BeekeeperDashboard() {
       if (Array.isArray(hivesData)) {
         setHives(hivesData);
         try {
+          localStorage.setItem(
+            "honeychain_cache_hives_v2",
+            JSON.stringify({ data: hivesData, cachedAt: Date.now() })
+          );
           localStorage.setItem("honeychain_cache_hives", JSON.stringify(hivesData));
         } catch (e) {}
       }
@@ -119,12 +140,51 @@ export default function BeekeeperDashboard() {
     0
   );
 
-  // Condition checks based on REAL telemetry
+  // Condition checks based on REAL telemetry & biological thresholds
   const harvestReadyHives = hives.filter((h) => (h.latestReading?.weight ?? 0) >= 38.0);
-  const alertHives = hives.filter(
-    (h) => (h.latestReading?.temperature ?? 0) > 35.5 || (h.healthScore && h.healthScore < 80)
-  );
+  const alertHives = hives.filter((h) => {
+    const temp = h.latestReading?.temperature != null ? Number(h.latestReading.temperature) : null;
+    const isTempAlert = temp !== null && (temp > 36.5 || (temp > 0 && temp < 30.0));
+    const isHealthAlert = (h.healthScore ?? 85) < 80;
+    return isTempAlert || isHealthAlert;
+  });
   const healthyCount = Math.max(0, totalHives - alertHives.length);
+
+  // Dynamic context-aware alert details (accurately explains the real condition, never hardcoded)
+  const primaryAlertHive = alertHives[0] || null;
+  const alertDetails = useMemo(() => {
+    if (!primaryAlertHive) return null;
+    const temp = primaryAlertHive.latestReading?.temperature != null 
+      ? Number(primaryAlertHive.latestReading.temperature) 
+      : null;
+    const score = primaryAlertHive.healthScore ?? 85;
+    const alertBoxNum = getBoxNumber(primaryAlertHive.hiveCode);
+
+    if (temp !== null && temp > 36.5) {
+      return {
+        title: isHi ? "छत्ते में अत्यधिक तापमान चेतावनी!" : "Hive Overheating Warning!",
+        message: isHi
+          ? `बक्सा #${alertBoxNum} (${primaryAlertHive.hiveCode}) में तापमान (${temp.toFixed(1)}°C) सामान्य से अधिक है। वेंटिलेशन की जांच करें।`
+          : `Box #${alertBoxNum} (${primaryAlertHive.hiveCode}) temperature is elevated (${temp.toFixed(1)}°C). Check hive shade & ventilation.`,
+      };
+    }
+
+    if (temp !== null && temp > 0 && temp < 30.0) {
+      return {
+        title: isHi ? "छत्ते में कम तापमान — ब्रूड को ठंड का खतरा!" : "Low Brood Temperature Alert!",
+        message: isHi
+          ? `बक्सा #${alertBoxNum} (${primaryAlertHive.hiveCode}) में तापमान (${temp.toFixed(1)}°C) कम है। ब्रूड को ठंड से बचाने के लिए प्रवेश द्वार छोटा करें।`
+          : `Box #${alertBoxNum} (${primaryAlertHive.hiveCode}) temperature is low (${temp.toFixed(1)}°C) — risk of brood chilling.`,
+      };
+    }
+
+    return {
+      title: isHi ? "छत्ते की जांच आवश्यक है!" : "Hive Inspection Required!",
+      message: isHi
+        ? `बक्सा #${alertBoxNum} (${primaryAlertHive.hiveCode}) का स्वास्थ्य स्कोर कम (${score}/100) है। शीघ्र निरीक्षण की सलाह दी जाती है।`
+        : `Box #${alertBoxNum} (${primaryAlertHive.hiveCode}) health score is low (${score}/100). Immediate inspection recommended.`,
+    };
+  }, [primaryAlertHive, isHi]);
 
   // Real IoT Connectivity Evaluation
   const activeHives = hives.filter(
@@ -139,7 +199,7 @@ export default function BeekeeperDashboard() {
   );
   const isIoTConnected = totalHives > 0 && hivesWithTelemetry.length > 0;
 
-  // Top priority hives
+  // Top priority hives (Harvest ready & Alerts bubble up first, tie-break by box number)
   const importantHives = [...hives]
     .sort((a, b) => {
       const weightA = a.latestReading?.weight ?? 0;
@@ -148,33 +208,36 @@ export default function BeekeeperDashboard() {
       const isReadyB = weightB >= 38.0 ? 1 : 0;
       if (isReadyA !== isReadyB) return isReadyB - isReadyA;
 
-      const tempA = a.latestReading?.temperature ?? 0;
-      const tempB = b.latestReading?.temperature ?? 0;
-      const isAlertA = tempA > 35.5 || (a.healthScore && a.healthScore < 80) ? 1 : 0;
-      const isAlertB = tempB > 35.5 || (b.healthScore && b.healthScore < 80) ? 1 : 0;
+      const tempA = a.latestReading?.temperature ? Number(a.latestReading.temperature) : null;
+      const tempB = b.latestReading?.temperature ? Number(b.latestReading.temperature) : null;
+      const isAlertA = (tempA !== null && (tempA > 36.5 || (tempA > 0 && tempA < 30.0))) || (a.healthScore && a.healthScore < 80) ? 1 : 0;
+      const isAlertB = (tempB !== null && (tempB > 36.5 || (tempB > 0 && tempB < 30.0))) || (b.healthScore && b.healthScore < 80) ? 1 : 0;
       if (isAlertA !== isAlertB) return isAlertB - isAlertA;
 
-      return 0;
+      return getBoxNumber(a.hiveCode) - getBoxNumber(b.hiveCode);
     })
     .slice(0, 4);
 
   // Spoken text for audio assistance
   const userName = user?.name || (isHi ? "किसान भाई" : "Beekeeper");
+  const harvestBoxNum = getBoxNumber(harvestReadyHives[0]?.hiveCode, 1);
   const spokenText = isHi
     ? totalHives === 0
       ? `नमस्ते ${userName}। आपके पास अभी कोई छत्ता नहीं जुड़ा है। नया छत्ता जोड़ने के लिए छत्ता जोड़ें बटन दबाएं।`
       : harvestReadyHives.length > 0
-      ? `नमस्ते ${userName}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा नंबर ${harvestReadyHives[0]?.hiveCode?.replace("HC-HIVE-", "") || "1"} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
-      : alertHives.length > 0
-      ? `नमस्ते ${userName}। आपके बक्से में तापमान अधिक है। कृपया छत्ते की जांच करें।`
+      ? `नमस्ते ${userName}। आपके पास कुल ${totalHives} बक्से हैं। बक्सा #${harvestBoxNum} में लगभग ${harvestReadyHives[0]?.latestReading?.weight || "38"} किलो शहद तैयार हो चुका है। आप आज शहद निकाल सकते हैं। बाकि सभी बक्से स्वस्थ और सुरक्षित हैं।`
+      : alertHives.length > 0 && alertDetails
+      ? `नमस्ते ${userName}। ${alertDetails.message}`
       : `नमस्ते ${userName}। आपके सभी ${totalHives} बक्से पूरी तरह स्वस्थ और सुरक्षित हैं। किसी भी बक्से में कोई परेशानी नहीं है।`
     : totalHives === 0
     ? `Welcome ${userName}. You currently have no hives registered. Please register your first hive to start monitoring.`
     : harvestReadyHives.length > 0
-    ? `Welcome ${userName}. You have ${totalHives} hives. Hive ${harvestReadyHives[0]?.hiveCode || "1"} has ripe honey ready for harvest. All other hives are healthy and safe.`
+    ? `Welcome ${userName}. You have ${totalHives} hives. Box #${harvestBoxNum} has ripe honey ready for harvest. All other hives are healthy and safe.`
+    : alertHives.length > 0 && alertDetails
+    ? `Welcome ${userName}. ${alertDetails.message}`
     : `Welcome ${userName}. All your ${totalHives} hives are healthy and thriving today.`;
 
-  useSetPageAudio(spokenText);
+  useSetPageAudio(loading && hives.length === 0 ? null : spokenText);
 
   return (
     <div className="space-y-5 page-enter pb-12 w-full max-w-6xl mx-auto min-w-0">
@@ -205,7 +268,7 @@ export default function BeekeeperDashboard() {
             <span>·</span>
             <span className="font-bold text-emerald-700 inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" /> 
-              {loading && hives.length === 0 ? (
+              {loading ? (
                 <span className="inline-block w-16 h-3.5 rounded skeleton align-middle" />
               ) : (
                 <>{totalHives} {isHi ? "बक्से सक्रिय" : "Active Hives"}</>
@@ -214,7 +277,7 @@ export default function BeekeeperDashboard() {
             <span>·</span>
             <span className="font-bold text-amber-900 inline-flex items-center gap-1">
               <Droplets size={13} className="text-amber-700" />
-              {loading && batches.length === 0 ? (
+              {loading ? (
                 <span className="inline-block w-20 h-3.5 rounded skeleton align-middle" />
               ) : (
                 <>{honeyProduced.toFixed(1)} kg {isHi ? "कुल शहद" : "Honey Tracked"}</>
@@ -266,7 +329,7 @@ export default function BeekeeperDashboard() {
             )}
           </span>
           <span className="text-xs font-bold whitespace-nowrap">
-            {loading && hives.length === 0
+            {loading
               ? (isHi ? "कनेक्ट हो रहा है..." : "Connecting...")
               : !isIoTConnected
               ? totalHives === 0
@@ -280,7 +343,7 @@ export default function BeekeeperDashboard() {
       </section>
 
       {/* ── Visual Condition Banner (Glance & Act) ── */}
-      {loading && hives.length === 0 ? (
+      {loading ? (
         <section className="p-4 sm:p-5 rounded-3xl skeleton h-24" />
       ) : totalHives === 0 ? (
         <section className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500/20 via-amber-100/60 to-orange-500/15 border border-amber-300 text-amber-950 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -327,8 +390,8 @@ export default function BeekeeperDashboard() {
               </div>
               <h2 className="text-base sm:text-lg font-bold mt-0.5">
                 {isHi 
-                  ? `बक्सा ${harvestReadyHives[0]?.hiveCode} में शहद पक चुका है — आज ही निकालें!` 
-                  : `Hive ${harvestReadyHives[0]?.hiveCode} is ripe and ready for harvest!`}
+                  ? `बक्सा #${getBoxNumber(harvestReadyHives[0]?.hiveCode)} (${harvestReadyHives[0]?.hiveCode}) में शहद पक चुका है — आज ही निकालें!` 
+                  : `Box #${getBoxNumber(harvestReadyHives[0]?.hiveCode)} (${harvestReadyHives[0]?.hiveCode}) is ripe and ready for harvest!`}
               </h2>
               <p className="text-xs text-amber-100/90 mt-0.5">
                 {isHi ? "निकासी के बाद तुरंत वजन दर्ज करें और डिजिटल रसीद पाएं।" : "Log the harvest to generate your blockchain batch slip."}
@@ -348,7 +411,7 @@ export default function BeekeeperDashboard() {
             <ArrowRight size={16} />
           </Link>
         </section>
-      ) : alertHives.length > 0 ? (
+      ) : alertHives.length > 0 && alertDetails ? (
         <section className="p-4 sm:p-5 rounded-3xl bg-rose-600 text-white shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
@@ -356,18 +419,16 @@ export default function BeekeeperDashboard() {
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold">
-                {isHi ? "छत्ते की जांच आवश्यक है!" : "Hive Inspection Required!"}
+                {alertDetails.title}
               </h2>
               <p className="text-xs text-rose-100 mt-0.5">
-                {isHi 
-                  ? `बक्सा ${alertHives[0]?.hiveCode} में तापमान सामान्य से अधिक है।` 
-                  : `Hive ${alertHives[0]?.hiveCode} has higher temperature.`}
+                {alertDetails.message}
               </p>
             </div>
           </div>
           <Link
             href="/dashboard/beekeeper/iot"
-            className="shrink-0 bg-white text-rose-700 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl flex items-center justify-center gap-2 self-start lg:self-auto"
+            className="shrink-0 bg-white hover:bg-rose-50 text-rose-700 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl flex items-center justify-center gap-2 self-start lg:self-auto transition-colors"
           >
             <Cpu size={14} className="text-rose-700" />
             <span>{isHi ? "सेंसर देखें" : "View Sensors"}</span>
@@ -398,19 +459,25 @@ export default function BeekeeperDashboard() {
                 <Package size={20} className="text-amber-800 shrink-0" />
                 <span>{isHi ? "प्राथमिक छत्ता बक्से" : "Priority Hive Boxes"}</span>
               </h2>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/80 text-amber-900 border border-amber-200/80 text-xs font-extrabold shrink-0">
-                <Hexagon size={13} className="text-amber-700 fill-amber-500/20" />
-                <span>{totalHives} {isHi ? "कुल बक्से" : "Total Hives"}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0">
-                <CheckCircle2 size={13} className="text-emerald-600" />
-                <span>{healthyCount} {isHi ? "स्वस्थ" : "Healthy"}</span>
-              </span>
-              {harvestReadyHives.length > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-800 border border-amber-300 text-xs font-bold shrink-0">
-                  <Droplets size={13} className="text-amber-800 fill-amber-500/20" />
-                  <span>{harvestReadyHives.length} {isHi ? "शहद तैयार" : "Ready"}</span>
-                </span>
+              {loading && hives.length === 0 ? (
+                <div className="w-28 h-6 rounded-full skeleton" />
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100/80 text-amber-900 border border-amber-200/80 text-xs font-extrabold shrink-0">
+                    <Hexagon size={13} className="text-amber-700 fill-amber-500/20" />
+                    <span>{totalHives} {isHi ? "कुल बक्से" : "Total Hives"}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0">
+                    <CheckCircle2 size={13} className="text-emerald-600" />
+                    <span>{healthyCount} {isHi ? "स्वस्थ" : "Healthy"}</span>
+                  </span>
+                  {harvestReadyHives.length > 0 && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-800 border border-amber-300 text-xs font-bold shrink-0">
+                      <Droplets size={13} className="text-amber-800 fill-amber-500/20" />
+                      <span>{harvestReadyHives.length} {isHi ? "शहद तैयार" : "Ready"}</span>
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -461,14 +528,17 @@ export default function BeekeeperDashboard() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
             {importantHives.map((hive, idx) => {
-              const originalIndex = hives.findIndex((h) => (h.id || h.hiveCode) === (hive.id || hive.hiveCode));
-              const displayIndex = originalIndex !== -1 ? originalIndex + 1 : idx + 1;
+              const boxNumber = getBoxNumber(hive.hiveCode, idx + 1);
               const rawWeight = hive.latestReading?.weight ?? 0;
               const numWeight = typeof rawWeight === "number" ? rawWeight : parseFloat(String(rawWeight)) || 0;
               const temp = hive.latestReading?.temperature;
               const hum = hive.latestReading?.humidity;
+              const numTemp = temp != null ? Number(temp) : null;
               const isReady = numWeight >= 38.0;
-              const isHealthy = (hive.healthScore || 85) >= 80;
+              const isTempAlert = numTemp !== null && (numTemp > 36.5 || (numTemp > 0 && numTemp < 30.0));
+              const isHealthAlert = (hive.healthScore ?? 85) < 80;
+              const isAlert = isTempAlert || isHealthAlert;
+              const isHealthy = !isAlert;
 
               return (
                 <div
@@ -476,6 +546,8 @@ export default function BeekeeperDashboard() {
                   className={`p-3 md:p-2 lg:p-4 rounded-2xl border transition-all flex flex-col justify-between ${
                     isReady
                       ? "bg-gradient-to-b from-amber-50/80 to-white border-amber-300 shadow-xs"
+                      : isAlert
+                      ? "bg-rose-50/30 border-rose-200 hover:border-rose-300"
                       : "bg-white border-gray-200 hover:border-amber-200"
                   }`}
                 >
@@ -483,12 +555,16 @@ export default function BeekeeperDashboard() {
                     {/* Top Bar: Box Number & Ready Badge (Adaptive layout, never truncates or overlaps) */}
                     <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-800 border border-amber-500/20 flex items-center justify-center shrink-0">
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          isAlert 
+                            ? "bg-rose-500/10 text-rose-700 border border-rose-500/20"
+                            : "bg-amber-500/10 text-amber-800 border border-amber-500/20"
+                        }`}>
                           <Package size={16} />
                         </div>
                         <div className="min-w-0 flex flex-col justify-center">
                           <h4 className="font-extrabold text-xs md:text-sm text-gray-900 leading-tight whitespace-nowrap">
-                            {isHi ? `बक्सा #${displayIndex}` : `Box #${displayIndex}`}
+                            {isHi ? `बक्सा #${boxNumber}` : `Box #${boxNumber}`}
                           </h4>
                           <span className="font-mono text-[9.5px] md:text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 inline-block font-medium mt-0.5 leading-none whitespace-nowrap w-fit">
                             {hive.hiveCode}
@@ -501,15 +577,15 @@ export default function BeekeeperDashboard() {
                           <span>🍯</span>
                           <span>{isHi ? "तैयार" : "Ready"}</span>
                         </span>
-                      ) : isHealthy ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
-                          <span>✓</span>
-                          <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
-                        </span>
-                      ) : (
+                      ) : isAlert ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
                           <AlertTriangle size={11} className="text-rose-600" />
                           <span>{isHi ? "जांचें" : "Alert"}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 lg:px-2.5 sm:py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] sm:text-[11px] font-bold shrink-0 whitespace-nowrap">
+                          <span>✓</span>
+                          <span>{isHi ? "स्वस्थ" : "Healthy"}</span>
                         </span>
                       )}
                     </div>

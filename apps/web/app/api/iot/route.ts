@@ -153,8 +153,9 @@ export async function GET(req: Request) {
     let timestampFilter: any = undefined;
     const now = new Date();
     if (range === "today") {
-      // 24 hours rolling window for "today" so midnight boundary never blanks out fresh readings
-      timestampFilter = { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) };
+      const startOfToday = new Date(now);
+      startOfToday.setHours(0, 0, 0, 0);
+      timestampFilter = { gte: startOfToday };
     } else if (range === "7d") {
       timestampFilter = { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) };
     } else if (range === "30d") {

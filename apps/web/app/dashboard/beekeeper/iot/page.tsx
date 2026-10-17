@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { honeyApi } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
@@ -151,7 +151,9 @@ interface HiveDeviceStateCacheEntry {
 }
 
 function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.now()): HiveTelemetryCacheEntry {
-  const oneDayAgo = nowMs - 24 * 60 * 60 * 1000;
+  const startOfToday = new Date(nowMs);
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfTodayMs = startOfToday.getTime();
   const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
   const thirtyDaysAgo = nowMs - 30 * 24 * 60 * 60 * 1000;
 
@@ -166,7 +168,7 @@ function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.no
       thirtyDayRaw.push(r);
       if (ts >= sevenDaysAgo) {
         sevenDayRaw.push(r);
-        if (ts >= oneDayAgo) {
+        if (ts >= startOfTodayMs) {
           todayRaw.push(r);
         }
       }
@@ -406,7 +408,7 @@ export default function BeekeeperIoTPage() {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch {}
+      } catch { }
     }
     return [];
   });
@@ -425,7 +427,7 @@ export default function BeekeeperIoTPage() {
             return parsed[0].hiveCode;
           }
         }
-      } catch {}
+      } catch { }
     }
     return "";
   });
@@ -460,7 +462,7 @@ export default function BeekeeperIoTPage() {
             return parsed;
           }
         }
-      } catch {}
+      } catch { }
     }
     return null;
   }, []);
@@ -498,7 +500,7 @@ export default function BeekeeperIoTPage() {
             }
           }
         }
-      } catch {}
+      } catch { }
     }
     return null;
   }, []);
@@ -553,7 +555,7 @@ export default function BeekeeperIoTPage() {
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem(`honeychain_cache_device_state_${code}`, JSON.stringify(updated));
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -611,7 +613,7 @@ export default function BeekeeperIoTPage() {
       if (!detail && e.key === "honeychain:sim_sync" && e.newValue) {
         try {
           detail = JSON.parse(e.newValue);
-        } catch (err) {}
+        } catch (err) { }
       }
       if (!detail) return;
       if (detail.hiveCode === "ALL" || detail.hiveCode === selectedHiveCodeRef.current) {
@@ -759,7 +761,7 @@ export default function BeekeeperIoTPage() {
             },
           })
         );
-      } catch (err) {}
+      } catch (err) { }
     }
 
     setSimLoading(true);
@@ -786,8 +788,8 @@ export default function BeekeeperIoTPage() {
                 ? `वाइफ़ाई कनेक्ट हुआ! ${flushed} ऑफ़लाइन बफ़र पैकेट क्लाउड से सिंक हुए।`
                 : `WiFi Connected! Synced ${flushed} offline buffer packets to cloud.`
               : isHi
-              ? "वाइफ़ाई कनेक्ट हुआ! लाइव टेलीमेट्री स्ट्रीमिंग शुरू।"
-              : "WiFi Connected! Live telemetry streaming resumed."
+                ? "वाइफ़ाई कनेक्ट हुआ! लाइव टेलीमेट्री स्ट्रीमिंग शुरू।"
+                : "WiFi Connected! Live telemetry streaming resumed."
           );
           setTimeout(() => setSyncSuccessToast(null), 5000);
           loadTelemetry(selectedHiveCode, timeRange, true);
@@ -863,7 +865,7 @@ export default function BeekeeperIoTPage() {
             detail: { hiveCode: selectedHiveCode, iotDeviceEnabled: nextState },
           })
         );
-      } catch (err) {}
+      } catch (err) { }
     }
 
     setSimLoading(true);
@@ -967,7 +969,7 @@ export default function BeekeeperIoTPage() {
                   cachedAt: Date.now(),
                 })
               );
-            } catch (e) {}
+            } catch (e) { }
           }
         } else {
           if (selectedHiveCodeRef.current === hiveCode) {
@@ -976,7 +978,7 @@ export default function BeekeeperIoTPage() {
           if (typeof window !== "undefined") {
             try {
               localStorage.removeItem(`honeychain_cache_telemetry_${hiveCode}`);
-            } catch (e) {}
+            } catch (e) { }
           }
         }
 
@@ -997,7 +999,7 @@ export default function BeekeeperIoTPage() {
         if (typeof window !== "undefined") {
           try {
             localStorage.removeItem(`honeychain_cache_telemetry_${hiveCode}`);
-          } catch (e) {}
+          } catch (e) { }
         }
       }
     } catch (err) {
@@ -1061,7 +1063,7 @@ export default function BeekeeperIoTPage() {
             setLoading(false);
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 1. Immediately launch telemetry fetch in parallel
@@ -1078,15 +1080,15 @@ export default function BeekeeperIoTPage() {
           if (typeof window !== "undefined") {
             try {
               localStorage.setItem("honeychain_cache_hives", JSON.stringify(list));
-            } catch (e) {}
+            } catch (e) { }
           }
 
           const savedActive = typeof window !== "undefined" ? localStorage.getItem("honeychain_active_hive") : null;
           const targetHive = (savedActive && list.some((h: any) => h.hiveCode === savedActive))
             ? savedActive
             : (activeHive && list.some((h: any) => h.hiveCode === activeHive))
-            ? activeHive
-            : list[0].hiveCode;
+              ? activeHive
+              : list[0].hiveCode;
 
           if (targetHive && targetHive !== selectedHiveCodeRef.current) {
             selectedHiveCodeRef.current = targetHive;
@@ -1122,10 +1124,10 @@ export default function BeekeeperIoTPage() {
                             cachedAt: Date.now(),
                           })
                         );
-                      } catch (e) {}
+                      } catch (e) { }
                     }
                   })
-                  .catch(() => {});
+                  .catch(() => { });
               }
 
               // 2. Hydrate & Prefetch Device/Simulator Status for Fleet
@@ -1138,7 +1140,7 @@ export default function BeekeeperIoTPage() {
                       deviceStateMemoryCache.current[h.hiveCode] = parsed;
                     }
                   }
-                } catch (e) {}
+                } catch (e) { }
               }
               honeyApi
                 .getSimulatorStatus(h.hiveCode)
@@ -1154,7 +1156,7 @@ export default function BeekeeperIoTPage() {
                     });
                   }
                 })
-                .catch(() => {});
+                .catch(() => { });
             }
           });
         }
@@ -1195,7 +1197,7 @@ export default function BeekeeperIoTPage() {
       try {
         const raw = localStorage.getItem(`honeychain_cache_device_state_${newCode}`);
         if (raw) cachedDevice = JSON.parse(raw);
-      } catch (e) {}
+      } catch (e) { }
     }
     if (cachedDevice) {
       setSimActive(cachedDevice.simActive);
@@ -1243,7 +1245,7 @@ export default function BeekeeperIoTPage() {
             return;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 3. Not in cache yet: smoothly show skeleton loader for new hive (never flash "No reading")
@@ -1378,14 +1380,14 @@ export default function BeekeeperIoTPage() {
         colorClass: hasBacklog
           ? "bg-amber-50 text-amber-800"
           : "bg-stone-100 text-stone-700",
-        dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
+        dotColor: hasBacklog ? "bg-amber-500" : "bg-stone-400",
         updatedText: hasBacklog
           ? (isHi
-              ? `वाइफ़ाई ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
-              : `WiFi Disconnected • ${bufferCount} readings stored in local edge buffer`)
+            ? `वाइफ़ाई ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
+            : `WiFi Disconnected • ${bufferCount} readings stored in local edge buffer`)
           : (isHi
-              ? "वाइफ़ाई डिस्कनेक्टेड • एज स्टोरेज स्टैंडबाय"
-              : "WiFi Disconnected • Edge storage standby"),
+            ? "वाइफ़ाई डिस्कनेक्टेड • एज स्टोरेज स्टैंडबाय"
+            : "WiFi Disconnected • Edge storage standby"),
       };
     }
 
@@ -1401,14 +1403,14 @@ export default function BeekeeperIoTPage() {
           colorClass: hasBacklog
             ? "bg-amber-50 text-amber-800"
             : "bg-stone-100 text-stone-700",
-          dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
+          dotColor: hasBacklog ? "bg-amber-500" : "bg-stone-400",
           updatedText: hasBacklog
             ? (isHi
-                ? `हार्डवेयर ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
-                : `Hardware signal lost • ${bufferCount} readings stored in local buffer`)
+              ? `हार्डवेयर ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
+              : `Hardware signal lost • ${bufferCount} readings stored in local buffer`)
             : (isHi
-                ? `हार्डवेयर सिग्नल खो गया (अंतिम: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
-                : `Hardware signal lost (Last: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`),
+              ? `हार्डवेयर सिग्नल खो गया (अंतिम: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
+              : `Hardware signal lost (Last: ${new Date(latest.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`),
         };
       }
       return {
@@ -1448,11 +1450,11 @@ export default function BeekeeperIoTPage() {
       colorClass: hasBacklog
         ? "bg-amber-50 text-amber-800"
         : "bg-stone-100 text-stone-700",
-      dotColor: hasBacklog ? "bg-amber-500 animate-pulse" : "bg-stone-400",
+      dotColor: hasBacklog ? "bg-amber-500" : "bg-stone-400",
       updatedText: hasBacklog
         ? (isHi
-            ? `वाइफ़ाई ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
-            : `WiFi Disconnected • ${bufferCount} readings stored in local edge buffer`)
+          ? `वाइफ़ाई ऑफ़लाइन • ${bufferCount} पैकेट लोकल बफ़र में सुरक्षित`
+          : `WiFi Disconnected • ${bufferCount} readings stored in local edge buffer`)
         : (isHi ? "सिम्युलेटर बंद है (कोई हार्डवेयर नहीं)" : "Simulator stopped (No hardware)"),
     };
   }, [latest, nowTime, isHi, loading, telemetryLoading, simActive, simStatus, latestSource, networkConnected, iotDeviceEnabled, bufferCount]);
@@ -1466,6 +1468,9 @@ export default function BeekeeperIoTPage() {
     return slice.length > 0 ? slice : history;
   }, [history, scrubberStartPct, scrubberEndPct]);
 
+  // Track cursor Y coordinate so tooltip card stays directly to the right of the mouse cursor (Crypto/TradingView style)
+  const chartContainerRef = useRef<HTMLDivElement>(null);
+  const [chartMouseY, setChartMouseY] = useState<number | null>(null);
   // Stable, calibrated physical Y-axis domains:
   // Designed so Y-axis tick values stay static and do not jitter or jump on minor reading changes,
   // expanding only when significant real physical variations occur.
@@ -1474,8 +1479,8 @@ export default function BeekeeperIoTPage() {
       activeSensorTab === "temp"
         ? "temperature"
         : activeSensorTab === "humidity"
-        ? "humidity"
-        : "weight";
+          ? "humidity"
+          : "weight";
 
     const values = visibleHistory
       .map((p) => Number(p[key]))
@@ -1533,15 +1538,15 @@ export default function BeekeeperIoTPage() {
       activeSensorTab === "temp"
         ? "#d97706"
         : activeSensorTab === "humidity"
-        ? "#2563eb"
-        : "#059669";
+          ? "#2563eb"
+          : "#059669";
 
     const fillColor =
       activeSensorTab === "temp"
         ? "#f59e0b"
         : activeSensorTab === "humidity"
-        ? "#3b82f6"
-        : "#10b981";
+          ? "#3b82f6"
+          : "#10b981";
 
     const unit = activeSensorTab === "temp" ? "°C" : activeSensorTab === "humidity" ? "%" : "kg";
 
@@ -1630,23 +1635,22 @@ export default function BeekeeperIoTPage() {
                 !iotDeviceEnabled
                   ? handleToggleHardware
                   : isVirtualConnected
-                  ? handleToggleNetwork
-                  : (!simActive ? handleToggleSimulator : handleToggleNetwork)
+                    ? handleToggleNetwork
+                    : (!simActive ? handleToggleSimulator : handleToggleNetwork)
               }
               disabled={simLoading}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none shrink-0 whitespace-nowrap ${
-                !iotDeviceEnabled
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none shrink-0 whitespace-nowrap ${!iotDeviceEnabled
                   ? "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200"
                   : isVirtualConnected
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
-                  : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
-              } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
+                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
+                    : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
+                } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
               title={
                 !iotDeviceEnabled
                   ? (isHi ? "हार्डवेयर पावर बंद है • पावर ऑन करने के लिए क्लिक करें" : "Hardware Power Disabled • Click to Power ON")
                   : isVirtualConnected
-                  ? (isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Disconnect Virtual Hive • Click to simulate rural offline buffering")
-                  : (isHi ? "वर्चुअल छत्ता कनेक्ट करें • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to reconnect and flush edge buffer to cloud")
+                    ? (isHi ? "वर्चुअल छत्ता डिस्कनेक्ट करें • ग्रामीण नेटवर्क ड्रॉप सिम्युलेट करने के लिए क्लिक करें" : "Disconnect Virtual Hive • Click to simulate rural offline buffering")
+                    : (isHi ? "वर्चुअल छत्ता कनेक्ट करें • पुनः कनेक्ट करने और बफ़र डेटा क्लाउड में सिंक करने के लिए क्लिक करें" : "Connect Virtual Hive • Click to reconnect and flush edge buffer to cloud")
               }
             >
               {simLoading ? (
@@ -1695,11 +1699,10 @@ export default function BeekeeperIoTPage() {
         {/* Sync Success / Offline Notification Banner */}
         {syncSuccessToast && (
           <div
-            className={`w-full text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center justify-between gap-2 shadow-xs animate-in slide-in-from-top-1 mt-3 ${
-              networkConnected
+            className={`w-full text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center justify-between gap-2 shadow-xs animate-in slide-in-from-top-1 mt-3 ${networkConnected
                 ? "bg-emerald-50 border border-emerald-300 text-emerald-900"
                 : "bg-amber-50 border border-amber-300 text-amber-900"
-            }`}
+              }`}
           >
             <div className="flex items-center gap-2.5">
               {networkConnected ? (
@@ -1711,11 +1714,10 @@ export default function BeekeeperIoTPage() {
             </div>
             <button
               onClick={() => setSyncSuccessToast(null)}
-              className={`font-bold text-sm px-1.5 cursor-pointer rounded-lg transition-colors ${
-                networkConnected
+              className={`font-bold text-sm px-1.5 cursor-pointer rounded-lg transition-colors ${networkConnected
                   ? "text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/50"
                   : "text-amber-700 hover:text-amber-900 hover:bg-amber-100/50"
-              }`}
+                }`}
             >
               ✕
             </button>
@@ -1890,14 +1892,9 @@ export default function BeekeeperIoTPage() {
         {/* Graph Header: Title + Timeline + Metric Selectors */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-gray-100">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-extrabold text-gray-900 font-[family-name:var(--font-outfit)]">
-                {isHi ? "सेंसर इतिहास" : "Sensor History"}
-              </h3>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                {isHi ? "डिस्क्रीट इंटरवल माप" : "Discrete Interval Telemetry"}
-              </span>
-            </div>
+            <h3 className="text-base font-extrabold text-gray-900 font-[family-name:var(--font-outfit)]">
+              {isHi ? "सेंसर इतिहास" : "Sensor History"}
+            </h3>
             <p className="text-xs text-gray-500 mt-0.5">
               {latestSource === "DIGITAL_TWIN_SIMULATOR"
                 ? (isHi ? "24/7 कैलिब्रेटेड डिजिटल ट्विन से टेलीमेट्री • वास्तविक अंतराल माप" : "Telemetry generated by calibrated 24/7 Digital Twin • Discrete Interval Points")
@@ -1919,11 +1916,10 @@ export default function BeekeeperIoTPage() {
                   key={t.id}
                   type="button"
                   onClick={() => handleRangeChange(t.id)}
-                  className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                    timeRange === t.id
+                  className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${timeRange === t.id
                       ? "bg-white text-gray-900 shadow-2xs"
                       : "text-gray-500 hover:text-gray-900"
-                  }`}
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -1943,11 +1939,10 @@ export default function BeekeeperIoTPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSensorTab(tab.id)}
-                  className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                    activeSensorTab === tab.id
+                  className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${activeSensorTab === tab.id
                       ? "bg-white text-gray-900 shadow-2xs font-extrabold"
                       : "text-gray-500 hover:text-gray-900"
-                  }`}
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -1957,7 +1952,17 @@ export default function BeekeeperIoTPage() {
         </div>
 
         {/* Graph Render Area */}
-        <div className="w-full h-72 sm:h-80 lg:h-88">
+        <div
+          ref={chartContainerRef}
+          onMouseMove={(e) => {
+            if (chartContainerRef.current) {
+              const rect = chartContainerRef.current.getBoundingClientRect();
+              setChartMouseY(e.clientY - rect.top);
+            }
+          }}
+          onMouseLeave={() => setChartMouseY(null)}
+          className="w-full h-72 sm:h-80 lg:h-88 relative select-none cursor-crosshair overflow-hidden"
+        >
           {telemetryLoading && history.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-2">
               <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
@@ -1978,7 +1983,7 @@ export default function BeekeeperIoTPage() {
               <AreaChart
                 key={`${selectedHiveCode}-${timeRange}-${activeSensorTab}`}
                 data={visibleHistory}
-                margin={{ top: 12, right: 12, left: -15, bottom: 4 }}
+                margin={{ top: 12, right: 14, left: -6, bottom: 4 }}
               >
                 <defs>
                   <linearGradient id="sensorPlotGradient" x1="0" y1="0" x2="0" y2="1">
@@ -2007,8 +2012,8 @@ export default function BeekeeperIoTPage() {
                     activeSensorTab === "temp"
                       ? "temperature"
                       : activeSensorTab === "humidity"
-                      ? "humidity"
-                      : "weight"
+                        ? "humidity"
+                        : "weight"
                   }
                   tick={{ fontSize: 11, fill: "#64748b" }}
                   axisLine={{ stroke: "#94a3b8" }}
@@ -2019,19 +2024,41 @@ export default function BeekeeperIoTPage() {
                 />
                 <ReferenceLine y={yAxisScale.domain[1]} stroke="#cbd5e1" strokeWidth={1} />
                 <Tooltip
+                  isAnimationActive={false}
+                  animationDuration={0}
+                  offset={14}
+                  position={
+                    chartMouseY !== null
+                      ? {
+                          y: Math.max(
+                            8,
+                            Math.min(
+                              (chartContainerRef.current?.clientHeight || 320) - 145,
+                              chartMouseY - 35
+                            )
+                          ),
+                        }
+                      : undefined
+                  }
+                  cursor={{
+                    stroke: "#94a3b8",
+                    strokeWidth: 1.5,
+                    strokeDasharray: "none",
+                  }}
+                  wrapperStyle={{
+                    outline: "none",
+                    pointerEvents: "none",
+                    transition: "none",
+                    zIndex: 50,
+                  }}
                   content={({ active, payload }) => {
                     if (!active || !payload || !payload.length) return null;
                     const pt = payload[0].payload as TelemetryPoint;
                     return (
                       <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-md text-xs space-y-1.5 min-w-[190px]">
-                        <div className="text-[11px] font-bold text-gray-500 pb-1 border-b border-gray-100 flex items-center justify-between gap-1.5">
-                          <span className="flex items-center gap-1">
-                            <Clock size={11} className="text-gray-400" />
-                            <span>{pt.tooltipDate || pt.timeLabel}</span>
-                          </span>
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-bold border border-amber-200/60">
-                            {isHi ? "इंटरवल माप" : "Interval Pt"}
-                          </span>
+                        <div className="text-[11px] font-bold text-gray-500 pb-1 border-b border-gray-100 flex items-center gap-1.5">
+                          <Clock size={11} className="text-gray-400" />
+                          <span>{pt.tooltipDate || pt.timeLabel}</span>
                         </div>
                         <div className="space-y-1 pt-0.5">
                           <div className={`flex items-center justify-between font-medium ${activeSensorTab === "temp" ? "text-amber-950 font-bold bg-amber-50/70 px-1.5 py-0.5 rounded" : "text-gray-900"}`}>
@@ -2058,8 +2085,8 @@ export default function BeekeeperIoTPage() {
                     activeSensorTab === "temp"
                       ? "temperature"
                       : activeSensorTab === "humidity"
-                      ? "humidity"
-                      : "weight"
+                        ? "humidity"
+                        : "weight"
                   }
                   stroke={yAxisScale.strokeColor}
                   strokeWidth={2.2}
