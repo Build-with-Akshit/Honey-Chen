@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { honeyApi } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
+import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import {
   AreaChart,
   Area,
@@ -572,6 +573,9 @@ export default function BeekeeperIoTPage() {
     if (!selectedHiveCode) return;
     const currentCode = selectedHiveCode;
     const checkStatus = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       const reqId = ++activeStatusRequestIdRef.current;
       honeyApi
         .getSimulatorStatus(currentCode)
@@ -613,7 +617,7 @@ export default function BeekeeperIoTPage() {
         });
     };
     checkStatus();
-    const interval = setInterval(checkStatus, 3500);
+    const interval = setInterval(checkStatus, 7000);
 
     // Instant 0ms Cross-Tab Sync via storage & custom window events
     const handleSyncEvent = (e: any) => {
@@ -1118,7 +1122,7 @@ export default function BeekeeperIoTPage() {
               // 1. Pre-fetch telemetry for other hives
               if (h.hiveCode !== targetHive && !telemetryMemoryCache.current[h.hiveCode]) {
                 honeyApi
-                  .getHiveTelemetry(h.hiveCode, 500, "30d")
+                  .getHiveTelemetry(h.hiveCode, 30, "today")
                   .then((res) => {
                     if (res && res.readings && Array.isArray(res.readings)) {
                       const processed = processTelemetryData(res.readings, h.hiveCode, Date.now(), res.edgeDiagnostics);
@@ -1294,29 +1298,57 @@ export default function BeekeeperIoTPage() {
     loadTelemetry(selectedHiveCodeRef.current, newRange, false);
   };
 
-  // Real-time live polling (every 3.5s) & Window Focus / Cross-tab Data Sync
+  // Delta background refresh: fetches only the 1 latest telemetry reading to conserve Supabase egress.
+  // Tab resumption (isResume=true) forces a fresh read from the database, bypassing server cache.
+  const syncLatestTelemetry = useCallback(async (isResume?: boolean) => {
+    const activeCode = selectedHiveCodeRef.current;
+    if (!activeCode) return;
+
+    try {
+      const res = await honeyApi.getHiveTelemetry(activeCode, 1, undefined, true, Boolean(isResume));
+      if (res && res.readings && Array.isArray(res.readings) && res.readings.length > 0) {
+        const latestItem = res.readings[0];
+        // If latest reading ID matches what we already have, skip graph re-parsing!
+        if (latestItem.id && latestItem.id === lastKnownReadingIdRef.current) {
+          return;
+        }
+        lastKnownReadingIdRef.current = latestItem.id;
+
+        const inMemory = telemetryMemoryCache.current[activeCode];
+        const existingReadings = inMemory?.rawReadings || [];
+        
+        const alreadyExists = existingReadings.some((r: any) => r.id === latestItem.id);
+        const updatedRaw = alreadyExists ? existingReadings : [...existingReadings, latestItem];
+        if (updatedRaw.length > 500) updatedRaw.shift();
+
+        const processed = processTelemetryData(updatedRaw, activeCode, Date.now(), res.edgeDiagnostics);
+        processed.latestSource = res.latestSource || inMemory?.latestSource || "UNKNOWN";
+        processed.edgeDiagnostics = res.edgeDiagnostics || inMemory?.edgeDiagnostics || null;
+        telemetryMemoryCache.current[activeCode] = processed;
+
+        if (selectedHiveCodeRef.current === activeCode) {
+          if (res.latestSource) setLatestSource(res.latestSource);
+          setEdgeDiagnostics(res.edgeDiagnostics || null);
+          const rangeKey = (timeRange === "all" ? "30d" : timeRange) as "today" | "7d" | "30d";
+          setHistory(processed.pointsByRange[rangeKey] || []);
+          setLatestReading(processed.latestPoint);
+          setPacketLogs(processed.packetLogs);
+        }
+      }
+    } catch (err) {
+      // silent jitter
+    }
+  }, [timeRange]);
+
+  // Page-Visibility Aware polling: pauses entirely when tab is hidden, resumes with fresh snapshot immediately.
+  useVisibilityPolling(syncLatestTelemetry, 8000, Boolean(selectedHiveCode));
+
+  // Multi-tab or manual app data sync event handler
   useEffect(() => {
-    if (!selectedHiveCode) return;
-
-    // Silent background refresh that updates readings, graph, packets, and cards seamlessly
-    const syncLatestTelemetry = () => {
-      loadTelemetry(selectedHiveCodeRef.current, timeRange, true);
-    };
-
-    const interval = setInterval(syncLatestTelemetry, 3500);
-
-    const handleFocusSync = () => syncLatestTelemetry();
-    window.addEventListener("focus", handleFocusSync);
-    window.addEventListener("honeychain:data-sync", handleFocusSync);
-    document.addEventListener("visibilitychange", handleFocusSync);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", handleFocusSync);
-      window.removeEventListener("honeychain:data-sync", handleFocusSync);
-      document.removeEventListener("visibilitychange", handleFocusSync);
-    };
-  }, [selectedHiveCode, timeRange]);
+    const handleSync = () => syncLatestTelemetry(true);
+    window.addEventListener("honeychain:data-sync", handleSync);
+    return () => window.removeEventListener("honeychain:data-sync", handleSync);
+  }, [syncLatestTelemetry]);
 
   // Auto-scroll packet terminal to bottom
   useEffect(() => {

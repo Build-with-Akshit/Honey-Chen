@@ -198,17 +198,11 @@ export default function LoginForm({ initialStats, initialAccounts }: LoginFormPr
       }
     };
 
-    // Fetch immediately on mount
+    // Fetch on mount and on tab focus
     refreshStats();
-
-    // Real-time polling every 5 seconds
-    const interval = setInterval(refreshStats, 5000);
-
-    // Refresh immediately when window/tab gains focus
     window.addEventListener("focus", refreshStats);
 
     return () => {
-      clearInterval(interval);
       window.removeEventListener("focus", refreshStats);
     };
   }, [initialStats]);

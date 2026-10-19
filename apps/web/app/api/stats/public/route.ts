@@ -8,7 +8,7 @@ export async function GET() {
   const stats = await getPublicStats();
   return NextResponse.json(stats, {
     headers: {
-      "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+      "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
     },
   });
 }

@@ -681,6 +681,11 @@ class ToggleRequest(BaseModel):
     connected: Optional[bool] = None
     hiveCodes: Optional[List[str]] = None
 
+class HarvestNotifyRequest(BaseModel):
+    hiveCode: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,50}$")
+    harvestedKg: float = Field(..., gt=0, le=50)
+    postHarvestGrossKg: Optional[float] = None
+
 
 # ─── API Endpoints ──────────────────────────────────────────────────────────
 @app.get("/health")
@@ -1054,6 +1059,31 @@ async def sync_buffer_now(
         "hiveCode": target_code,
         "queued": remaining,
         "message": f"Background synchronization triggered for {remaining} buffered telemetry packets."
+    }
+
+@app.post("/api/simulator/hive/harvest")
+async def notify_harvest(
+    req: HarvestNotifyRequest,
+    _: None = Depends(verify_authorization)
+):
+    """Notifies digital twin of a verified honey harvest event to synchronize physical scale weight."""
+    target_code = req.hiveCode.strip()
+    lock = get_hive_lock(target_code)
+    async with lock:
+        twin = get_or_create_twin(target_code)
+        new_weight = twin.apply_harvest(req.harvestedKg, req.postHarvestGrossKg)
+        save_twin_db(target_code, twin)
+
+        sess = get_session(target_code)
+        sess["updated_at"] = datetime.now(timezone.utc).isoformat()
+        save_session_db(sess)
+
+    return {
+        "success": True,
+        "hiveCode": target_code,
+        "harvestedKg": req.harvestedKg,
+        "newGrossWeight": new_weight,
+        "message": f"Successfully synchronized harvest of {req.harvestedKg} kg for {target_code}. New scale weight: {new_weight} kg."
     }
 
 @app.post("/api/simulator/hive/reset")

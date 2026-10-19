@@ -226,12 +226,13 @@ export default function BeekeeperAIPage() {
     window.addEventListener("honeychain:data-sync" as any, handleDataSync);
     window.addEventListener("storage", handleHiveSync);
 
-    // Live refresh every 15 seconds to keep AI in sync with new sensor telemetry
+    // Live refresh every 20 seconds to keep AI in sync with new sensor telemetry (paused when tab hidden)
     const pollTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (selectedHive) {
         fetchAI(selectedHive);
       }
-    }, 15000);
+    }, 20000);
 
     return () => {
       window.removeEventListener("honeychain:active-hive-change" as any, handleHiveSync);

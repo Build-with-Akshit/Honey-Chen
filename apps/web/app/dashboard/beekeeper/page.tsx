@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { honeyApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import { useSetPageAudio } from "@/context/BeekeeperAudioContext";
@@ -78,12 +79,12 @@ export default function BeekeeperDashboard() {
 
   const isHi = language === "hi";
 
-  const syncData = useCallback(async (quiet = true) => {
+  const syncData = useCallback(async (quiet = true, isResume = false) => {
     if (!quiet) setIsRevalidating(true);
     try {
       const [hivesData, batchesData] = await Promise.all([
         honeyApi.getHives(),
-        honeyApi.getBatches(),
+        honeyApi.getBatches(isResume),
       ]);
 
       if (Array.isArray(hivesData)) {
@@ -111,28 +112,18 @@ export default function BeekeeperDashboard() {
     }
   }, []);
 
+  // Page-Visibility-Aware Polling (15s visible interval, completely halted when tab is hidden or minimized)
+  useVisibilityPolling((isResume?: boolean) => syncData(true, Boolean(isResume)), 15000);
+
   useEffect(() => {
-    // 1. Initial background fetch
-    syncData(hives.length > 0);
-
-    // 2. Real-time live polling (every 3.5s)
-    const interval = setInterval(() => {
-      syncData(true);
-    }, 3500);
-
-    // 3. Real-time sync on focus and custom app events
-    const handleFocusSync = () => syncData(true);
-    window.addEventListener("focus", handleFocusSync);
-    window.addEventListener("honeychain:data-sync", handleFocusSync);
-    document.addEventListener("visibilitychange", handleFocusSync);
+    // Multi-tab or manual app data sync event handler
+    const handleSync = () => syncData(true, true);
+    window.addEventListener("honeychain:data-sync", handleSync);
 
     return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", handleFocusSync);
-      window.removeEventListener("honeychain:data-sync", handleFocusSync);
-      document.removeEventListener("visibilitychange", handleFocusSync);
+      window.removeEventListener("honeychain:data-sync", handleSync);
     };
-  }, [syncData, hives.length]);
+  }, [syncData]);
 
   const totalHives = hives.length;
   const honeyProduced = batches.reduce(
@@ -592,14 +583,14 @@ export default function BeekeeperDashboard() {
 
                     {/* Single Column Vertical Stack for Weight, Temperature, and Humidity */}
                     <div className="mt-2.5 sm:mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-1.5 sm:p-2 shadow-2xs divide-y divide-amber-100/80">
-                      {/* 1. Honey Weight */}
+                      {/* 1. Scale Weight */}
                       <div
-                        className="flex items-center justify-between gap-1.5  py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
-                        title={isHi ? "शहद का कुल वजन (Honey Weight)" : "Total Honey Weight"}
+                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
+                        title={isHi ? "छत्ते का कुल वजन (Gross Scale Weight)" : "Hive Gross Scale Weight"}
                       >
                         <div className="flex items-center gap-1 lg:gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
-                          <span className="text-xs sm:text-sm shrink-0">🍯</span>
-                          <span className="whitespace-nowrap">{isHi ? "शहद का वजन" : "Honey Weight"}</span>
+                          <span className="text-xs sm:text-sm shrink-0">⚖️</span>
+                          <span className="whitespace-nowrap">{isHi ? "स्केल वज़न" : "Scale Weight"}</span>
                         </div>
                         <div className="flex items-baseline gap-0.5 shrink-0 text-right">
                           <span className="text-xs sm:text-sm font-black text-gray-950">
@@ -611,7 +602,14 @@ export default function BeekeeperDashboard() {
                         {/* Tooltip */}
                         <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/weight:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
                           <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                            🍯 {isHi ? "शहद का कुल वजन" : "Total Honey Weight"}
+                            ⚖️ {isHi ? "कुल स्केल वज़न (सकल)" : "Gross Scale Weight (Tare + Colony + Honey)"}
+                            {numWeight > 20.5 && (
+                              <span className="block text-[10px] text-amber-300 font-normal mt-0.5">
+                                {isHi
+                                  ? `(अनुमानित शहद: ${(numWeight - 18.2).toFixed(1)} kg)`
+                                  : `(Est. Honey: ${(numWeight - 18.2).toFixed(1)} kg)`}
+                              </span>
+                            )}
                           </div>
                           <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
                         </div>

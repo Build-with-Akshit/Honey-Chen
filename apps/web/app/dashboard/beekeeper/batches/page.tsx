@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { honeyApi } from "@/lib/api";
+import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import Link from "next/link";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -101,10 +102,10 @@ export default function BeekeeperBatchesPage() {
   } | null>(null);
   const [transferError, setTransferError] = useState<string | null>(null);
 
-  const loadBatches = (isBackground = false) => {
+  const loadBatches = useCallback((isBackground = false, fresh = false) => {
     if (!isBackground) setLoading(true);
     honeyApi
-      .getBatches()
+      .getBatches(fresh)
       .then((data) => {
         if (Array.isArray(data)) {
           setBatches(data);
@@ -112,8 +113,8 @@ export default function BeekeeperBatchesPage() {
             localStorage.setItem("honeychain_cache_batches", JSON.stringify(data));
           } catch (e) { }
 
-          // Background pre-warm eligible facilities so modal opens with 0ms delay
-          if (data.length > 0) {
+          // Background pre-warm eligible facilities so modal opens with 0ms delay (only once)
+          if (data.length > 0 && cachedFacilities.length === 0) {
             honeyApi
               .getEligibleFacilities(data[0].batchId || data[0].id)
               .then((facData) => {
@@ -133,7 +134,10 @@ export default function BeekeeperBatchesPage() {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  };
+  }, [cachedFacilities.length]);
+
+  // Page-Visibility-Aware Polling (25s visible interval, completely halted when tab is hidden or minimized)
+  useVisibilityPolling((isResume?: boolean) => loadBatches(true, Boolean(isResume)), 25000);
 
   useEffect(() => {
     // 1. Instant Cache Hydration (0ms render)
@@ -155,23 +159,14 @@ export default function BeekeeperBatchesPage() {
       }
     } catch (e) { }
 
-    // 2. Fetch immediately
-    loadBatches(true);
-
-    // 3. Real-time live polling & sync
-    const interval = setInterval(() => loadBatches(true), 4000);
-    const handleSync = () => loadBatches(true);
-    window.addEventListener("focus", handleSync);
+    // Multi-tab or manual app data sync event handler
+    const handleSync = () => loadBatches(true, true);
     window.addEventListener("honeychain:data-sync", handleSync);
-    document.addEventListener("visibilitychange", handleSync);
 
     return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", handleSync);
       window.removeEventListener("honeychain:data-sync", handleSync);
-      document.removeEventListener("visibilitychange", handleSync);
     };
-  }, []);
+  }, [loadBatches]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -589,8 +584,16 @@ export default function BeekeeperBatchesPage() {
                     </div>
                     <div>
                       <span className="text-gray-400">Trust Score:</span>
-                      <p className="font-bold text-amber-700 mt-0.5">
-                        {batch.trustScore || 95}/100
+                      <p
+                        className={`font-bold mt-0.5 ${
+                          (batch.trustScore ?? 0) >= 90
+                            ? "text-emerald-700"
+                            : (batch.trustScore ?? 0) >= 60
+                            ? "text-amber-700"
+                            : "text-rose-600"
+                        }`}
+                      >
+                        {batch.trustScore != null ? `${batch.trustScore}/100` : "Calculating..."}
                       </p>
                     </div>
                   </div>

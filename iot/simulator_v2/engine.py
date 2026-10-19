@@ -455,6 +455,33 @@ class HiveDigitalTwin:
         except Exception as e:
             print(f"⚠️ [HYDRATION WARNING] Could not hydrate twin {self.hive_code}: {e}")
 
+    def apply_harvest(self, harvested_kg: float, post_harvest_gross_kg: Optional[float] = None) -> float:
+        """
+        Applies a physical honey harvest event to the digital twin.
+        Deducts harvested honey mass from the scale weight while maintaining 
+        structural tare weight (empty hive box + frames) and colony biomass floor.
+        Re-initializes rolling feature buffers to prevent GRU model hysteresis.
+        """
+        min_gross = self.tare_weight + 2.0  # Tare + minimum live colony biomass floor
+        if post_harvest_gross_kg is not None and float(post_harvest_gross_kg) > 0:
+            target_gross = max(min_gross, float(post_harvest_gross_kg))
+        else:
+            target_gross = max(min_gross, float(self._continuous_weight - harvested_kg))
+
+        self._continuous_weight = target_gross
+        self._target_weight = target_gross
+        self._last_checkpoint_weight = target_gross
+        self.current_weight = round(self._continuous_weight, 2)
+
+        # Record event in weight history
+        self.weight_history.append((self.simulated_time_epoch, self.current_weight))
+
+        # Re-initialize rolling feature buffers with new baseline weight so GRU model doesn't jerk back
+        self._initialize_feature_buffers()
+        self._evaluate_gru_targets()
+        print(f"🍯 [HARVEST APPLIED] Twin {self.hive_code} harvested {harvested_kg:.2f} kg. New Gross Weight: {self.current_weight} kg")
+        return self.current_weight
+
     def step(self, dt_seconds: float = 900.0) -> Dict[str, Any]:
         """
         Advances the Digital Twin state space by dt_seconds using PyTorch GRU inference.

@@ -3,11 +3,30 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
 import { ensureHarvestNode, computeNodeHash } from "@/lib/lineage";
+import { calculateBatchTrustScore } from "@/lib/trust-score";
 
-export async function GET() {
+interface CachedBatchesResponse {
+  data: any[];
+  cachedAt: number;
+}
+const batchesCache = new Map<string, CachedBatchesResponse>();
+const BATCHES_CACHE_TTL_MS = 3000; // 3s server memory cache
+
+export async function GET(req: Request) {
   try {
     const { user, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
+
+    const url = new URL(req.url);
+    const forceFresh = url.searchParams.get("fresh") === "true";
+
+    const cacheKey = `${user!.id}_${user!.role}`;
+    if (!forceFresh) {
+      const cached = batchesCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAt < BATCHES_CACHE_TTL_MS) {
+        return NextResponse.json(cached.data);
+      }
+    }
 
     // Role-based filtering:
     // 1. BEEKEEPER: Sees only batches they harvested
@@ -60,8 +79,10 @@ export async function GET() {
     const enrichedBatches = batches.map((b) => ({
       ...b,
       traceToken: b.batchId,
+      trustScore: calculateBatchTrustScore(b),
     }));
 
+    batchesCache.set(cacheKey, { data: enrichedBatches, cachedAt: Date.now() });
     return NextResponse.json(enrichedBatches);
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch batches" }, { status: 500 });
@@ -222,6 +243,11 @@ export async function POST(req: Request) {
     // Deduct harvested honey weight from the physical scale readings of harvested hives
     try {
       const perHiveHarvestKg = Number((Number(quantityKg) / Math.max(1, resolvedHives.length)).toFixed(1));
+      const simUrl = process.env.SIMULATOR_API_URL
+        ? process.env.SIMULATOR_API_URL.replace(/\/+$/, "")
+        : (process.env.NODE_ENV !== "production" ? "http://localhost:8080" : "https://honey-chan-intelligent-simulator.onrender.com");
+      const simKey = process.env.SIMULATOR_API_KEY || process.env.IOT_DEVICE_KEY || "dev-only-iot-device-key";
+
       for (const h of resolvedHives) {
         const latest = await prisma.sensorReading.findFirst({
           where: { hiveId: h.id },
@@ -241,10 +267,58 @@ export async function POST(req: Request) {
             battery: latest?.battery ?? 96.0,
           },
         });
+
+        // Notify Python Digital Twin simulator so continuous physics model syncs with DB
+        // Resilient dual-sync: Try dedicated harvest endpoint; fallback to reset+rehydrate
+        (async () => {
+          try {
+            const harvestRes = await fetch(`${simUrl}/api/simulator/hive/harvest`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-simulator-key": simKey,
+              },
+              body: JSON.stringify({
+                hiveCode: h.hiveCode,
+                harvestedKg: perHiveHarvestKg,
+                postHarvestGrossKg: postHarvestGross,
+              }),
+              signal: AbortSignal.timeout(6000),
+            }).catch(() => null);
+
+            // If simulator doesn't have /harvest endpoint yet (HTTP 404), use universal reset+rehydrate sequence
+            if (!harvestRes || (!harvestRes.ok && harvestRes.status === 404)) {
+              await fetch(`${simUrl}/api/simulator/hive/reset`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-simulator-key": simKey },
+                body: JSON.stringify({ hiveCode: h.hiveCode }),
+                signal: AbortSignal.timeout(4000),
+              }).catch(() => null);
+
+              await fetch(`${simUrl}/api/simulator/hive/toggle`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-simulator-key": simKey },
+                body: JSON.stringify({ hiveCode: h.hiveCode, active: true }),
+                signal: AbortSignal.timeout(4000),
+              }).catch(() => null);
+
+              await fetch(`${simUrl}/api/simulator/iot/toggle`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-simulator-key": simKey },
+                body: JSON.stringify({ hiveCode: h.hiveCode, enabled: true }),
+                signal: AbortSignal.timeout(4000),
+              }).catch(() => null);
+            }
+          } catch (_) {
+            // Fire-and-forget: simulator network glitches must NEVER block harvest batch creation
+          }
+        })();
       }
     } catch (telemetryErr) {
       console.warn("Post-harvest telemetry scale update error:", telemetryErr);
     }
+
+    batchesCache.clear();
 
     return NextResponse.json(
       {

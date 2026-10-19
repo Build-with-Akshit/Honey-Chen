@@ -103,6 +103,8 @@ export async function POST(req: Request) {
       console.error("Failed to connect to AI Microservice:", aiErr);
     }
 
+    iotResponseCache.clear();
+
     return NextResponse.json({
       message: "Telemetry received successfully",
       readingId: reading.id,
@@ -114,6 +116,13 @@ export async function POST(req: Request) {
   }
 }
 
+interface CachedIotResponse {
+  data: any;
+  cachedAt: number;
+}
+const iotResponseCache = new Map<string, CachedIotResponse>();
+const IOT_CACHE_TTL_MS = 2500; // 2.5s in-memory cache to eliminate repetitive Supabase egress
+
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
@@ -121,6 +130,16 @@ export async function GET(req: Request) {
     const range = url.searchParams.get("range"); // "today" | "7d" | "30d" | "all"
     const limitParam = url.searchParams.get("limit");
     const limit = Math.min(500, Math.max(1, parseInt(limitParam || "30", 10)));
+    const latestOnly = url.searchParams.get("latestOnly") === "true";
+    const forceFresh = url.searchParams.get("fresh") === "true" || req.headers.get("x-fresh") === "true";
+
+    const cacheKey = `${hiveCode || "ALL"}_${range || "default"}_${limit}_${latestOnly}`;
+    if (!forceFresh) {
+      const cached = iotResponseCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAt < IOT_CACHE_TTL_MS) {
+        return NextResponse.json(cached.data);
+      }
+    }
 
     const action = url.searchParams.get("action");
     if (action === "hives" || hiveCode?.toUpperCase() === "ALL") {
@@ -129,9 +148,11 @@ export async function GET(req: Request) {
         select: { id: true, hiveCode: true, status: true, location: true },
         orderBy: { hiveCode: "asc" },
       });
-      return NextResponse.json({
+      const payload = {
         hives: activeHives.map((h) => ({ hiveCode: h.hiveCode, status: h.status, location: h.location })),
-      });
+      };
+      iotResponseCache.set(cacheKey, { data: payload, cachedAt: Date.now() });
+      return NextResponse.json(payload);
     }
 
     if (!hiveCode) {
@@ -144,7 +165,9 @@ export async function GET(req: Request) {
           },
         },
       });
-      return NextResponse.json({ readings: recentReadings });
+      const payload = { readings: recentReadings };
+      iotResponseCache.set(cacheKey, { data: payload, cachedAt: Date.now() });
+      return NextResponse.json(payload);
     }
 
     const hive = await prisma.hive.findFirst({
@@ -159,6 +182,71 @@ export async function GET(req: Request) {
 
     if (!hive) {
       return NextResponse.json({ error: "Hive not found" }, { status: 404 });
+    }
+
+    // Fast-path for live polling: only fetch 1 reading and prediction without full history overhead
+    if (latestOnly) {
+      const [latestReading, latestEdgePred] = await Promise.all([
+        prisma.sensorReading.findFirst({
+          where: { hiveId: hive.id },
+          orderBy: { timestamp: "desc" },
+        }),
+        prisma.aiPrediction.findFirst({
+          where: {
+            hiveId: hive.id,
+            explanation: { startsWith: "{" },
+          },
+          orderBy: { id: "desc" },
+        }),
+      ]);
+
+      let latestSource: "DIGITAL_TWIN_SIMULATOR" | "ESP32_HARDWARE" | "UNKNOWN" = "UNKNOWN";
+      let edgeDiagnostics: any = null;
+      if (latestEdgePred?.explanation) {
+        try {
+          edgeDiagnostics = JSON.parse(latestEdgePred.explanation);
+        } catch { }
+      }
+      for (const pred of hive.aiPredictions) {
+        if (!pred?.explanation) continue;
+        const exp = pred.explanation;
+        if (!edgeDiagnostics && typeof exp === "string" && exp.trim().startsWith("{")) {
+          try {
+            edgeDiagnostics = JSON.parse(exp);
+          } catch { }
+        }
+        if (
+          exp.includes("DIGITAL_TWIN_SIMULATOR") ||
+          exp.includes("HoneyChain-ESP32-S3-v2.4") ||
+          exp.includes("HoneyChain-ESP32-S3-v4.0") ||
+          exp.includes("UrBAN-TinyML-INT8-Multimodal") ||
+          exp.includes("DeepLearning-Multimodal-GRU") ||
+          exp.includes("Virtual ESP32")
+        ) {
+          latestSource = "DIGITAL_TWIN_SIMULATOR";
+          break;
+        }
+        if (exp.includes("ESP32_HARDWARE") || exp.includes("Hardware-Sensor-Cluster")) {
+          latestSource = "ESP32_HARDWARE";
+          break;
+        }
+      }
+
+      const payload = {
+        hiveCode: hive.hiveCode,
+        hiveId: hive.id,
+        location: hive.location,
+        flowerSource: hive.flowerSource,
+        beeColonyType: hive.beeColonyType,
+        readings: latestReading ? [latestReading] : [],
+        latestPrediction: hive.aiPredictions[0] || null,
+        edgeDiagnostics,
+        latestSource,
+        serverTime: new Date().toISOString(),
+      };
+
+      iotResponseCache.set(cacheKey, { data: payload, cachedAt: Date.now() });
+      return NextResponse.json(payload);
     }
 
     // Determine timestamp filter based on range
@@ -259,7 +347,7 @@ export async function GET(req: Request) {
       }
     }
 
-    return NextResponse.json({
+    const fullPayload = {
       hiveCode: hive.hiveCode,
       hiveId: hive.id,
       location: hive.location,
@@ -273,7 +361,10 @@ export async function GET(req: Request) {
       edgeDiagnostics,
       latestSource,
       serverTime: new Date().toISOString(),
-    });
+    };
+
+    iotResponseCache.set(cacheKey, { data: fullPayload, cachedAt: Date.now() });
+    return NextResponse.json(fullPayload);
   } catch (error: any) {
     console.error("[iot-get] Error fetching telemetry:", error);
     return NextResponse.json({ error: "Failed to fetch telemetry" }, { status: 500 });

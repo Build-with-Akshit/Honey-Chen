@@ -12,6 +12,7 @@ import { verifyBottleMerkleProof } from "@/lib/merkle";
 import { resolveTraceToken, createTraceToken } from "@/lib/trace-token";
 import { getPinataGatewayUrl } from "@/lib/pinata";
 import { getSession } from "@/lib/auth";
+import { calculateBatchTrustScore } from "@/lib/trust-score";
 
 export const dynamic = "force-dynamic";
 
@@ -429,37 +430,23 @@ export async function GET(
     const isQualityTested = Boolean(firstTest || qualityEvent);
 
     // Dynamic trust score factors
-    let trustScore = 0;
-    if (isTampered || isRecalled) {
-      trustScore = 0;
-    } else {
-      let score = 0;
-      if (onChainVerified && hashMatch) score += 35;
-      else if (dbBatch?.metadataHash && hashMatch) score += 25;
-      else if (dbBatch?.blockchainTx) score += 20;
-      else score += 10;
-
-      if (isQualityPassed) score += 30;
-      else if (isQualityFailed) score -= 40;
-
-      const eventCount = dbBatch?.events?.length || 0;
-      score += Math.min(15, eventCount * 5);
-
-      if (dbBatch?.beekeeper?.isVerified) score += 10;
-      else if (dbBatch?.beekeeper) score += 5;
-      if (dbBatch?.location || dbBatch?.hive?.location) score += 10;
-
-      if (anomalyWarning) score = Math.min(45, score - 35);
-      if (jarCheck && (jarCheck.status === "INVALID" || jarCheck.status === "CLONE_SUSPECTED")) {
-        score = Math.min(30, score - 40);
-      }
-
-      if (isQualityFailed) {
-        score = Math.min(25, score);
-      }
-
-      trustScore = Math.max(10, Math.min(100, score));
-    }
+    const trustScore = calculateBatchTrustScore({
+      status: dbBatch?.status,
+      blockchainTx: dbBatch?.blockchainTx,
+      metadataHash: dbBatch?.metadataHash,
+      onChainVerified,
+      hashMatch,
+      beekeeper: dbBatch?.beekeeper,
+      location: dbBatch?.location,
+      hive: dbBatch?.hive,
+      qualityTests: dbBatch?.qualityTests,
+      events: dbBatch?.events,
+      bottleUnits: dbBatch?.bottleUnits,
+      isTampered,
+      isRecalled,
+      anomalyWarning,
+      jarCheck,
+    });
 
     const eventCount = dbBatch?.events?.length || 0;
     const events = dbBatch?.events || [];

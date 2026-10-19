@@ -57,11 +57,13 @@ export const honeyApi = {
     }>(`/hives/metadata${clusterId ? `?clusterId=${clusterId}` : ""}`),
   getHives: () => fetchApi<any[]>(`/hives?t=${Date.now()}`),
   getHive: (id: string) => fetchApi<any>(`/hives/${id}`),
-  getHiveTelemetry: (hiveCode: string, limit = 30, range?: string) => {
+  getHiveTelemetry: (hiveCode: string, limit = 30, range?: string, latestOnly?: boolean, fresh?: boolean) => {
     const q = new URLSearchParams();
     q.set("hiveCode", hiveCode);
     if (limit) q.set("limit", String(limit));
     if (range) q.set("range", range);
+    if (latestOnly) q.set("latestOnly", "true");
+    if (fresh) q.set("fresh", "true");
     return fetchApi<{
       hiveCode: string;
       hiveId: number;
@@ -96,7 +98,8 @@ export const honeyApi = {
   },
   postReading: (data: any) =>
     fetchApi<any>("/iot/readings", { method: "POST", body: JSON.stringify(data) }),
-  getBatches: () => fetchApi<any[]>(`/batches?t=${Date.now()}`),
+  getBatches: (fresh?: boolean) =>
+    fetchApi<any[]>(`/batches?t=${Date.now()}${fresh ? "&fresh=true" : ""}`),
   getBatch: (id: string) => fetchApi<any>(`/batches/${id}`),
   createBatch: async (data: any) => {
     const res = await fetchApi<any>("/batches", { method: "POST", body: JSON.stringify(data) });
@@ -296,6 +299,12 @@ export const honeyApi = {
     return await fetchApi<any>("/iot/simulator/hive-reset", {
       method: "POST",
       body: JSON.stringify({ hiveCode }),
+    });
+  },
+  notifyHarvestToSimulator: async (hiveCode: string, harvestedKg: number, postHarvestGrossKg?: number) => {
+    return await fetchApi<any>("/iot/simulator/harvest-notify", {
+      method: "POST",
+      body: JSON.stringify({ hiveCode, harvestedKg, postHarvestGrossKg }),
     });
   },
 };

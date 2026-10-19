@@ -99,14 +99,10 @@ export default function RegisterForm({ initialStats }: RegisterFormProps) {
       }
     };
 
-    // Real-time polling every 3 seconds
-    const interval = setInterval(refreshStats, 3000);
-
     // Refresh immediately when window/tab gains focus
     window.addEventListener("focus", refreshStats);
 
     return () => {
-      clearInterval(interval);
       window.removeEventListener("focus", refreshStats);
     };
   }, [initialStats]);

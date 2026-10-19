@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Card } from "@/components/ui/Card";
+import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import {
   Cpu,
   Hexagon,
@@ -34,10 +35,11 @@ export default function AdminIoTMonitoringPage() {
   });
   const [loading, setLoading] = useState(!data);
 
-  const fetchIoTData = async (silent = false) => {
+  const fetchIoTData = useCallback(async (silent = false, isResume = false) => {
     if (!silent && !data) setLoading(true);
     try {
-      const res = await fetch("/api/admin/iot", { cache: "no-store" });
+      const url = `/api/admin/iot${isResume ? "?fresh=true" : ""}`;
+      const res = await fetch(url, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setData(json);
@@ -50,26 +52,18 @@ export default function AdminIoTMonitoringPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [data]);
+
+  // Page-Visibility-Aware Polling (12s visible interval, 0 requests while tab is hidden)
+  useVisibilityPolling((isResume?: boolean) => fetchIoTData(true, Boolean(isResume)), 12000);
 
   useEffect(() => {
-    fetchIoTData(Boolean(data));
-    const interval = setInterval(() => {
-      fetchIoTData(true);
-    }, 4000);
-
-    const handleSync = () => fetchIoTData(true);
-    window.addEventListener("focus", handleSync);
+    const handleSync = () => fetchIoTData(true, true);
     window.addEventListener("honeychain:data-sync", handleSync);
-    document.addEventListener("visibilitychange", handleSync);
-
     return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", handleSync);
       window.removeEventListener("honeychain:data-sync", handleSync);
-      document.removeEventListener("visibilitychange", handleSync);
     };
-  }, []);
+  }, [fetchIoTData]);
 
   const summary = data?.summary;
   const hives = data?.hives || [];

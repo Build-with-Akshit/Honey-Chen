@@ -372,6 +372,19 @@ export default function BeekeeperHarvestPage() {
 
       const res = await honeyApi.createBatch(apiPayload);
       setCreatedBatch(res);
+
+      // Invalidate local telemetry and fleet caches immediately so dashboard & IoT page show fresh post-harvest state
+      try {
+        if (typeof window !== "undefined") {
+          for (const code of selectedHiveCodes) {
+            localStorage.removeItem(`honeychain_cache_telemetry_${code}`);
+          }
+          localStorage.removeItem("honeychain_cache_hives_v2");
+          localStorage.removeItem("honeychain_cache_hives");
+          localStorage.removeItem("honeychain_public_stats");
+          window.dispatchEvent(new CustomEvent("honeychain:data-sync"));
+        }
+      } catch (_) {}
     } catch (err: any) {
       setError(err.message || "Failed to create honey batch");
     } finally {

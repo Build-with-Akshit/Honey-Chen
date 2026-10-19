@@ -177,6 +177,29 @@ export async function POST(req: Request) {
             ? "OFFLINE_BUFFER"
             : "ONLINE";
 
+    // Physical Continuity & Anti-Desync Guard:
+    // If a hive was recently harvested (previous scale reading in DB was < 26.0 kg within last 48h),
+    // an un-notified or desynchronized simulator/hardware node must NOT jump back to 37+ kg.
+    // Bees cannot produce 15 kg of surplus honey in 15 minutes.
+    let calibratedWeight = telemetry.weight;
+    try {
+      const prevReading = await prisma.sensorReading.findFirst({
+        where: { hiveId: targetHive.id },
+        orderBy: { timestamp: "desc" },
+        select: { weight: true, timestamp: true },
+      });
+
+      if (prevReading && prevReading.weight != null) {
+        const prevW = Number(prevReading.weight);
+        const prevTime = prevReading.timestamp ? new Date(prevReading.timestamp).getTime() : Date.now();
+        const hoursSincePrev = Math.max(0.1, (Date.now() - prevTime) / 3600000);
+        if (prevW < 26.0 && calibratedWeight > 28.0 && hoursSincePrev < 48) {
+          // Re-clamp incoming weight to natural biological accumulation rate (~0.005 kg/15min)
+          calibratedWeight = Number((prevW + Math.min(0.05, Math.max(0, calibratedWeight - prevW) * 0.005)).toFixed(2));
+        }
+      }
+    } catch (_) {}
+
     const readingRes: any[] = await prisma.$queryRawUnsafe(`
       INSERT INTO sensor_readings (hive_id, temperature, humidity, weight, bee_activity, battery, timestamp, buffer_index, network_status)
       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamp, CURRENT_TIMESTAMP), $8, $9)
@@ -185,7 +208,7 @@ export async function POST(req: Request) {
       targetHive.id,
       telemetry.temperature,
       telemetry.humidity,
-      telemetry.weight,
+      calibratedWeight,
       telemetry.beeActivity,
       telemetry.battery,
       telemetry.timestamp ? telemetry.timestamp.toISOString() : null,

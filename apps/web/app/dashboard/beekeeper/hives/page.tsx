@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { honeyApi } from "@/lib/api";
+import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -120,7 +121,7 @@ export default function BeekeeperHivesPage() {
 
   const isHiveCodeValid = HIVE_CODE_REGEX.test(newHiveCode.trim().toUpperCase());
 
-  const loadHives = (isBackground = false) => {
+  const loadHives = useCallback((isBackground = false) => {
     if (!isBackground) setLoading(true);
     honeyApi
       .getHives()
@@ -134,7 +135,7 @@ export default function BeekeeperHivesPage() {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  };
+  }, []);
 
   const syncClusterAgroMetadata = (targetClusterId: number, clusterList = clusters) => {
     const cluster = clusterList.find((c) => c.id === Number(targetClusterId)) || (clusterList.length > 0 ? clusterList[0] : null);
@@ -231,25 +232,20 @@ export default function BeekeeperHivesPage() {
     loadHives(true);
     loadClusters();
 
-    // 3. Real-time polling & multi-tab/event sync
-    const interval = setInterval(() => {
-      loadHives(true);
-    }, 4000);
+    // 3. Multi-tab/event sync
     const handleSync = () => {
       loadHives(true);
       loadClusters();
     };
-    window.addEventListener("focus", handleSync);
     window.addEventListener("honeychain:data-sync", handleSync);
-    document.addEventListener("visibilitychange", handleSync);
 
     return () => {
-      clearInterval(interval);
-      window.removeEventListener("focus", handleSync);
       window.removeEventListener("honeychain:data-sync", handleSync);
-      document.removeEventListener("visibilitychange", handleSync);
     };
-  }, []);
+  }, [loadHives]);
+
+  // Page-Visibility-Aware Polling (20s visible interval, completely halted when tab is hidden or minimized)
+  useVisibilityPolling(() => loadHives(true), 20000);
 
   const requestLiveGps = (activeCluster?: ApiCluster | null) => {
     const currentCluster =

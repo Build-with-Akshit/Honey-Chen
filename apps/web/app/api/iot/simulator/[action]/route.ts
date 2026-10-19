@@ -165,6 +165,7 @@ export async function POST(
       "network-toggle": "/api/simulator/network/toggle",
       "sync-buffer": "/api/simulator/network/sync",
       "hive-reset": "/api/simulator/hive/reset",
+      "harvest-notify": "/api/simulator/hive/harvest",
     };
 
     const targetEndpoint = actionMap[action];
@@ -210,6 +211,8 @@ export async function POST(
           enabled: body.enabled,
           connected: body.connected,
           behaviorType: body.behaviorType || undefined,
+          harvestedKg: body.harvestedKg !== undefined ? Number(body.harvestedKg) : undefined,
+          postHarvestGrossKg: body.postHarvestGrossKg !== undefined ? Number(body.postHarvestGrossKg) : undefined,
         }),
         signal: AbortSignal.timeout(9000),
       });
