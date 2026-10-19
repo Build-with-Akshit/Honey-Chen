@@ -1780,7 +1780,7 @@ export default function BeekeeperIoTPage() {
     return target.map((p, idx) => formatPoint(p, baseOffset + idx));
   }, [history, scrubberStartPct, scrubberEndPct]);
 
-  // Clean X-Axis tick distribution exclusively for 30 Days view to prevent duplicate date collision & desync
+  // Modular, unified X-Axis tick distribution exclusively for 30 Days view across ALL hives
   const thirtyDayConfig = useMemo(() => {
     if (timeRange !== "30d" || !visibleHistory.length) {
       return { ticks: [] as string[], formatMap: new Map<string, string>() };
@@ -1790,114 +1790,64 @@ export default function BeekeeperIoTPage() {
     const count = visibleHistory.length;
     const getDate = (p: TelemetryPoint) => (p.timestamp ? new Date(p.timestamp) : new Date());
 
-    if (count <= 5) {
-      const ticks = visibleHistory.map((p) => {
-        const d = getDate(p);
-        const label = `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-        formatMap.set(p.pointKey, label);
-        return p.pointKey;
-      });
-      return { ticks, formatMap };
-    }
-
-    const firstTime = getDate(visibleHistory[0]).getTime();
-    const lastTime = getDate(visibleHistory[count - 1]).getTime();
-    const spanHours = Math.abs(lastTime - firstTime) / (1000 * 60 * 60);
-
-    // Zoomed-in window in 30d (<= 36 hours)
-    if (spanHours <= 36) {
-      const targetCount = Math.min(6, count);
-      const ticks: string[] = [];
-      const step = (count - 1) / (targetCount - 1);
-
-      for (let i = 0; i < targetCount; i++) {
-        const idx = Math.min(count - 1, Math.round(i * step));
-        const p = visibleHistory[idx];
-        if (!ticks.includes(p.pointKey)) {
-          ticks.push(p.pointKey);
-          const d = getDate(p);
-          formatMap.set(p.pointKey, d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-        }
-      }
-      return { ticks, formatMap };
-    }
-
-    // Group first occurrences of each distinct calendar day
-    const dayBuckets: { dateKey: string; point: TelemetryPoint; d: Date; pointsInDay: TelemetryPoint[] }[] = [];
-    const seenDays = new Map<string, number>();
+    // Group first occurrences of each distinct calendar day in visibleHistory
+    const dayBuckets: { pointKey: string; label: string }[] = [];
+    const seenDays = new Set<string>();
 
     for (let i = 0; i < count; i++) {
       const p = visibleHistory[i];
       const d = getDate(p);
       const dateKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       if (!seenDays.has(dateKey)) {
-        seenDays.set(dateKey, dayBuckets.length);
-        dayBuckets.push({ dateKey, point: p, d, pointsInDay: [p] });
-      } else {
-        const bIdx = seenDays.get(dateKey)!;
-        dayBuckets[bIdx].pointsInDay.push(p);
+        seenDays.add(dateKey);
+        const label = d.toLocaleDateString([], { month: "short", day: "numeric" });
+        dayBuckets.push({ pointKey: p.pointKey, label });
       }
     }
 
-    // 2 to 3 days visible -> show Day Start and Midday ticks
-    if (dayBuckets.length >= 2 && dayBuckets.length <= 3) {
+    // Case 1: Multi-Day range (>= 2 distinct calendar days) -> ONLY clean calendar dates, never times!
+    if (dayBuckets.length >= 2) {
+      const maxTicks = 7;
       const ticks: string[] = [];
-      dayBuckets.forEach((bucket) => {
-        ticks.push(bucket.point.pointKey);
-        formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
 
-        if (bucket.pointsInDay.length >= 4) {
-          const midPt = bucket.pointsInDay[Math.floor(bucket.pointsInDay.length / 2)];
-          if (midPt && !ticks.includes(midPt.pointKey)) {
-            ticks.push(midPt.pointKey);
-            const midD = getDate(midPt);
-            formatMap.set(midPt.pointKey, midD.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      if (dayBuckets.length <= maxTicks) {
+        // Between 2 and 7 days: show each calendar day once at its start boundary
+        dayBuckets.forEach((bucket) => {
+          ticks.push(bucket.pointKey);
+          formatMap.set(bucket.pointKey, bucket.label);
+        });
+      } else {
+        // More than 7 days (e.g. up to 30 days): evenly sample 6-7 dates across the range
+        const step = (dayBuckets.length - 1) / (maxTicks - 1);
+        for (let i = 0; i < maxTicks; i++) {
+          const bIdx = Math.min(dayBuckets.length - 1, Math.round(i * step));
+          const bucket = dayBuckets[bIdx];
+          if (!ticks.includes(bucket.pointKey)) {
+            ticks.push(bucket.pointKey);
+            formatMap.set(bucket.pointKey, bucket.label);
           }
         }
-      });
-      return { ticks, formatMap };
-    }
-
-    // 4 to 8 days visible (e.g. Oct 16, 17, 18, 19 in 30d view) -> exactly 1 clean tick per day
-    if (dayBuckets.length >= 4 && dayBuckets.length <= 8) {
-      const ticks: string[] = [];
-      dayBuckets.forEach((bucket) => {
-        ticks.push(bucket.point.pointKey);
-        formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
-      });
-      return { ticks, formatMap };
-    }
-
-    // More than 8 days visible (e.g. full 30 days) -> evenly sample ~6 to 7 days
-    if (dayBuckets.length > 8) {
-      const targetCount = 6;
-      const ticks: string[] = [];
-      const dayStep = (dayBuckets.length - 1) / (targetCount - 1);
-
-      for (let i = 0; i < targetCount; i++) {
-        const bIdx = Math.min(dayBuckets.length - 1, Math.round(i * dayStep));
-        const bucket = dayBuckets[bIdx];
-        if (!ticks.includes(bucket.point.pointKey)) {
-          ticks.push(bucket.point.pointKey);
-          formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
-        }
       }
+
       return { ticks, formatMap };
     }
 
-    // Fallback: 6 evenly spaced points
-    const targetCount = Math.min(6, count);
+    // Case 2: Single-Day range (all readings in visibleHistory fall on the exact same calendar day)
+    // Evenly space 4 to 5 clean hourly time marks (e.g. 09:00 AM, 12:00 PM, 03:00 PM)
+    const targetCount = Math.min(5, count);
     const ticks: string[] = [];
-    const step = (count - 1) / (targetCount - 1);
+    const step = count > 1 ? (count - 1) / (targetCount - 1) : 0;
+
     for (let i = 0; i < targetCount; i++) {
       const idx = Math.min(count - 1, Math.round(i * step));
       const p = visibleHistory[idx];
       if (!ticks.includes(p.pointKey)) {
         ticks.push(p.pointKey);
         const d = getDate(p);
-        formatMap.set(p.pointKey, d.toLocaleDateString([], { month: "short", day: "numeric" }));
+        formatMap.set(p.pointKey, d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
       }
     }
+
     return { ticks, formatMap };
   }, [visibleHistory, timeRange]);
 
