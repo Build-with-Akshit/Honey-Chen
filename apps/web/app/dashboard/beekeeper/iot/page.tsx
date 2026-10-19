@@ -47,6 +47,7 @@ interface TelemetryPoint {
   timestamp: string;
   timeLabel: string;
   tooltipDate: string;
+  pointKey: string;
 }
 
 interface PacketLog {
@@ -82,6 +83,7 @@ function parseReadingToPoint(
   }
 
   const tooltipDate = `${time.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} • ${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  const pointKey = `pt_${r.id ?? idx}_${time.getTime()}_${idx}`;
 
   return {
     id: r.id,
@@ -94,6 +96,7 @@ function parseReadingToPoint(
     timestamp: time.toISOString(),
     timeLabel,
     tooltipDate,
+    pointKey,
   };
 }
 
@@ -205,13 +208,14 @@ function processTelemetryData(readings: any[], hiveCode: string, nowMs = Date.no
   };
 }
 
-// ─── Timeline Scrubber ───────────────────────────────────────────────────────
+// ─── Timeline Scrubber (Video Editor Style Range Navigator) ─────────────────
 interface TimelineScrubberProps {
   totalCount: number;
   startPct: number;
   endPct: number;
   onChange: (newStart: number, newEnd: number) => void;
   className?: string;
+  isHi?: boolean;
 }
 
 function TimelineScrubber({
@@ -220,176 +224,412 @@ function TimelineScrubber({
   endPct,
   onChange,
   className = "",
+  isHi = false,
 }: TimelineScrubberProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef<"pan" | "start" | "end" | null>(null);
-  const dragStartMouseXRef = useRef<number>(0);
-  const dragInitialStartRef = useRef<number>(0);
-  const dragInitialEndRef = useRef<number>(0);
+  const [activeDrag, setActiveDrag] = useState<"pan" | "left" | "right" | null>(null);
 
-  const windowSize = Math.max(5, endPct - startPct);
+  const dragStateRef = useRef<{
+    type: "pan" | "left" | "right";
+    pointerId: number;
+    startX: number;
+    startPct: number;
+    endPct: number;
+    trackWidth: number;
+  } | null>(null);
 
-  const handleNudgeLeft = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const step = Math.max(5, windowSize * 0.2);
-    const newStart = Math.max(0, startPct - step);
-    const newEnd = Math.min(100, newStart + windowSize);
-    onChange(Math.round(newStart), Math.round(newEnd));
-  };
+  // Dynamic minimum range: at least 5 points or sufficient pixel width (~28px) so handles never overlap
+  const getMinRange = useCallback(
+    (trackWidth: number) => {
+      const minPoints = Math.min(5, Math.max(2, totalCount));
+      const minPointsPct = (minPoints / Math.max(totalCount, 1)) * 100;
+      const minPixelsPct = (28 / Math.max(trackWidth, 80)) * 100;
+      return Math.max(2, Math.min(25, Math.max(minPointsPct, minPixelsPct)));
+    },
+    [totalCount]
+  );
 
-  const handleNudgeRight = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const step = Math.max(5, windowSize * 0.2);
-    const newEnd = Math.min(100, endPct + step);
-    const newStart = Math.max(0, newEnd - windowSize);
-    onChange(Math.round(newStart), Math.round(newEnd));
-  };
+  // Dynamic window size and continuous hold auto-scrolling
+  const rangeRef = useRef({ start: startPct, end: endPct });
+  rangeRef.current = { start: startPct, end: endPct };
 
-  const startDrag = (mode: "pan" | "start" | "end", clientX: number) => {
-    isDraggingRef.current = mode;
-    dragStartMouseXRef.current = clientX;
-    dragInitialStartRef.current = startPct;
-    dragInitialEndRef.current = endPct;
+  const holdTimerRef = useRef<{
+    timeoutId: ReturnType<typeof setTimeout> | null;
+    intervalId: ReturnType<typeof setInterval> | null;
+  }>({ timeoutId: null, intervalId: null });
 
-    const onMove = (moveEvent: MouseEvent | TouchEvent) => {
-      if (!trackRef.current || !isDraggingRef.current) return;
-      const trackRect = trackRef.current.getBoundingClientRect();
-      if (trackRect.width <= 0) return;
-      const currentX = "touches" in moveEvent ? moveEvent.touches[0].clientX : moveEvent.clientX;
-      const deltaPx = currentX - dragStartMouseXRef.current;
-      const deltaPct = (deltaPx / trackRect.width) * 100;
+  const stopAutoScroll = useCallback(() => {
+    if (holdTimerRef.current.timeoutId) {
+      clearTimeout(holdTimerRef.current.timeoutId);
+      holdTimerRef.current.timeoutId = null;
+    }
+    if (holdTimerRef.current.intervalId) {
+      clearInterval(holdTimerRef.current.intervalId);
+      holdTimerRef.current.intervalId = null;
+    }
+  }, []);
 
-      const initStart = dragInitialStartRef.current;
-      const initEnd = dragInitialEndRef.current;
-      const minWindow = Math.min(12, Math.max(3, (2 / Math.max(totalCount, 2)) * 100));
+  // Cleanup hold timers on unmount
+  useEffect(() => {
+    return () => {
+      stopAutoScroll();
+    };
+  }, [stopAutoScroll]);
 
-      if (isDraggingRef.current === "pan") {
-        const curWindowSize = initEnd - initStart;
-        let newStart = initStart + deltaPct;
-        let newEnd = initEnd + deltaPct;
-        if (newStart < 0) {
-          newStart = 0;
-          newEnd = curWindowSize;
-        }
+  // Step window left or right: strictly preserves exact duration
+  const stepWindow = useCallback(
+    (direction: "left" | "right", isContinuous = false) => {
+      const { start, end } = rangeRef.current;
+      const curWindow = Math.max(2, end - start);
+      // Continuous scrolling uses smooth step for fluid 40ms animation; single click nudges snappy
+      const step = isContinuous
+        ? Math.max(0.8, Math.min(3, curWindow * 0.04))
+        : Math.max(2, curWindow * 0.15);
+
+      if (direction === "left") {
+        let newStart = Math.max(0, start - step);
+        let newEnd = newStart + curWindow;
         if (newEnd > 100) {
           newEnd = 100;
-          newStart = 100 - curWindowSize;
+          newStart = Math.max(0, 100 - curWindow);
         }
-        onChange(Math.max(0, Math.round(newStart)), Math.min(100, Math.round(newEnd)));
-      } else if (isDraggingRef.current === "start") {
-        const newStart = Math.max(0, Math.min(initEnd - minWindow, initStart + deltaPct));
-        onChange(Math.round(newStart), initEnd);
-      } else if (isDraggingRef.current === "end") {
-        const newEnd = Math.min(100, Math.max(initStart + minWindow, initEnd + deltaPct));
-        onChange(initStart, Math.round(newEnd));
+        onChange(
+          Math.max(0, Math.round(newStart * 10) / 10),
+          Math.min(100, Math.round(newEnd * 10) / 10)
+        );
+        if (newStart <= 0) {
+          stopAutoScroll();
+        }
+      } else {
+        let newEnd = Math.min(100, end + step);
+        let newStart = Math.max(0, newEnd - curWindow);
+        onChange(
+          Math.max(0, Math.round(newStart * 10) / 10),
+          Math.min(100, Math.round(newEnd * 10) / 10)
+        );
+        if (newEnd >= 100) {
+          stopAutoScroll();
+        }
+      }
+    },
+    [onChange, stopAutoScroll]
+  );
+
+  // Press-and-hold trigger: immediate first step, then auto-repeat after 240ms
+  const startAutoScroll = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>, direction: "left" | "right") => {
+      e.stopPropagation();
+      e.preventDefault();
+      stopAutoScroll();
+
+      // Immediate response on press down
+      stepWindow(direction, false);
+
+      // Begin continuous auto-scrolling
+      holdTimerRef.current.timeoutId = setTimeout(() => {
+        holdTimerRef.current.intervalId = setInterval(() => {
+          stepWindow(direction, true);
+        }, 40);
+      }, 240);
+    },
+    [stepWindow, stopAutoScroll]
+  );
+
+  // Pointer Down handler with setPointerCapture for center pan and edge resizes
+  const handlePointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    type: "pan" | "left" | "right"
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    stopAutoScroll();
+
+    const trackRect = trackRef.current?.getBoundingClientRect();
+    const trackWidth = trackRect && trackRect.width > 0 ? trackRect.width : 300;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Graceful fallback if pointer capture is not supported
+    }
+
+    dragStateRef.current = {
+      type,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startPct,
+      endPct,
+      trackWidth,
+    };
+    setActiveDrag(type);
+  };
+
+  // Pointer Move handler: converts movement to timeline index % with strict bounds
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+
+    const deltaPx = e.clientX - state.startX;
+    const deltaPct = (deltaPx / state.trackWidth) * 100;
+    const minRange = getMinRange(state.trackWidth);
+
+    if (state.type === "pan") {
+      // Video-editor center drag: strictly preserves the selected range duration
+      const curWindow = state.endPct - state.startPct;
+      let newStart = state.startPct + deltaPct;
+
+      if (newStart < 0) {
+        newStart = 0;
+      } else if (newStart + curWindow > 100) {
+        newStart = 100 - curWindow;
+      }
+      const newEnd = newStart + curWindow;
+
+      onChange(
+        Math.max(0, Math.min(100, Math.round(newStart * 10) / 10)),
+        Math.max(0, Math.min(100, Math.round(newEnd * 10) / 10))
+      );
+    } else if (state.type === "left") {
+      // Left edge resize: adjusts start boundary only, keeping end point anchored
+      let newStart = state.startPct + deltaPct;
+      const maxStart = state.endPct - minRange;
+      newStart = Math.max(0, Math.min(maxStart, newStart));
+
+      onChange(
+        Math.max(0, Math.round(newStart * 10) / 10),
+        state.endPct
+      );
+    } else if (state.type === "right") {
+      // Right edge resize: adjusts end boundary only, keeping start point anchored
+      let newEnd = state.endPct + deltaPct;
+      const minEnd = state.startPct + minRange;
+      newEnd = Math.min(100, Math.max(minEnd, newEnd));
+
+      onChange(
+        state.startPct,
+        Math.min(100, Math.round(newEnd * 10) / 10)
+      );
+    }
+  };
+
+  // Pointer Up & Cancel handler
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStateRef.current && dragStateRef.current.pointerId === e.pointerId) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      dragStateRef.current = null;
+      setActiveDrag(null);
+    }
+  };
+
+  const handleLostPointerCapture = () => {
+    dragStateRef.current = null;
+    setActiveDrag(null);
+  };
+
+  // Global window listeners & body cursor lock during active drag / hold
+  useEffect(() => {
+    const onGlobalUp = () => {
+      stopAutoScroll();
+      if (dragStateRef.current) {
+        dragStateRef.current = null;
+        setActiveDrag(null);
       }
     };
 
-    const onUp = () => {
-      isDraggingRef.current = null;
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("touchmove", onMove);
-      window.removeEventListener("touchend", onUp);
+    window.addEventListener("pointerup", onGlobalUp);
+    window.addEventListener("pointercancel", onGlobalUp);
+
+    return () => {
+      window.removeEventListener("pointerup", onGlobalUp);
+      window.removeEventListener("pointercancel", onGlobalUp);
     };
+  }, [stopAutoScroll]);
 
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("touchmove", onMove);
-    window.addEventListener("touchend", onUp);
-  };
+  useEffect(() => {
+    if (!activeDrag) return;
 
+    if (activeDrag === "pan") {
+      document.body.style.cursor = "grabbing";
+      document.body.style.userSelect = "none";
+    } else if (activeDrag === "left" || activeDrag === "right") {
+      document.body.style.cursor = "ew-resize";
+      document.body.style.userSelect = "none";
+    }
+
+    return () => {
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, [activeDrag]);
+
+  // Click on empty track jumps the window center to the clicked position
   const handleTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!trackRef.current) return;
+    if (!trackRef.current || activeDrag) return;
     const trackRect = trackRef.current.getBoundingClientRect();
+    if (trackRect.width <= 0) return;
     const clickPct = ((e.clientX - trackRect.left) / trackRect.width) * 100;
-    let newStart = clickPct - windowSize / 2;
-    let newEnd = clickPct + windowSize / 2;
+    const minRange = getMinRange(trackRect.width);
+    const curWindow = Math.max(minRange, endPct - startPct);
+    let newStart = clickPct - curWindow / 2;
     if (newStart < 0) {
       newStart = 0;
-      newEnd = windowSize;
+    } else if (newStart + curWindow > 100) {
+      newStart = 100 - curWindow;
     }
-    if (newEnd > 100) {
-      newEnd = 100;
-      newStart = 100 - windowSize;
+    const newEnd = newStart + curWindow;
+    onChange(
+      Math.max(0, Math.round(newStart * 10) / 10),
+      Math.min(100, Math.round(newEnd * 10) / 10)
+    );
+  };
+
+  // Keyboard navigation for accessibility
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepWindow("left", false);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      stepWindow("right", false);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      const curWindow = endPct - startPct;
+      onChange(0, curWindow);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      const curWindow = endPct - startPct;
+      onChange(Math.max(0, 100 - curWindow), 100);
     }
-    onChange(Math.max(0, Math.round(newStart)), Math.min(100, Math.round(newEnd)));
   };
 
   const clampedStart = Math.max(0, Math.min(100, startPct));
-  const clampedEnd = Math.max(clampedStart + 2, Math.min(100, endPct));
-  const thumbWidth = Math.max(6, clampedEnd - clampedStart);
+  const clampedEnd = Math.max(clampedStart + 1, Math.min(100, endPct));
+  const thumbWidth = Math.max(1, clampedEnd - clampedStart);
 
   return (
-    <div className={`w-full flex items-center select-none py-1 ${className}`}>
+    <div
+      className={`w-full flex items-center select-none py-1 ${className}`}
+      role="region"
+      aria-label={isHi ? "सेंसर इतिहास समयरेखा नेविगेटर" : "Sensor history timeline range navigator"}
+    >
       <div className="w-full bg-[#f1f3f5] hover:bg-[#eaeef1] border border-neutral-300/70 rounded-full h-5 sm:h-6 flex items-center px-1.5 transition-colors shadow-inner relative">
+        {/* Nudge Left Button with Press-and-Hold Auto-Scroll */}
         <button
           type="button"
-          onClick={handleNudgeLeft}
-          title="Scroll Earlier"
-          className="w-3.5 h-3.5 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer shrink-0 z-10 transition-transform active:scale-90"
+          onPointerDown={(e) => startAutoScroll(e, "left")}
+          onPointerUp={stopAutoScroll}
+          onPointerLeave={stopAutoScroll}
+          onPointerCancel={stopAutoScroll}
+          onContextMenu={(e) => e.preventDefault()}
+          title={isHi ? "पिछला समय देखें (दबाए रखें ऑटो-स्क्रॉल के लिए)" : "Scroll Earlier (Hold to auto-scroll)"}
+          className="w-4 h-4 flex items-center justify-center text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70 rounded-full cursor-pointer shrink-0 z-40 transition-all active:scale-90"
+          aria-label={isHi ? "पिछला समय देखें" : "Scroll Earlier"}
         >
           <svg className="w-2.5 h-2.5 fill-current rotate-180" viewBox="0 0 24 24">
             <path d="M8 4l10 8-10 8z" />
           </svg>
         </button>
 
+        {/* Timeline Track */}
         <div
           ref={trackRef}
           onClick={handleTrackClick}
-          className="relative flex-1 h-full flex items-center mx-1 cursor-pointer"
+          onKeyDown={handleKeyDown}
+          tabIndex={0}
+          role="slider"
+          aria-label={isHi ? "समय सीमा" : "Timeline Range"}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(clampedStart)}
+          className="relative flex-1 h-full flex items-center mx-2.5 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-amber-500 rounded-full"
+          style={{ touchAction: "none" }}
         >
+          {/* Selected Range Thumb */}
           <div
-            style={{ left: `${clampedStart}%`, width: `${thumbWidth}%` }}
-            onMouseDown={(e) => {
-              e.stopPropagation();
-              startDrag("pan", e.clientX);
+            style={{
+              left: `${clampedStart}%`,
+              width: `${thumbWidth}%`,
             }}
-            onTouchStart={(e) => {
-              e.stopPropagation();
-              startDrag("pan", e.touches[0].clientX);
-            }}
-            className="absolute h-3.5 sm:h-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 rounded-full shadow-xs cursor-grab active:cursor-grabbing z-20 flex items-center justify-between px-1 group transition-colors"
+            className="absolute top-1/2 -translate-y-1/2 h-3.5 sm:h-4.5 select-none group/thumb"
           >
+            {/* Center Drag Zone (Pan): moving center preserves width/duration */}
             <div
-              onMouseDown={(e) => {
-                e.stopPropagation();
-                startDrag("start", e.clientX);
-              }}
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                startDrag("start", e.touches[0].clientX);
-              }}
-              className="w-2 h-full cursor-ew-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
-              title="Drag to zoom range"
+              onPointerDown={(e) => handlePointerDown(e, "pan")}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onLostPointerCapture={handleLostPointerCapture}
+              className={`w-full h-full rounded-full shadow-xs flex items-center justify-center relative select-none transition-all duration-150 ${activeDrag !== null
+                ? `bg-[#c05f09] border border-[#9a4b04] ${activeDrag === "pan" ? "cursor-grabbing ring-2 ring-amber-400/80 shadow-sm" : "cursor-ew-resize"}`
+                : "bg-gradient-to-r from-amber-500 via-amber-500 to-amber-600 border border-amber-600/40 cursor-grab group-hover/thumb:from-[#c05f09] group-hover/thumb:to-[#c05f09] group-hover/thumb:border-[#9a4b04] hover:from-[#c05f09] hover:to-[#c05f09] hover:border-[#9a4b04]"
+                }`}
+              style={{ touchAction: "none" }}
             >
-              <div className="w-0.5 h-1.5 bg-white/70 rounded-full" />
+              {/* Subtle Center Grip Indicator */}
+              <div className="flex items-center gap-0.5 pointer-events-none opacity-85">
+                <div className="w-0.5 h-1.5 sm:h-2 bg-white rounded-full shadow-2xs" />
+                <div className="w-0.5 h-1.5 sm:h-2 bg-white rounded-full shadow-2xs" />
+                <div className="w-0.5 h-1.5 sm:h-2 bg-white rounded-full shadow-2xs" />
+              </div>
             </div>
 
-            <div className="w-1.5 h-1 bg-white/80 rounded-full mx-auto" />
-
+            {/* Left Edge Resize Handle: 22-24px invisible hit area, 3.5px visible grip */}
             <div
-              onMouseDown={(e) => {
-                e.stopPropagation();
-                startDrag("end", e.clientX);
-              }}
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                startDrag("end", e.touches[0].clientX);
-              }}
-              className="w-2 h-full cursor-ew-resize opacity-0 group-hover:opacity-100 flex items-center justify-center"
-              title="Drag to zoom range"
+              onPointerDown={(e) => handlePointerDown(e, "left")}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onLostPointerCapture={handleLostPointerCapture}
+              className={`absolute top-1/2 -translate-y-1/2 -left-3 w-6 h-7 sm:h-8 flex items-center justify-center cursor-ew-resize z-30 select-none group/left ${activeDrag === "left" ? "cursor-ew-resize" : ""
+                }`}
+              style={{ touchAction: "none" }}
             >
-              <div className="w-0.5 h-1.5 bg-white/70 rounded-full" />
+              <div
+                className={`w-[3.5px] h-3.5 sm:h-4 rounded-full transition-all duration-150 pointer-events-none ${activeDrag === "left"
+                  ? "bg-white scale-125 shadow-md ring-1 ring-amber-400"
+                  : "bg-white/90 shadow-2xs group-hover/left:bg-white group-hover/left:scale-110 group-hover/left:shadow-xs"
+                  }`}
+              />
+            </div>
+
+            {/* Right Edge Resize Handle: 22-24px invisible hit area, 3.5px visible grip */}
+            <div
+              onPointerDown={(e) => handlePointerDown(e, "right")}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onLostPointerCapture={handleLostPointerCapture}
+              className={`absolute top-1/2 -translate-y-1/2 -right-3 w-6 h-7 sm:h-8 flex items-center justify-center cursor-ew-resize z-30 select-none group/right ${activeDrag === "right" ? "cursor-ew-resize" : ""
+                }`}
+              style={{ touchAction: "none" }}
+            >
+              <div
+                className={`w-[3.5px] h-3.5 sm:h-4 rounded-full transition-all duration-150 pointer-events-none ${activeDrag === "right"
+                  ? "bg-white scale-125 shadow-md ring-1 ring-amber-400"
+                  : "bg-white/90 shadow-2xs group-hover/right:bg-white group-hover/right:scale-110 group-hover/right:shadow-xs"
+                  }`}
+              />
             </div>
           </div>
         </div>
 
+        {/* Nudge Right Button with Press-and-Hold Auto-Scroll */}
         <button
           type="button"
-          onClick={handleNudgeRight}
-          title="Scroll Later"
-          className="w-3.5 h-3.5 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer shrink-0 z-10 transition-transform active:scale-90"
+          onPointerDown={(e) => startAutoScroll(e, "right")}
+          onPointerUp={stopAutoScroll}
+          onPointerLeave={stopAutoScroll}
+          onPointerCancel={stopAutoScroll}
+          onContextMenu={(e) => e.preventDefault()}
+          title={isHi ? "अगला समय देखें (दबाए रखें ऑटो-स्क्रॉल के लिए)" : "Scroll Later (Hold to auto-scroll)"}
+          className="w-4 h-4 flex items-center justify-center text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70 rounded-full cursor-pointer shrink-0 z-40 transition-all active:scale-90"
+          aria-label={isHi ? "अगला समय देखें" : "Scroll Later"}
         >
           <svg className="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24">
             <path d="M8 4l10 8-10 8z" />
@@ -486,7 +726,7 @@ export default function BeekeeperIoTPage() {
           const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
           if (isFresh) {
             const points = parsed.pointsByRange?.today || parsed.history;
-            if (Array.isArray(points)) {
+            if (Array.isArray(points) && points.length >= 2) {
               if (parsed.pointsByRange) {
                 telemetryMemoryCache.current[active] = {
                   rawReadings: [],
@@ -519,9 +759,9 @@ export default function BeekeeperIoTPage() {
   const [latestSource, setLatestSource] = useState<string>(() => initialCache?.latestSource || "UNKNOWN");
   const [edgeDiagnostics, setEdgeDiagnostics] = useState<any>(() => initialCache?.edgeDiagnostics || null);
 
-  // Zero-millisecond immediate UI render if cache exists
+  // Zero-millisecond immediate UI render if cache exists with full trend history
   const [loading, setLoading] = useState(() => hives.length === 0);
-  const [telemetryLoading, setTelemetryLoading] = useState(() => (initialCache?.history?.length ?? 0) === 0);
+  const [telemetryLoading, setTelemetryLoading] = useState(() => (initialCache?.history?.length ?? 0) < 2);
 
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [rawViewMode, setRawViewMode] = useState<"json" | "hex">("json");
@@ -1049,7 +1289,7 @@ export default function BeekeeperIoTPage() {
             const isFresh = parsed?.cachedAt && (Date.now() - parsed.cachedAt < 2 * 60 * 60 * 1000);
             if (isFresh) {
               const points = parsed.pointsByRange?.[timeRange] || parsed.history;
-              if (Array.isArray(points)) {
+              if (Array.isArray(points) && points.length >= 2) {
                 setHistory(points);
                 if (parsed.latestPoint) setLatestReading(parsed.latestPoint);
                 if (parsed.packetLogs) setPacketLogs(parsed.packetLogs);
@@ -1068,6 +1308,8 @@ export default function BeekeeperIoTPage() {
                 }
                 setTelemetryLoading(false);
                 hasCachedHistory = true;
+              } else if (parsed.latestPoint) {
+                setLatestReading(parsed.latestPoint);
               }
             }
           }
@@ -1316,7 +1558,17 @@ export default function BeekeeperIoTPage() {
 
         const inMemory = telemetryMemoryCache.current[activeCode];
         const existingReadings = inMemory?.rawReadings || [];
-        
+
+        // Guard: If full history hasn't been loaded into memory yet, update latest reading factually
+        // but never overwrite history with a single reading!
+        if (existingReadings.length === 0) {
+          const pt = parseReadingToPoint(latestItem, 0, "today");
+          setLatestReading(pt);
+          if (res.latestSource) setLatestSource(res.latestSource);
+          if (res.edgeDiagnostics) setEdgeDiagnostics(res.edgeDiagnostics);
+          return;
+        }
+
         const alreadyExists = existingReadings.some((r: any) => r.id === latestItem.id);
         const updatedRaw = alreadyExists ? existingReadings : [...existingReadings, latestItem];
         if (updatedRaw.length > 500) updatedRaw.shift();
@@ -1507,13 +1759,147 @@ export default function BeekeeperIoTPage() {
   }, [latest, nowTime, isHi, loading, telemetryLoading, simActive, simStatus, latestSource, networkConnected, iotDeviceEnabled, bufferCount]);
 
   // Visible slice of real stored history controlled by the Timeline Scrubber
-  const visibleHistory = useMemo(() => {
-    if (history.length <= 2) return history;
+  const visibleHistory = useMemo<TelemetryPoint[]>(() => {
+    const formatPoint = (p: TelemetryPoint, globalIdx: number): TelemetryPoint => {
+      const time = p.timestamp ? new Date(p.timestamp) : new Date();
+      const pointKey = p.pointKey || `pt_${p.id ?? globalIdx}_${time.getTime()}_${globalIdx}`;
+      return {
+        ...p,
+        pointKey,
+      };
+    };
+
+    if (history.length <= 2) {
+      return history.map((p, idx) => formatPoint(p, idx));
+    }
     const startIdx = Math.max(0, Math.floor((scrubberStartPct / 100) * history.length));
     const endIdx = Math.min(history.length, Math.ceil((scrubberEndPct / 100) * history.length));
     const slice = history.slice(startIdx, Math.max(startIdx + 2, endIdx));
-    return slice.length > 0 ? slice : history;
+    const target = slice.length > 0 ? slice : history;
+    const baseOffset = slice.length > 0 ? startIdx : 0;
+    return target.map((p, idx) => formatPoint(p, baseOffset + idx));
   }, [history, scrubberStartPct, scrubberEndPct]);
+
+  // Clean X-Axis tick distribution exclusively for 30 Days view to prevent duplicate date collision & desync
+  const thirtyDayConfig = useMemo(() => {
+    if (timeRange !== "30d" || !visibleHistory.length) {
+      return { ticks: [] as string[], formatMap: new Map<string, string>() };
+    }
+
+    const formatMap = new Map<string, string>();
+    const count = visibleHistory.length;
+    const getDate = (p: TelemetryPoint) => (p.timestamp ? new Date(p.timestamp) : new Date());
+
+    if (count <= 5) {
+      const ticks = visibleHistory.map((p) => {
+        const d = getDate(p);
+        const label = `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        formatMap.set(p.pointKey, label);
+        return p.pointKey;
+      });
+      return { ticks, formatMap };
+    }
+
+    const firstTime = getDate(visibleHistory[0]).getTime();
+    const lastTime = getDate(visibleHistory[count - 1]).getTime();
+    const spanHours = Math.abs(lastTime - firstTime) / (1000 * 60 * 60);
+
+    // Zoomed-in window in 30d (<= 36 hours)
+    if (spanHours <= 36) {
+      const targetCount = Math.min(6, count);
+      const ticks: string[] = [];
+      const step = (count - 1) / (targetCount - 1);
+
+      for (let i = 0; i < targetCount; i++) {
+        const idx = Math.min(count - 1, Math.round(i * step));
+        const p = visibleHistory[idx];
+        if (!ticks.includes(p.pointKey)) {
+          ticks.push(p.pointKey);
+          const d = getDate(p);
+          formatMap.set(p.pointKey, d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        }
+      }
+      return { ticks, formatMap };
+    }
+
+    // Group first occurrences of each distinct calendar day
+    const dayBuckets: { dateKey: string; point: TelemetryPoint; d: Date; pointsInDay: TelemetryPoint[] }[] = [];
+    const seenDays = new Map<string, number>();
+
+    for (let i = 0; i < count; i++) {
+      const p = visibleHistory[i];
+      const d = getDate(p);
+      const dateKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      if (!seenDays.has(dateKey)) {
+        seenDays.set(dateKey, dayBuckets.length);
+        dayBuckets.push({ dateKey, point: p, d, pointsInDay: [p] });
+      } else {
+        const bIdx = seenDays.get(dateKey)!;
+        dayBuckets[bIdx].pointsInDay.push(p);
+      }
+    }
+
+    // 2 to 3 days visible -> show Day Start and Midday ticks
+    if (dayBuckets.length >= 2 && dayBuckets.length <= 3) {
+      const ticks: string[] = [];
+      dayBuckets.forEach((bucket) => {
+        ticks.push(bucket.point.pointKey);
+        formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
+
+        if (bucket.pointsInDay.length >= 4) {
+          const midPt = bucket.pointsInDay[Math.floor(bucket.pointsInDay.length / 2)];
+          if (midPt && !ticks.includes(midPt.pointKey)) {
+            ticks.push(midPt.pointKey);
+            const midD = getDate(midPt);
+            formatMap.set(midPt.pointKey, midD.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+          }
+        }
+      });
+      return { ticks, formatMap };
+    }
+
+    // 4 to 8 days visible (e.g. Oct 16, 17, 18, 19 in 30d view) -> exactly 1 clean tick per day
+    if (dayBuckets.length >= 4 && dayBuckets.length <= 8) {
+      const ticks: string[] = [];
+      dayBuckets.forEach((bucket) => {
+        ticks.push(bucket.point.pointKey);
+        formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
+      });
+      return { ticks, formatMap };
+    }
+
+    // More than 8 days visible (e.g. full 30 days) -> evenly sample ~6 to 7 days
+    if (dayBuckets.length > 8) {
+      const targetCount = 6;
+      const ticks: string[] = [];
+      const dayStep = (dayBuckets.length - 1) / (targetCount - 1);
+
+      for (let i = 0; i < targetCount; i++) {
+        const bIdx = Math.min(dayBuckets.length - 1, Math.round(i * dayStep));
+        const bucket = dayBuckets[bIdx];
+        if (!ticks.includes(bucket.point.pointKey)) {
+          ticks.push(bucket.point.pointKey);
+          formatMap.set(bucket.point.pointKey, bucket.d.toLocaleDateString([], { month: "short", day: "numeric" }));
+        }
+      }
+      return { ticks, formatMap };
+    }
+
+    // Fallback: 6 evenly spaced points
+    const targetCount = Math.min(6, count);
+    const ticks: string[] = [];
+    const step = (count - 1) / (targetCount - 1);
+    for (let i = 0; i < targetCount; i++) {
+      const idx = Math.min(count - 1, Math.round(i * step));
+      const p = visibleHistory[idx];
+      if (!ticks.includes(p.pointKey)) {
+        ticks.push(p.pointKey);
+        const d = getDate(p);
+        formatMap.set(p.pointKey, d.toLocaleDateString([], { month: "short", day: "numeric" }));
+      }
+    }
+    return { ticks, formatMap };
+  }, [visibleHistory, timeRange]);
 
   // Track cursor Y coordinate so tooltip card stays directly to the right of the mouse cursor (Crypto/TradingView style)
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -1687,10 +2073,10 @@ export default function BeekeeperIoTPage() {
               }
               disabled={simLoading}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold transition-all shadow-2xs cursor-pointer select-none shrink-0 whitespace-nowrap ${!iotDeviceEnabled
-                  ? "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200"
-                  : isVirtualConnected
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
-                    : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
+                ? "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200"
+                : isVirtualConnected
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100/70"
+                  : "bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100"
                 } ${simLoading ? "opacity-75 cursor-wait" : "active:scale-95"}`}
               title={
                 !iotDeviceEnabled
@@ -1747,8 +2133,8 @@ export default function BeekeeperIoTPage() {
         {syncSuccessToast && (
           <div
             className={`w-full text-xs font-bold px-4 py-2.5 rounded-2xl flex items-center justify-between gap-2 shadow-xs animate-in slide-in-from-top-1 mt-3 ${networkConnected
-                ? "bg-emerald-50 border border-emerald-300 text-emerald-900"
-                : "bg-amber-50 border border-amber-300 text-amber-900"
+              ? "bg-emerald-50 border border-emerald-300 text-emerald-900"
+              : "bg-amber-50 border border-amber-300 text-amber-900"
               }`}
           >
             <div className="flex items-center gap-2.5">
@@ -1762,8 +2148,8 @@ export default function BeekeeperIoTPage() {
             <button
               onClick={() => setSyncSuccessToast(null)}
               className={`font-bold text-sm px-1.5 cursor-pointer rounded-lg transition-colors ${networkConnected
-                  ? "text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/50"
-                  : "text-amber-700 hover:text-amber-900 hover:bg-amber-100/50"
+                ? "text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/50"
+                : "text-amber-700 hover:text-amber-900 hover:bg-amber-100/50"
                 }`}
             >
               ✕
@@ -1963,8 +2349,8 @@ export default function BeekeeperIoTPage() {
                   type="button"
                   onClick={() => handleRangeChange(t.id)}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${timeRange === t.id
-                      ? "bg-white text-gray-900 shadow-2xs"
-                      : "text-gray-500 hover:text-gray-900"
+                    ? "bg-white text-gray-900 shadow-2xs"
+                    : "text-gray-500 hover:text-gray-900"
                     }`}
                 >
                   {t.label}
@@ -1986,8 +2372,8 @@ export default function BeekeeperIoTPage() {
                   type="button"
                   onClick={() => setActiveSensorTab(tab.id)}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${activeSensorTab === tab.id
-                      ? "bg-white text-gray-900 shadow-2xs font-extrabold"
-                      : "text-gray-500 hover:text-gray-900"
+                    ? "bg-white text-gray-900 shadow-2xs font-extrabold"
+                    : "text-gray-500 hover:text-gray-900"
                     }`}
                 >
                   {tab.label}
@@ -2009,7 +2395,7 @@ export default function BeekeeperIoTPage() {
           onMouseLeave={() => setChartMouseY(null)}
           className="w-full h-72 sm:h-80 lg:h-88 relative select-none cursor-crosshair overflow-hidden"
         >
-          {telemetryLoading && history.length === 0 ? (
+          {telemetryLoading && history.length <= 1 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-2">
               <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
               <p className="text-xs font-semibold">{isHi ? "सेंसर डेटा लोड हो रहा है..." : "Loading sensor data..."}</p>
@@ -2046,13 +2432,25 @@ export default function BeekeeperIoTPage() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="none" vertical={true} horizontal={true} stroke="#e2e8f0" />
-                <XAxis
-                  dataKey="timeLabel"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={{ stroke: "#94a3b8" }}
-                  tickLine={{ stroke: "#cbd5e1" }}
-                  minTickGap={35}
-                />
+                {timeRange === "30d" ? (
+                  <XAxis
+                    dataKey="pointKey"
+                    ticks={thirtyDayConfig.ticks}
+                    tickFormatter={(val) => thirtyDayConfig.formatMap.get(String(val)) || ""}
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={{ stroke: "#94a3b8" }}
+                    tickLine={{ stroke: "#cbd5e1" }}
+                    interval={0}
+                  />
+                ) : (
+                  <XAxis
+                    dataKey="timeLabel"
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={{ stroke: "#94a3b8" }}
+                    tickLine={{ stroke: "#cbd5e1" }}
+                    minTickGap={35}
+                  />
+                )}
                 <YAxis
                   dataKey={
                     activeSensorTab === "temp"
@@ -2068,7 +2466,6 @@ export default function BeekeeperIoTPage() {
                   domain={yAxisScale.domain}
                   tickFormatter={(val) => `${val}${yAxisScale.unit}`}
                 />
-                <ReferenceLine y={yAxisScale.domain[1]} stroke="#cbd5e1" strokeWidth={1} />
                 <Tooltip
                   isAnimationActive={false}
                   animationDuration={0}
@@ -2076,14 +2473,14 @@ export default function BeekeeperIoTPage() {
                   position={
                     chartMouseY !== null
                       ? {
-                          y: Math.max(
-                            8,
-                            Math.min(
-                              (chartContainerRef.current?.clientHeight || 320) - 145,
-                              chartMouseY - 35
-                            )
-                          ),
-                        }
+                        y: Math.max(
+                          8,
+                          Math.min(
+                            (chartContainerRef.current?.clientHeight || 320) - 145,
+                            chartMouseY - 35
+                          )
+                        ),
+                      }
                       : undefined
                   }
                   cursor={{
@@ -2166,6 +2563,7 @@ export default function BeekeeperIoTPage() {
                 setScrubberStartPct(newStart);
                 setScrubberEndPct(newEnd);
               }}
+              isHi={isHi}
             />
           </div>
         )}
@@ -2253,8 +2651,8 @@ export default function BeekeeperIoTPage() {
             <span className="text-[10px] text-gray-400 mt-0.5 block truncate">
               {!networkConnected
                 ? (bufferCount > 0
-                    ? (isHi ? `एज बफ़र (${bufferCount} पैकेट)` : `Edge Buffer (${bufferCount} pkts)`)
-                    : (isHi ? "वाइफ़ाई डिस्कनेक्टेड" : "WiFi Disconnected"))
+                  ? (isHi ? `एज बफ़र (${bufferCount} पैकेट)` : `Edge Buffer (${bufferCount} pkts)`)
+                  : (isHi ? "वाइफ़ाई डिस्कनेक्टेड" : "WiFi Disconnected"))
                 : (isHi ? "WiFi RSSI शक्ति" : "WiFi RSSI strength")}
             </span>
           </div>

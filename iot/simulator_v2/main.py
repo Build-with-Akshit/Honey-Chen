@@ -307,24 +307,28 @@ def get_session(hive_code: str) -> Dict[str, Any]:
         save_session_db(active_sessions[hive_code])
     return active_sessions[hive_code]
 
-# ─── Smart Cloud-Sync State Hydration ───────────────────────────────────────
 def fetch_last_reading_from_backend(hive_code: str) -> Optional[Dict[str, Any]]:
     """
     Queries Next.js API for the most recent reading of hive_code in PostgreSQL.
-    Allows twin to resume from its exact last weight/temp even if database was reset.
+    Allows twin to resume from its exact last weight/temp even if container was restarted.
+    Uses resilient retry loop (3 attempts, 10s timeout) to survive serverless cold starts.
     """
-    try:
-        parsed = urlparse(API_ENDPOINT)
-        base_url = f"{parsed.scheme}://{parsed.netloc}"
-        query_url = f"{base_url}/api/iot?hiveCode={hive_code}&limit=1"
-        resp = requests.get(query_url, timeout=3.5)
-        if resp.status_code == 200:
-            data = resp.json()
-            readings = data.get("readings", [])
-            if readings and len(readings) > 0:
-                return readings[0]
-    except Exception:
-        pass
+    for attempt in range(3):
+        try:
+            parsed = urlparse(API_ENDPOINT)
+            base_url = f"{parsed.scheme}://{parsed.netloc}"
+            query_url = f"{base_url}/api/iot?hiveCode={hive_code}&limit=1&fresh=true"
+            resp = requests.get(query_url, timeout=10.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                readings = data.get("readings", [])
+                if readings and len(readings) > 0:
+                    return readings[0]
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(1.2)
+            else:
+                print(f"⚠️ [HYDRATION WARNING] Could not reach backend to hydrate {hive_code} after 3 attempts: {e}")
     return None
 
 def fetch_registered_hives_from_backend() -> List[str]:
