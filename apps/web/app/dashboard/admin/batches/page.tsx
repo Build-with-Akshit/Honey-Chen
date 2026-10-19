@@ -32,15 +32,48 @@ export default function AdminBatchesPage() {
   const { language } = useLanguage();
   const isHindi = language === "hi";
 
-  const [batches, setBatches] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [batches, setBatches] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_batches");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed?.batches) && parsed.batches.length > 0) return parsed.batches;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [totalCount, setTotalCount] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_batches");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (typeof parsed?.totalCount === "number") return parsed.totalCount;
+        }
+      } catch {}
+    }
+    return 0;
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_batches");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed?.batches) && parsed.batches.length > 0) return false;
+        }
+      } catch {}
+    }
+    return true;
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [expandedBatches, setExpandedBatches] = useState<Record<string, boolean>>({});
-  const [totalCount, setTotalCount] = useState(0);
 
-  const fetchBatches = async () => {
-    setLoading(true);
+  const fetchBatches = async (silent = false) => {
+    if (!silent && batches.length === 0) setLoading(true);
     try {
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
@@ -49,10 +82,20 @@ export default function AdminBatchesPage() {
       const res = await fetch(`/api/admin/batches?${params.toString()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        setBatches(data.batches || []);
+        const batchList = data.batches || [];
+        setBatches(batchList);
         setTotalCount(data.totalCount || 0);
         // All batches collapsed by default
         setExpandedBatches({});
+
+        if (typeof window !== "undefined" && !searchQuery.trim() && filterStatus === "ALL") {
+          try {
+            sessionStorage.setItem(
+              "hc_admin_batches",
+              JSON.stringify({ batches: batchList, totalCount: data.totalCount || 0 })
+            );
+          } catch {}
+        }
       } else {
         setBatches([]);
       }
@@ -65,8 +108,13 @@ export default function AdminBatchesPage() {
   };
 
   useEffect(() => {
+    const isDefault = !searchQuery.trim() && filterStatus === "ALL";
+    if (isDefault) {
+      fetchBatches(batches.length > 0);
+      return;
+    }
     const timer = setTimeout(() => {
-      fetchBatches();
+      fetchBatches(false);
     }, 250);
     return () => clearTimeout(timer);
   }, [searchQuery, filterStatus]);

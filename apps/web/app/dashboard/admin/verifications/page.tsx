@@ -21,17 +21,39 @@ export default function AdminVerificationsPage() {
   const { language } = useLanguage();
   const isHindi = language === "hi";
 
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<any>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_verifications");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_verifications");
+        if (cached) return false;
+      } catch {}
+    }
+    return true;
+  });
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const fetchQueue = async () => {
+  const fetchQueue = async (silent = false) => {
+    if (!silent && !data) setLoading(true);
     try {
       const res = await fetch("/api/admin/verifications", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        if (typeof window !== "undefined") {
+          try {
+            sessionStorage.setItem("hc_admin_verifications", JSON.stringify(json));
+          } catch {}
+        }
       }
     } catch (err) {
       console.error("Failed to load verifications queue", err);
@@ -41,7 +63,7 @@ export default function AdminVerificationsPage() {
   };
 
   useEffect(() => {
-    fetchQueue();
+    fetchQueue(Boolean(data));
   }, []);
 
   const handleToggleVerification = async (userId: number, newStatus: boolean) => {
@@ -55,7 +77,27 @@ export default function AdminVerificationsPage() {
       });
       if (res.ok) {
         setFeedback(`Successfully updated stakeholder status to ${newStatus ? "VERIFIED" : "UNVERIFIED"}`);
-        await fetchQueue();
+        // Optimistic cache update
+        setData((prev: any) => {
+          if (!prev) return prev;
+          let pending = [...(prev.pending || [])];
+          let verified = [...(prev.verified || [])];
+          if (newStatus) {
+            const moved = pending.find((u) => u.id === userId);
+            pending = pending.filter((u) => u.id !== userId);
+            if (moved) verified = [{ ...moved, isVerified: true }, ...verified];
+          } else {
+            const moved = verified.find((u) => u.id === userId);
+            verified = verified.filter((u) => u.id !== userId);
+            if (moved) pending = [{ ...moved, isVerified: false }, ...pending];
+          }
+          const nextState = { ...prev, pending, verified, pendingCount: pending.length };
+          if (typeof window !== "undefined") {
+            try { sessionStorage.setItem("hc_admin_verifications", JSON.stringify(nextState)); } catch {}
+          }
+          return nextState;
+        });
+        await fetchQueue(true);
       } else {
         setFeedback("Failed to update stakeholder status.");
       }

@@ -22,16 +22,27 @@ export default function AdminQRAnalyticsPage() {
   const { language } = useLanguage();
   const isHindi = language === "hi";
 
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [analytics, setAnalytics] = useState<any>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_qr_analytics");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(!analytics);
 
-  const fetchAnalytics = async () => {
-    setLoading(true);
+  const fetchAnalytics = async (silent = false) => {
+    if (!silent && !analytics) setLoading(true);
     try {
       const res = await fetch("/api/admin/qr-analytics", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setAnalytics(data);
+        if (typeof window !== "undefined") {
+          try { sessionStorage.setItem("hc_admin_qr_analytics", JSON.stringify(data)); } catch {}
+        }
       }
     } catch (err) {
       console.error("Failed to load QR analytics", err);
@@ -41,7 +52,7 @@ export default function AdminQRAnalyticsPage() {
   };
 
   useEffect(() => {
-    fetchAnalytics();
+    fetchAnalytics(Boolean(analytics));
   }, []);
 
   const totalScans = analytics?.totalScans ?? 0;

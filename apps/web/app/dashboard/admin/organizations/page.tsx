@@ -36,17 +36,39 @@ export default function AdminOrganizationsPage() {
   const isHindi = language === "hi";
 
   const [activeTab, setActiveTab] = useState("ALL");
-  const [organizations, setOrganizations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [organizations, setOrganizations] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_orgs_ALL");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_orgs_ALL");
+        if (cached && JSON.parse(cached).length > 0) return false;
+      } catch {}
+    }
+    return true;
+  });
 
-  const fetchOrganizations = async (role: string) => {
-    setLoading(true);
+  const fetchOrganizations = async (role: string, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const url = role === "ALL" ? "/api/admin/organizations" : `/api/admin/organizations?role=${role}`;
       const res = await fetch(url, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setOrganizations(data);
+        if (typeof window !== "undefined") {
+          try { sessionStorage.setItem(`hc_admin_orgs_${role}`, JSON.stringify(data)); } catch {}
+        }
       } else {
         setOrganizations([]);
       }
@@ -59,7 +81,21 @@ export default function AdminOrganizationsPage() {
   };
 
   useEffect(() => {
-    fetchOrganizations(activeTab);
+    let hasCache = false;
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem(`hc_admin_orgs_${activeTab}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            setOrganizations(parsed);
+            setLoading(false);
+            hasCache = true;
+          }
+        }
+      } catch {}
+    }
+    fetchOrganizations(activeTab, hasCache);
   }, [activeTab]);
 
   return (

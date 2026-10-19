@@ -71,12 +71,44 @@ const INDIAN_STATES = [
 ];
 
 export default function AdminClustersPage() {
-  const [clusters, setClusters] = useState<ClusterData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [clusters, setClusters] = useState<ClusterData[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_clusters");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_clusters");
+        if (cached && JSON.parse(cached).length > 0) return false;
+      } catch {}
+    }
+    return true;
+  });
   const [selectedState, setSelectedState] = useState("ALL");
   const [filterHealth, setFilterHealth] = useState<"ALL" | "OPTIMAL" | "MONITORED">("ALL");
   const [reportModal, setReportModal] = useState(false);
-  const [registeredBeekeepers, setRegisteredBeekeepers] = useState<number>(0);
+  const [registeredBeekeepers, setRegisteredBeekeepers] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_overview");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed?.overview?.roleCounts?.BEEKEEPER !== undefined) {
+            return parsed.overview.roleCounts.BEEKEEPER;
+          }
+        }
+      } catch {}
+    }
+    return 0;
+  });
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -100,7 +132,9 @@ export default function AdminClustersPage() {
   const clusterNameInputRef = useRef<HTMLInputElement>(null);
   const reportModalRef = useRef<HTMLDivElement>(null);
 
-  const fetchClusters = async () => {
+  const fetchClusters = async (silent?: boolean | unknown) => {
+    const isSilent = typeof silent === "boolean" ? silent : false;
+    if (!isSilent && clusters.length === 0) setLoading(true);
     try {
       const [resClusters, resOverview] = await Promise.all([
         fetch("/api/clusters", { cache: "no-store" }),
@@ -111,6 +145,9 @@ export default function AdminClustersPage() {
         const overviewData = await resOverview.json();
         if (overviewData?.overview?.roleCounts?.BEEKEEPER !== undefined) {
           setRegisteredBeekeepers(overviewData.overview.roleCounts.BEEKEEPER);
+        }
+        if (typeof window !== "undefined") {
+          try { sessionStorage.setItem("hc_admin_overview", JSON.stringify(overviewData)); } catch {}
         }
       }
 
@@ -132,6 +169,9 @@ export default function AdminClustersPage() {
             status: "ACTIVE",
           }));
           setClusters(enriched);
+          if (typeof window !== "undefined") {
+            try { sessionStorage.setItem("hc_admin_clusters", JSON.stringify(enriched)); } catch {}
+          }
         }
       }
     } catch (err) {
@@ -142,7 +182,7 @@ export default function AdminClustersPage() {
   };
 
   useEffect(() => {
-    fetchClusters();
+    fetchClusters(clusters.length > 0);
   }, []);
 
   // When modal opens, smooth scroll window to top and focus/scroll modal into view
@@ -358,7 +398,7 @@ export default function AdminClustersPage() {
             </button>
 
             <button
-              onClick={fetchClusters}
+              onClick={() => fetchClusters(false)}
               className="p-2.5 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl shadow-xs transition-colors cursor-pointer"
               title="Refresh Clusters Data"
             >

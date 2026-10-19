@@ -21,12 +21,31 @@ export default function AdminAlertsPage() {
   const { language } = useLanguage();
   const isHindi = language === "hi";
 
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [alerts, setAlerts] = useState<any[]>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_alerts");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_alerts");
+        if (cached && JSON.parse(cached).length > 0) return false;
+      } catch {}
+    }
+    return true;
+  });
 
   useEffect(() => {
-    const loadAlerts = async () => {
-      setLoading(true);
+    const loadAlerts = async (silent = false) => {
+      if (!silent && alerts.length === 0) setLoading(true);
       try {
         const [qrRes, overviewRes] = await Promise.all([
           fetch("/api/admin/qr-analytics", { cache: "no-store" }),
@@ -82,6 +101,9 @@ export default function AdminAlertsPage() {
         });
 
         setAlerts(generatedAlerts);
+        if (typeof window !== "undefined") {
+          try { sessionStorage.setItem("hc_admin_alerts", JSON.stringify(generatedAlerts)); } catch {}
+        }
       } catch (err) {
         console.error("Failed to load alerts", err);
       } finally {
@@ -89,7 +111,7 @@ export default function AdminAlertsPage() {
       }
     };
 
-    loadAlerts();
+    loadAlerts(alerts.length > 0);
   }, []);
 
   return (

@@ -64,89 +64,100 @@ export async function GET() {
             honeyBatches: {
               select: { id: true, quantity: true, blockchainTx: true },
             },
+            aiPredictions: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: { healthScore: true },
+            },
           },
         },
       },
       orderBy: { createdAt: "desc" },
     });
 
-    const enrichedClusters = await Promise.all(
-      clusters.map(async (cluster) => {
-        let totalProductionKg = 0;
-        let totalHealth = 0;
-        let healthCount = 0;
-        let totalBatches = 0;
-        let anchoredBatches = 0;
-        const batchIds: number[] = [];
+    // 1. Batch quality test metrics across all batches in a single round-trip query
+    const allBatchIds: number[] = [];
+    for (const cluster of clusters) {
+      for (const hive of cluster.hives) {
+        for (const batch of hive.honeyBatches) {
+          allBatchIds.push(batch.id);
+        }
+      }
+    }
 
-        for (const hive of cluster.hives) {
-          hive.honeyBatches.forEach((batch) => {
-            totalProductionKg += Number(batch.quantity || 0);
-            totalBatches++;
-            if (batch.blockchainTx) anchoredBatches++;
-            batchIds.push(batch.id);
-          });
+    const qualityTestMap = new Map<number, { total: number; pass: number }>();
+    if (allBatchIds.length > 0) {
+      const tests = await prisma.qualityTest.findMany({
+        where: { batchId: { in: allBatchIds } },
+        select: { batchId: true, result: true },
+      });
+      for (const t of tests) {
+        if (!t.batchId) continue;
+        const curr = qualityTestMap.get(t.batchId) || { total: 0, pass: 0 };
+        curr.total++;
+        if (t.result === "PASS" || t.result === "PASSED") curr.pass++;
+        qualityTestMap.set(t.batchId, curr);
+      }
+    }
 
-          // Fetch latest prediction
-          const latestPrediction = await prisma.aiPrediction.findFirst({
-            where: { hiveId: hive.id },
-            orderBy: { createdAt: "desc" },
-          });
+    const enrichedClusters = clusters.map((cluster) => {
+      let totalProductionKg = 0;
+      let totalHealth = 0;
+      let healthCount = 0;
+      let totalBatches = 0;
+      let anchoredBatches = 0;
+      const batchIds: number[] = [];
 
-          if (latestPrediction?.healthScore !== null && latestPrediction?.healthScore !== undefined) {
-            totalHealth += latestPrediction.healthScore;
-            healthCount++;
+      for (const hive of cluster.hives) {
+        hive.honeyBatches.forEach((batch) => {
+          totalProductionKg += Number(batch.quantity || 0);
+          totalBatches++;
+          if (batch.blockchainTx) anchoredBatches++;
+          batchIds.push(batch.id);
+        });
+
+        // Instant in-memory prediction lookup (Zero N+1 DB round-trips)
+        const latestPrediction = hive.aiPredictions?.[0];
+        if (latestPrediction?.healthScore !== null && latestPrediction?.healthScore !== undefined) {
+          totalHealth += latestPrediction.healthScore;
+          healthCount++;
+        }
+      }
+
+      const avgHealth = healthCount > 0 ? Math.round(totalHealth / healthCount) : 0;
+      const totalProductionTons = (totalProductionKg / 1000).toFixed(1);
+      const blockchainAuditCoverage = totalBatches > 0 ? Number(((anchoredBatches / totalBatches) * 100).toFixed(1)) : 0;
+
+      let labPassRate = 0;
+      if (batchIds.length > 0) {
+        let totalClusterTests = 0;
+        let passedClusterTests = 0;
+        for (const bId of batchIds) {
+          const stats = qualityTestMap.get(bId);
+          if (stats) {
+            totalClusterTests += stats.total;
+            passedClusterTests += stats.pass;
           }
         }
+        labPassRate = totalClusterTests > 0 ? Number(((passedClusterTests / totalClusterTests) * 100).toFixed(1)) : (totalBatches > 0 ? 100 : 0);
+      }
 
-        const avgHealth = healthCount > 0 ? Math.round(totalHealth / healthCount) : 0;
-        const totalProductionTons = (totalProductionKg / 1000).toFixed(1);
-        const blockchainAuditCoverage = totalBatches > 0 ? Number(((anchoredBatches / totalBatches) * 100).toFixed(1)) : 0;
+      const liveHivesCount = cluster.hives.length;
+      const beekeeperIds = new Set(
+        cluster.hives.map((h) => h.beekeeperId).filter((id): id is number => typeof id === "number" && id > 0)
+      );
+      const liveBeekeepersCount = beekeeperIds.size;
 
-        let labPassRate = 0;
-        if (batchIds.length > 0) {
-          const [totalTests, passedTests] = await Promise.all([
-            prisma.qualityTest.count({ where: { batchId: { in: batchIds } } }),
-            prisma.qualityTest.count({ where: { batchId: { in: batchIds }, result: "PASS" } }),
-          ]);
-          labPassRate = totalTests > 0 ? Number(((passedTests / totalTests) * 100).toFixed(1)) : (totalBatches > 0 ? 100 : 0);
-        }
+      const hivesWithCoords = cluster.hives.filter(
+        (h) => h.latitude !== null && h.longitude !== null && Number(h.latitude) !== 0 && Number(h.longitude) !== 0
+      );
 
-        const liveHivesCount = cluster.hives.length;
-        const beekeeperIds = new Set(
-          cluster.hives.map((h) => h.beekeeperId).filter((id): id is number => typeof id === "number" && id > 0)
-        );
-        const liveBeekeepersCount = beekeeperIds.size;
+      let clusterLat: number | null = null;
+      let clusterLng: number | null = null;
+      let resolvedLocationSource = (cluster as any).locationSource || "DATABASE";
 
-        // 1. Derive cluster coordinates dynamically from real field hive GPS coordinates if available
-        const hivesWithCoords = cluster.hives.filter(
-          (h) => h.latitude !== null && h.longitude !== null && Number(h.latitude) !== 0 && Number(h.longitude) !== 0
-        );
-
-        let clusterLat: number | null = null;
-        let clusterLng: number | null = null;
-        let resolvedLocationSource = (cluster as any).locationSource || "DATABASE";
-
-        let dbLat = (cluster as any).latitude != null ? Number((cluster as any).latitude) : null;
-        let dbLng = (cluster as any).longitude != null ? Number((cluster as any).longitude) : null;
-
-        // If in-memory Prisma client didn't select new columns, fetch from DB
-        if ((dbLat === null || isNaN(dbLat) || dbLng === null || isNaN(dbLng)) && hivesWithCoords.length === 0) {
-          try {
-            const rawCoords = await prisma.$queryRawUnsafe<Array<{ latitude: any; longitude: any; location_source: string }>>(
-              `SELECT latitude, longitude, location_source FROM clusters WHERE id = ${cluster.id} LIMIT 1`
-            );
-            if (rawCoords && rawCoords.length > 0 && rawCoords[0].latitude != null && rawCoords[0].longitude != null) {
-              dbLat = Number(rawCoords[0].latitude);
-              dbLng = Number(rawCoords[0].longitude);
-              if (rawCoords[0].location_source) {
-                resolvedLocationSource = rawCoords[0].location_source;
-              }
-            }
-          } catch (e) {
-            console.error("Failed to query raw cluster coordinates:", e);
-          }
-        }
+      let dbLat = (cluster as any).latitude != null ? Number((cluster as any).latitude) : null;
+      let dbLng = (cluster as any).longitude != null ? Number((cluster as any).longitude) : null;
 
         if (hivesWithCoords.length > 0) {
           const sumLat = hivesWithCoords.reduce((acc, h) => acc + Number(h.latitude), 0);
@@ -221,8 +232,7 @@ export async function GET() {
             "4-Frame Swarm / Nuc Colony Box",
           ],
         };
-      })
-    );
+      });
 
     _clustersCache = { time: Date.now(), data: enrichedClusters };
     return NextResponse.json(enrichedClusters);

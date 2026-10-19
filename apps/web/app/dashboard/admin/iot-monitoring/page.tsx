@@ -23,26 +23,37 @@ export default function AdminIoTMonitoringPage() {
   const { language } = useLanguage();
   const isHindi = language === "hi";
 
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<any>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = sessionStorage.getItem("hc_admin_iot");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return null;
+  });
+  const [loading, setLoading] = useState(!data);
 
   const fetchIoTData = async (silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent && !data) setLoading(true);
     try {
       const res = await fetch("/api/admin/iot", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setData(json);
+        if (typeof window !== "undefined") {
+          try { sessionStorage.setItem("hc_admin_iot", JSON.stringify(json)); } catch {}
+        }
       }
     } catch (err) {
       console.error("Failed to load IoT telemetry", err);
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchIoTData();
+    fetchIoTData(Boolean(data));
     const interval = setInterval(() => {
       fetchIoTData(true);
     }, 4000);

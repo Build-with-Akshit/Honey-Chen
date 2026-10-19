@@ -7,12 +7,64 @@ import { CONTRACT_ADDRESS, NETWORK_CONFIG, BATCH_STATUS_MAP, SUPPLY_CHAIN_STAGE_
  * Queries 100% real data directly from PostgreSQL (Prisma) and live blockchain contract.
  */
 
-export async function getAdminOverviewStats() {
-  // 1. Role distribution
-  const roleGroups = await prisma.user.groupBy({
-    by: ["role"],
-    _count: { id: true },
-  });
+// In-memory cache buffers for rapid multi-tab switching in Admin Console
+let _overviewCache: { time: number; data: any } | null = null;
+let _verificationsCache: { time: number; data: any } | null = null;
+let _iotCache: { time: number; data: any } | null = null;
+let _qrCache: { time: number; data: any } | null = null;
+const _batchesCache = new Map<string, { time: number; data: any }>();
+const _orgsCache = new Map<string, { time: number; data: any }>();
+
+export async function getAdminOverviewStats(force = false) {
+  if (!force && _overviewCache && Date.now() - _overviewCache.time < 10_000) {
+    return _overviewCache.data;
+  }
+
+  // Execute all independent database queries and blockchain probe CONCURRENTLY in parallel
+  const [
+    roleGroups,
+    activeHivesCount,
+    totalClustersCount,
+    totalBatches,
+    batchStatusGroups,
+    verifiedQualityCount,
+    qtyAgg,
+    totalQrScans,
+    totalBottles,
+    unverifiedUsersCount,
+    recentEvents,
+    blockchainReachable,
+  ] = await Promise.all([
+    prisma.user.groupBy({
+      by: ["role"],
+      _count: { id: true },
+    }),
+    prisma.hive.count({ where: { status: "ACTIVE" } }),
+    prisma.cluster.count(),
+    prisma.honeyBatch.count(),
+    prisma.honeyBatch.groupBy({
+      by: ["status"],
+      _count: { id: true },
+    }),
+    prisma.qualityTest.count({
+      where: { result: { in: ["PASSED", "PASS"] } },
+    }),
+    prisma.honeyBatch.aggregate({
+      _sum: { quantity: true },
+    }),
+    prisma.qRScan.count(),
+    prisma.bottleUnit.count(),
+    prisma.user.count({ where: { isVerified: false, role: { not: "ADMIN" } } }),
+    prisma.supplyChainEvent.findMany({
+      take: 8,
+      orderBy: { timestamp: "desc" },
+      include: {
+        actor: { select: { name: true, role: true } },
+        batch: { select: { batchId: true, honeyType: true, quantity: true } },
+      },
+    }),
+    isBlockchainReachable().catch(() => false),
+  ]);
 
   const roleCounts: Record<string, number> = {
     BEEKEEPER: 0,
@@ -31,21 +83,10 @@ export async function getAdminOverviewStats() {
     }
   }
 
-  // 2. Active hives & clusters
-  const activeHivesCount = await prisma.hive.count({ where: { status: "ACTIVE" } });
-  const totalClustersCount = await prisma.cluster.count();
-
-  // 3. Batch metrics & Stage Pipeline
-  const totalBatches = await prisma.honeyBatch.count();
-  const batchStatusGroups = await prisma.honeyBatch.groupBy({
-    by: ["status"],
-    _count: { id: true },
-  });
-
   const stageCounts = {
     HARVESTED: 0,
     PROCESSING: 0,
-    LAB_TESTING: 0,
+    LAB_TESTING: verifiedQualityCount,
     DISTRIBUTED: 0,
     RETAIL: 0,
     COMPLETED: 0,
@@ -61,44 +102,11 @@ export async function getAdminOverviewStats() {
     }
   }
 
-  // Count batches that have lab testing completed
-  const verifiedQualityCount = await prisma.qualityTest.count({
-    where: { result: { in: ["PASSED", "PASS"] } },
-  });
-  stageCounts.LAB_TESTING = verifiedQualityCount;
-
-  // 4. Honey volume aggregate (Database SQL sum)
-  const qtyAgg = await prisma.honeyBatch.aggregate({
-    _sum: { quantity: true },
-  });
   const totalHoneyKg = Number(qtyAgg._sum.quantity || 0);
   const totalHoneyTons = (totalHoneyKg / 1000).toFixed(2);
+  const totalJars = totalBottles;
 
-  // 5. Verification & Consumer activity
-  const totalQrScans = await prisma.qRScan.count();
-  const totalBottles = await prisma.bottleUnit.count();
-  const totalJars = totalBottles; // backward compat
-  const unverifiedUsersCount = await prisma.user.count({ where: { isVerified: false, role: { not: "ADMIN" } } });
-
-  // 6. Recent Supply Chain Events
-  const recentEvents = await prisma.supplyChainEvent.findMany({
-    take: 8,
-    orderBy: { timestamp: "desc" },
-    include: {
-      actor: { select: { name: true, role: true } },
-      batch: { select: { batchId: true, honeyType: true, quantity: true } },
-    },
-  });
-
-  // 7. Blockchain connection health
-  let blockchainReachable = false;
-  try {
-    blockchainReachable = await isBlockchainReachable();
-  } catch {
-    blockchainReachable = false;
-  }
-
-  return {
+  const result = {
     overview: {
       totalOrganizations,
       roleCounts,
@@ -129,6 +137,9 @@ export async function getAdminOverviewStats() {
       timestamp: evt.timestamp,
     })),
   };
+
+  _overviewCache = { time: Date.now(), data: result };
+  return result;
 }
 
 export async function getAdminOrganizations(roleFilter?: string) {
@@ -410,7 +421,11 @@ export async function getAdminQRAnalytics() {
   };
 }
 
-export async function getAdminIoTMonitoring() {
+export async function getAdminIoTMonitoring(force = false) {
+  if (!force && _iotCache && Date.now() - _iotCache.time < 4_000) {
+    return _iotCache.data;
+  }
+
   const [hives, totalAiPredictions] = await Promise.all([
     prisma.hive.findMany({
       include: {
@@ -472,7 +487,7 @@ export async function getAdminIoTMonitoring() {
 
   const avgHealthScore = hivesWithHealthCount > 0 ? Math.round(totalHealth / hivesWithHealthCount) : null;
 
-  return {
+  const result = {
     summary: {
       totalHives,
       activeHives,
@@ -483,46 +498,60 @@ export async function getAdminIoTMonitoring() {
     },
     hives: hiveList,
   };
+
+  _iotCache = { time: Date.now(), data: result };
+  return result;
 }
 
-export async function getAdminVerificationsQueue() {
-  const pendingUsers = await prisma.user.findMany({
-    where: { isVerified: false, role: { not: "ADMIN" } },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      role: true,
-      walletAddress: true,
-      createdAt: true,
-    },
-  });
+export async function getAdminVerificationsQueue(force = false) {
+  if (!force && _verificationsCache && Date.now() - _verificationsCache.time < 10_000) {
+    return _verificationsCache.data;
+  }
 
-  const verifiedUsers = await prisma.user.findMany({
-    where: { isVerified: true, role: { not: "ADMIN" } },
-    orderBy: { createdAt: "desc" },
-    take: 15,
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      role: true,
-      walletAddress: true,
-      createdAt: true,
-    },
-  });
+  const [pendingUsers, verifiedUsers] = await Promise.all([
+    prisma.user.findMany({
+      where: { isVerified: false, role: { not: "ADMIN" } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        walletAddress: true,
+        createdAt: true,
+      },
+    }),
+    prisma.user.findMany({
+      where: { isVerified: true, role: { not: "ADMIN" } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        walletAddress: true,
+        createdAt: true,
+      },
+    }),
+  ]);
 
-  return {
+  const result = {
     pendingCount: pendingUsers.length,
     pending: pendingUsers,
     verified: verifiedUsers,
   };
+
+  _verificationsCache = { time: Date.now(), data: result };
+  return result;
 }
 
 export async function setUserVerificationStatus(userId: number, isVerified: boolean) {
+  _verificationsCache = null;
+  _overviewCache = null;
+
   const updated = await prisma.user.update({
     where: { id: userId },
     data: { isVerified },
