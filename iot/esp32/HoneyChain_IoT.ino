@@ -29,7 +29,7 @@ const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASS = "";
 
 // ─── API Configuration ───────────────────────────────────────────────────────
-// Next.js Telemetry Ingestion Endpoint:
+// Next.js Live Telemetry Ingestion Endpoint:
 const char* API_URL = "https://turtling.vercel.app/api/iot/readings";
 const char* API_KEY = "dev-only-iot-device-key"; // Matches IOT_DEVICE_KEY on server
 

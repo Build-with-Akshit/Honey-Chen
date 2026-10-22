@@ -9,16 +9,28 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🔄 Synchronizing all database users to Sepolia HoneyChain...\n");
 
-  const rpcUrl = process.env.ALCHEMY_API_URL || "https://eth-sepolia.g.alchemy.com/v2/alch_NjOgwXx5A-WCqKXRTXSfP";
+  const rpcUrl = process.env.ALCHEMY_API_URL || process.env.RPC_URL;
+  if (!rpcUrl) throw new Error("ALCHEMY_API_URL or RPC_URL missing in blockchain/.env");
   const privateKey = process.env.PRIVATE_KEY;
-  if (!privateKey) throw new Error("PRIVATE_KEY missing in .env");
+  if (!privateKey) throw new Error("PRIVATE_KEY missing in blockchain/.env");
 
   const contractAddressPath = path.join(__dirname, "../../apps/web/lib/contractAddress.json");
-  const { HoneyChain: contractAddress } = JSON.parse(fs.readFileSync(contractAddressPath, "utf8"));
+  const contractAddress =
+    process.env.CONTRACT_ADDRESS ||
+    (fs.existsSync(contractAddressPath) ? JSON.parse(fs.readFileSync(contractAddressPath, "utf8")).HoneyChain : null);
+  if (!contractAddress) throw new Error("CONTRACT_ADDRESS missing in .env and apps/web/lib/contractAddress.json");
   console.log("Contract Address:", contractAddress);
 
+  let abi;
   const contractABIPath = path.join(__dirname, "../../apps/web/lib/contractABI.json");
-  const abi = JSON.parse(fs.readFileSync(contractABIPath, "utf8"));
+  const deploymentABIPath = path.join(__dirname, "../deployments/HoneyChain.json");
+  if (fs.existsSync(contractABIPath)) {
+    abi = JSON.parse(fs.readFileSync(contractABIPath, "utf8"));
+  } else if (fs.existsSync(deploymentABIPath)) {
+    abi = JSON.parse(fs.readFileSync(deploymentABIPath, "utf8")).abi;
+  } else {
+    throw new Error("Contract ABI not found in apps/web/lib/ or blockchain/deployments/");
+  }
 
   const provider = new ethers.JsonRpcProvider(rpcUrl);
   const adminWallet = new ethers.Wallet(privateKey, provider);

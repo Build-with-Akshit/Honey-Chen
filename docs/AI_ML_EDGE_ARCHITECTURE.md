@@ -1,6 +1,6 @@
 # HoneyChain: AI, ML & LLM Architecture Blueprint
-### SIH 2026 • Problem Statement PS 26021 • Ministry of MSME / KVIC Honey Mission
-**Team MSIT • Project: HoneyChain (Blockchain Traceability + Smart Beekeeping)**
+### National Honey Mission & Rural Livelihoods • Ministry of MSME / KVIC
+**Project: HoneyChain (Blockchain Traceability + Smart Beekeeping)**
 
 ---
 
@@ -14,20 +14,20 @@ In the HoneyChain ecosystem, AI is **not a buzzword**. Each tier solves a specif
 │                                                                             │
 │  [TIER 1: TABULAR & TIME-SERIES ML] (Edge / ESP32 + FastAPI)                │
 │  • Model: XGBoost Classifier & Regressor (Trained on 14 Telemetry Vectors)  │
-│  • Input: Internal Temp, RH, Mass, Bee Activity, Barometric P, VOC, Solar    │
+│  • Input: Internal Temp, RH, Mass, Bee Activity, Barometric P, VOC, Solar   │
 │  • Task: Colony Stress Anomaly Detection & Optimal Harvest Window Forecast  │
 │                                                                             │
-│  [TIER 2: BIOACOUSTIC SPECTRAL ANALYZER] (UrBAN Apiculture Standard)       │
-│  • Model: Fast Fourier Transform (FFT) & Spectral Entropy Harmonic Pipeline  │
+│  [TIER 2: BIOACOUSTIC SPECTRAL ANALYZER] (UrBAN Apiculture Standard)        │
+│  • Model: Fast Fourier Transform (FFT) & Spectral Entropy Harmonic Pipeline │
 │  • Input: INMP441 MEMS Microphone Audio Spectrum (50 Hz - 1000 Hz)          │
-│  • Task: Queen Piping Detection, Pre-Swarm Acoustic Warning & Varroa Stress  │
+│  • Task: Queen Piping Detection, Pre-Swarm Acoustic Warning & Varroa Stress │
 │                                                                             │
 │  [TIER 3: SPECTROSCOPIC & QUALITY SCREENER] (Analytical Decision Engine)    │
 │  • Model: Multi-Parameter Boundary Classifier for EA-IRMS & HPLC            │
-│  • Input: Isotopic Delta 13C, HMF (mg/kg), Moisture %, Pollen Density /10g   │
+│  • Input: Isotopic Delta 13C, HMF (mg/kg), Moisture %, Pollen Density /10g  │
 │  • Task: Statutory FSSAI Gazette Adulteration & C4 Cane/Corn Syrup Screener │
 │                                                                             │
-│  [TIER 4: DOMAIN-SPECIALIZED LLM + RAG] (Google Gemini Flash)               │
+│  [TIER 4: DOMAIN-SPECIALIZED LLM + RAG]                                     │
 │  • Model: Multilingual Large Language Model with Telemetry Context Injection│
 │  • Input: Hindi / English Voice & Chat + Live Hive Telemetry Stream         │
 │  • Task: Hands-Free Voice Agronomist & ICAR/KVIC Biosecurity Advisory       │
@@ -147,7 +147,7 @@ Rural Indian beekeepers speak Hindi, Marathi, Punjabi, or regional dialects and 
 
 ---
 
-## What to Say to SIH Judges (Technical Defense Script)
+## Technical Defense & Evaluation Q&A (Grand Jury Defense Script)
 
 | **What Judges Ask** | **Wrong / Buzzword Answer** | **HoneyChain Winning Technical Answer** |
 |---|---|---|

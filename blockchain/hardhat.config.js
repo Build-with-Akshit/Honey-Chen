@@ -26,7 +26,7 @@ module.exports = {
       chainId: 1337,
     },
     sepolia: {
-      url: process.env.ALCHEMY_API_URL || "",
+      url: process.env.ALCHEMY_API_URL || process.env.RPC_URL || "",
       accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
     },
   },

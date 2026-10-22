@@ -15,7 +15,7 @@ Key Architectural Guarantees:
 3. Genuine ML Generation: Zero static templates, zero hardcoded homeostasis formulas, zero plateau bypasses.
 4. Complete Provenance Contract: Every telemetry parameter explicitly tagged (ML_GENERATED, ESTIMATED, HEURISTIC).
 5. Deterministic Recovery: Full NumPy Generator bit_generator state, rolling buffers, and 24h histories serialized.
-6. SIH26021 Production Ready: Clean, modular, zero hardcoded magic numbers, fully synced with backend ingestion contract.
+6. Production Ready: Clean, modular, zero hardcoded magic numbers, fully synced with backend ingestion contract.
 """
 
 import os
@@ -493,9 +493,7 @@ class HiveDigitalTwin:
 
         self.ticks += 1
         self.sequence_number += 1
-        now_epoch = time.time()
-        # Enforce that simulated_time_epoch never runs ahead into the future or lags behind real time
-        self.simulated_time_epoch = now_epoch
+        self.simulated_time_epoch += dt_seconds
         self.last_step_time = self.simulated_time_epoch
 
         sim_dt = datetime.fromtimestamp(self.simulated_time_epoch, tz=timezone.utc)

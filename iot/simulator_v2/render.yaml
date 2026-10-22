@@ -6,7 +6,7 @@ services:
     dockerContext: .
     plan: free  # 100% Free Tier ($0/month). Kept awake 24/7 via free uptime ping to /health
     region: oregon
-    branch: turtling
+    branch: main
     envVars:
       - key: API_ENDPOINT
         value: https://turtling.vercel.app/api/iot/readings

@@ -33,15 +33,15 @@ function getInitialVerifiedCache(): any[] | null {
     if (rawV2) {
       const parsed = JSON.parse(rawV2);
       const isFresh = parsed?.cachedAt && Date.now() - parsed.cachedAt < 5 * 60 * 1000;
-      if (isFresh && Array.isArray(parsed.data) && parsed.data.length > 0) {
-        const hasCompleteScores = parsed.data.every(
-          (h: any) => typeof h.healthScore === "number" && h.latestReading !== undefined
-        );
-        if (hasCompleteScores) return parsed.data;
+      if (isFresh && Array.isArray(parsed.data)) {
+        return parsed.data;
       }
     }
-    // Clean legacy unverified cache so stale assumptions don't linger
-    localStorage.removeItem("honeychain_cache_hives");
+    const legacy = localStorage.getItem("honeychain_cache_hives");
+    if (legacy) {
+      const parsed = JSON.parse(legacy);
+      if (Array.isArray(parsed)) return parsed;
+    }
   } catch (e) {}
   return null;
 }
@@ -111,6 +111,11 @@ export default function BeekeeperDashboard() {
       setLoading(false);
     }
   }, []);
+
+  // Immediate load on component mount guarantees fast interactive display without waiting for visibility events
+  useEffect(() => {
+    syncData(false, false);
+  }, [syncData]);
 
   // Page-Visibility-Aware Polling (15s visible interval, completely halted when tab is hidden or minimized)
   useVisibilityPolling((isResume?: boolean) => syncData(true, Boolean(isResume)), 15000);

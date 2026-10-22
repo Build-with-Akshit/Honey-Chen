@@ -7,7 +7,7 @@ import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 /**
  * @title HoneyChain
  * @dev Blockchain-based honey traceability and smart beekeeping management
- * @notice SIH26021 - Honey Chain: Traceability, QR verification, and batch tracking
+ * @notice HoneyChain: Decentralized Apiculture Traceability & Verification Protocol
  *
  * Strict Supply-Chain Flow:
  *   Harvest (Bulk Drum) → Collection → Processing → LabTesting → Packaging (Honey Bottles) → Distribution → Retail → Completed

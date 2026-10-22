@@ -1062,7 +1062,7 @@ export default function MarketplaceClient({
             </div>
             <div>
               <h4 className="text-xs font-black text-gray-900">
-                KVIC Honey Mission Regulatory Standard (SIH PS ID: 26021)
+                KVIC Honey Mission Regulatory & Quality Standard (FSSAI Benchmark)
               </h4>
               <p className="text-[11px] text-gray-600 mt-0.5 max-w-2xl leading-relaxed">
                 Raw honey harvested directly from beekeeper hives is strictly prohibited from direct consumer sale until it completes standardized moisture reduction, cold filtration, and ISO/FSSAI accredited laboratory certification. Only authorized Wholesalers and Retailers are licensed for retail distribution.

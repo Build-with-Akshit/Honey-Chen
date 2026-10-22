@@ -1,6 +1,6 @@
 """
-HoneyChain AI Analytics & Biosecurity Microservice (SIH 2026 - Problem Statement 26021)
-Ministry of MSME & KVIC Honey Mission Architecture
+HoneyChain AI Analytics & Biosecurity Microservice
+National Honey Mission & Rural Livelihoods Architecture
 
 Core Capabilities:
 1. IoT Hive Telemetry Analytics: Multi-parameter colony health assessment & productivity forecasting (XGBoost).
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 # ─── FastAPI Application Initialization ─────────────────────────────────────
 app = FastAPI(
     title="HoneyChain AI Microservice",
-    description="Production AI & IoT Analytics Engine for KVIC Honey Mission Smart Beekeeping (SIH26021)",
+    description="Production AI & IoT Analytics Engine for KVIC Honey Mission Smart Beekeeping",
     version="2.1.0",
 )
 
@@ -345,7 +345,7 @@ def get_service_status():
     return {
         "status": "healthy",
         "service": "HoneyChain AI Analytics Microservice",
-        "problem_statement": "SIH26021 - Honey Chain (Ministry of MSME & KVIC)",
+        "problem_statement": "National Honey Mission & Rural Livelihoods (KVIC & MoYAS)",
         "models_loaded": _models_loaded,
         "model_architecture": "XGBoost (Health Status Classifier & Health Score Regressor)" if _models_loaded else "KVIC Agronomy Decision Model",
         "features": FEATURE_NAMES,

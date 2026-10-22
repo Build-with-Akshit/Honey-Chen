@@ -4,10 +4,32 @@ import { requireAuth } from "@/lib/auth-guard";
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+interface CachedHivesResponse {
+  data: any[];
+  cachedAt: number;
+}
+const hivesCache = new Map<string, CachedHivesResponse>();
+const HIVES_CACHE_TTL_MS = 3000;
+
+export function clearHivesCache() {
+  hivesCache.clear();
+}
+
+export async function GET(req: Request) {
   try {
     const { user, errorResponse } = await requireAuth();
     if (errorResponse) return errorResponse;
+
+    const url = new URL(req.url);
+    const forceFresh = url.searchParams.get("fresh") === "true";
+    const cacheKey = `${user!.id}_${user!.role}`;
+
+    if (!forceFresh) {
+      const cached = hivesCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAt < HIVES_CACHE_TTL_MS) {
+        return NextResponse.json(cached.data);
+      }
+    }
 
     // Beekeepers see only their own active hives
     const whereClause: any = user!.role === "BEEKEEPER" ? { beekeeperId: user!.id } : {};
@@ -22,7 +44,7 @@ export async function GET() {
         beekeeper: true,
         sensorReadings: {
           orderBy: { timestamp: "desc" },
-          take: 100
+          take: 1
         },
         aiPredictions: {
           orderBy: { createdAt: "desc" },
@@ -46,6 +68,8 @@ export async function GET() {
         aiPredictions: undefined,
       };
     });
+
+    hivesCache.set(cacheKey, { data: mappedHives, cachedAt: Date.now() });
 
     return NextResponse.json(mappedHives);
   } catch (error) {
@@ -140,7 +164,8 @@ export async function POST(req: Request) {
       console.warn("Could not sync cluster counters on hive creation:", clusterUpdateErr);
     }
 
-    // Hive is registered cleanly. Sensor readings will strictly arrive from verified physical IoT or simulator nodes.
+    // Hive is registered cleanly. Invalidate cache so UI immediately sees new hive
+    hivesCache.clear();
 
     return NextResponse.json(newHive, { status: 201 });
   } catch (error: any) {

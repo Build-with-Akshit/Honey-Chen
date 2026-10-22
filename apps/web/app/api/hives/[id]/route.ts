@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-guard";
+import { clearHivesCache } from "../route";
 
 export async function DELETE(
   request: Request,
@@ -67,6 +68,7 @@ export async function DELETE(
       }
     }
 
+    clearHivesCache();
     return NextResponse.json({ success: true, mode: hasBatches ? "SOFT_DELETED" : "HARD_DELETED" });
   } catch (error) {
     console.error("Delete hive error:", error);
