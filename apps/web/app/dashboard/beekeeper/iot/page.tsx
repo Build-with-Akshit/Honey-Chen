@@ -1854,6 +1854,339 @@ export default function BeekeeperIoTPage() {
   // Track cursor Y coordinate so tooltip card stays directly to the right of the mouse cursor (Crypto/TradingView style)
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const [chartMouseY, setChartMouseY] = useState<number | null>(null);
+
+  // ─── Touch Pinch-to-Zoom (Stretch & Shrink Graph with 2 Fingers) ────────────
+  const [isPinching, setIsPinching] = useState(false);
+  const pinchRangeRef = useRef({ start: scrubberStartPct, end: scrubberEndPct });
+  pinchRangeRef.current = { start: scrubberStartPct, end: scrubberEndPct };
+
+  const historyLengthRef = useRef(history.length);
+  historyLengthRef.current = history.length;
+
+  const pinchStateRef = useRef<{
+    initialDistance: number;
+    initialCenterX: number;
+    initialStartPct: number;
+    initialEndPct: number;
+    focalPct: number;
+    containerWidth: number;
+  } | null>(null);
+
+  const rafPinchIdRef = useRef<number | null>(null);
+  const pendingPinchRangeRef = useRef<{ start: number; end: number } | null>(null);
+  const wasPinchingRef = useRef(false);
+  const pinchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const container = chartContainerRef.current;
+    if (!container) return;
+
+    let isGestureActive = false;
+    let singleTouchStartY = 0;
+    let singleTouchLastY = 0;
+    let isVerticalScroll = false;
+
+    const getTouchDist = (e: TouchEvent) => {
+      if (e.touches.length < 2) return 0;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      return Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    };
+
+    const getTouchCenter = (e: TouchEvent) => {
+      if (e.touches.length < 2) return 0;
+      return (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      // 1. Two or more fingers: UNCONDITIONALLY prevent default & stop propagation
+      // This immediately stops the browser compositor from initiating native viewport pinch-zoom!
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+
+        isGestureActive = true;
+        isVerticalScroll = false;
+        setChartMouseY(null);
+        wasPinchingRef.current = true;
+
+        if (pinchTimeoutRef.current) {
+          clearTimeout(pinchTimeoutRef.current);
+          pinchTimeoutRef.current = null;
+        }
+
+        const dist = getTouchDist(e);
+        const centerX = getTouchCenter(e);
+        const rect = container.getBoundingClientRect();
+        const containerWidth = rect.width > 0 ? rect.width : 300;
+        const focalPct = Math.max(0, Math.min(1, (centerX - rect.left) / containerWidth));
+
+        pinchStateRef.current = {
+          initialDistance: Math.max(10, dist),
+          initialCenterX: centerX,
+          initialStartPct: pinchRangeRef.current.start,
+          initialEndPct: pinchRangeRef.current.end,
+          focalPct,
+          containerWidth,
+        };
+        setIsPinching(true);
+      } else if (e.touches.length === 1) {
+        singleTouchStartY = e.touches[0].clientY;
+        singleTouchLastY = singleTouchStartY;
+        isVerticalScroll = false;
+        if (isGestureActive) {
+          pinchStateRef.current = null;
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      // 2. Multi-touch: unconditionally prevent browser zoom on every move event
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        isGestureActive = true;
+
+        // If pinch state was not yet initialized, initialize now
+        if (!pinchStateRef.current) {
+          const dist = getTouchDist(e);
+          const centerX = getTouchCenter(e);
+          const rect = container.getBoundingClientRect();
+          const containerWidth = rect.width > 0 ? rect.width : 300;
+          const focalPct = Math.max(0, Math.min(1, (centerX - rect.left) / containerWidth));
+
+          pinchStateRef.current = {
+            initialDistance: Math.max(10, dist),
+            initialCenterX: centerX,
+            initialStartPct: pinchRangeRef.current.start,
+            initialEndPct: pinchRangeRef.current.end,
+            focalPct,
+            containerWidth,
+          };
+          setIsPinching(true);
+          return;
+        }
+
+        const state = pinchStateRef.current;
+        const currentDist = getTouchDist(e);
+        const currentCenterX = getTouchCenter(e);
+
+        if (state.initialDistance <= 0 || currentDist <= 0) return;
+
+        // Scale factor: spreading fingers zooms IN (stretches), bringing fingers closer zooms OUT (shrinks)
+        const scale = currentDist / state.initialDistance;
+        if (!Number.isFinite(scale) || scale <= 0) return;
+
+        const initialWindow = Math.max(1, state.initialEndPct - state.initialStartPct);
+        const newWindow = initialWindow / scale;
+
+        // Keep at least 5 data points or 2% of history in view
+        const hLen = Math.max(historyLengthRef.current, 1);
+        const minPoints = Math.min(5, Math.max(2, hLen));
+        const minRangePct = Math.max(2, (minPoints / hLen) * 100);
+        const clampedWindow = Math.max(minRangePct, Math.min(100, newWindow));
+
+        // Focal point tracking
+        const focalDataPct = state.initialStartPct + state.focalPct * initialWindow;
+        const rect = container.getBoundingClientRect();
+        const currentFocalPct = rect.width > 0
+          ? Math.max(0, Math.min(1, (currentCenterX - rect.left) / rect.width))
+          : state.focalPct;
+
+        let newStart = focalDataPct - currentFocalPct * clampedWindow;
+        let newEnd = newStart + clampedWindow;
+
+        // Clamping to [0, 100] while maintaining window size
+        if (newStart < 0) {
+          newStart = 0;
+          newEnd = Math.min(100, clampedWindow);
+        } else if (newEnd > 100) {
+          newEnd = 100;
+          newStart = Math.max(0, 100 - clampedWindow);
+        }
+
+        const roundedStart = Math.max(0, Math.min(100, Math.round(newStart * 10) / 10));
+        const roundedEnd = Math.max(0, Math.min(100, Math.round(newEnd * 10) / 10));
+
+        pendingPinchRangeRef.current = { start: roundedStart, end: roundedEnd };
+
+        if (rafPinchIdRef.current === null) {
+          rafPinchIdRef.current = requestAnimationFrame(() => {
+            rafPinchIdRef.current = null;
+            if (pendingPinchRangeRef.current) {
+              setScrubberStartPct(pendingPinchRangeRef.current.start);
+              setScrubberEndPct(pendingPinchRangeRef.current.end);
+            }
+          });
+        }
+      } else if (e.touches.length === 1 && !isGestureActive) {
+        // Single finger swipe scrolls the page vertically
+        const curY = e.touches[0].clientY;
+        const diffY = curY - singleTouchStartY;
+
+        if (!isVerticalScroll && Math.abs(diffY) > 8) {
+          isVerticalScroll = true;
+        }
+
+        if (isVerticalScroll) {
+          const stepY = singleTouchLastY - curY;
+          window.scrollBy(0, stepY);
+          singleTouchLastY = curY;
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+      }
+
+      if (e.touches.length < 2 && pinchStateRef.current) {
+        pinchStateRef.current = null;
+        if (rafPinchIdRef.current !== null) {
+          cancelAnimationFrame(rafPinchIdRef.current);
+          rafPinchIdRef.current = null;
+        }
+        if (pendingPinchRangeRef.current) {
+          setScrubberStartPct(pendingPinchRangeRef.current.start);
+          setScrubberEndPct(pendingPinchRangeRef.current.end);
+          pendingPinchRangeRef.current = null;
+        }
+      }
+
+      if (e.touches.length === 0) {
+        isVerticalScroll = false;
+        pinchTimeoutRef.current = setTimeout(() => {
+          setIsPinching(false);
+          isGestureActive = false;
+          wasPinchingRef.current = false;
+        }, 200);
+      }
+    };
+
+    const onTouchCancel = onTouchEnd;
+
+    // Laptop trackpad pinch gesture (Windows Precision Touchpad / macOS Trackpad)
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        // Prevent default browser page zoom!
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (historyLengthRef.current <= 2) return;
+
+        setChartMouseY(null);
+        setIsPinching(true);
+
+        if (pinchTimeoutRef.current) {
+          clearTimeout(pinchTimeoutRef.current);
+        }
+        pinchTimeoutRef.current = setTimeout(() => {
+          setIsPinching(false);
+        }, 350);
+
+        const curStart = pinchRangeRef.current.start;
+        const curEnd = pinchRangeRef.current.end;
+        const curWindow = Math.max(1, curEnd - curStart);
+
+        // e.deltaY < 0: spreading fingers (zoom in / stretch graph)
+        // e.deltaY > 0: pinching fingers together (zoom out / shrink graph)
+        const clampedDelta = Math.max(-50, Math.min(50, e.deltaY));
+        const zoomFactor = Math.exp(-clampedDelta * 0.015);
+        if (!Number.isFinite(zoomFactor) || zoomFactor <= 0) return;
+
+        const newWindow = curWindow / zoomFactor;
+
+        const hLen = Math.max(historyLengthRef.current, 1);
+        const minPoints = Math.min(5, Math.max(2, hLen));
+        const minRangePct = Math.max(2, (minPoints / hLen) * 100);
+        const clampedWindow = Math.max(minRangePct, Math.min(100, newWindow));
+
+        // Focal point preservation under current mouse cursor position
+        const rect = container.getBoundingClientRect();
+        const focalPct = rect.width > 0
+          ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+          : 0.5;
+
+        const focalDataPct = curStart + focalPct * curWindow;
+
+        let newStart = focalDataPct - focalPct * clampedWindow;
+        let newEnd = newStart + clampedWindow;
+
+        if (newStart < 0) {
+          newStart = 0;
+          newEnd = Math.min(100, clampedWindow);
+        } else if (newEnd > 100) {
+          newEnd = 100;
+          newStart = Math.max(0, 100 - clampedWindow);
+        }
+
+        const roundedStart = Math.max(0, Math.min(100, Math.round(newStart * 10) / 10));
+        const roundedEnd = Math.max(0, Math.min(100, Math.round(newEnd * 10) / 10));
+
+        pendingPinchRangeRef.current = { start: roundedStart, end: roundedEnd };
+        pinchRangeRef.current = { start: roundedStart, end: roundedEnd };
+
+        if (rafPinchIdRef.current === null) {
+          rafPinchIdRef.current = requestAnimationFrame(() => {
+            rafPinchIdRef.current = null;
+            if (pendingPinchRangeRef.current) {
+              setScrubberStartPct(pendingPinchRangeRef.current.start);
+              setScrubberEndPct(pendingPinchRangeRef.current.end);
+            }
+          });
+        }
+      }
+    };
+
+    const onWindowWheel = (e: WheelEvent) => {
+      if (e.ctrlKey && container.contains(e.target as Node)) {
+        e.preventDefault();
+      }
+    };
+
+    // Safari iOS gesture prevention
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+    };
+
+    const onWindowGesture = (e: Event) => {
+      if (isGestureActive) {
+        e.preventDefault();
+      }
+    };
+
+    container.addEventListener("touchstart", onTouchStart, { passive: false, capture: true });
+    container.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
+    container.addEventListener("touchend", onTouchEnd, { passive: false, capture: true });
+    container.addEventListener("touchcancel", onTouchCancel, { passive: false, capture: true });
+    container.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    window.addEventListener("wheel", onWindowWheel, { passive: false });
+    container.addEventListener("gesturestart", onGesture, { passive: false });
+    container.addEventListener("gesturechange", onGesture, { passive: false });
+    window.addEventListener("gesturestart", onWindowGesture, { passive: false });
+    window.addEventListener("gesturechange", onWindowGesture, { passive: false });
+
+    return () => {
+      container.removeEventListener("touchstart", onTouchStart, { capture: true });
+      container.removeEventListener("touchmove", onTouchMove, { capture: true });
+      container.removeEventListener("touchend", onTouchEnd, { capture: true });
+      container.removeEventListener("touchcancel", onTouchCancel, { capture: true });
+      container.removeEventListener("wheel", onWheel, { capture: true });
+      window.removeEventListener("wheel", onWindowWheel);
+      container.removeEventListener("gesturestart", onGesture);
+      container.removeEventListener("gesturechange", onGesture);
+      window.removeEventListener("gesturestart", onWindowGesture);
+      window.removeEventListener("gesturechange", onWindowGesture);
+      if (rafPinchIdRef.current !== null) {
+        cancelAnimationFrame(rafPinchIdRef.current);
+      }
+      if (pinchTimeoutRef.current) {
+        clearTimeout(pinchTimeoutRef.current);
+      }
+    };
+  }, [setScrubberStartPct, setScrubberEndPct]);
   // Stable, calibrated physical Y-axis domains:
   // Designed so Y-axis tick values stay static and do not jitter or jump on minor reading changes,
   // expanding only when significant real physical variations occur.
@@ -2330,6 +2663,22 @@ export default function BeekeeperIoTPage() {
                 </button>
               ))}
             </div>
+
+            {/* Quick Reset Zoom Button (visible when zoomed in/out via pinch or slider) */}
+            {(scrubberStartPct > 0 || scrubberEndPct < 100) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setScrubberStartPct(0);
+                  setScrubberEndPct(100);
+                }}
+                className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-all flex items-center gap-1 cursor-pointer shadow-2xs active:scale-95"
+                title={isHi ? "ज़ूम रीसेट करें (पूर्ण समयरेखा देखें)" : "Reset zoom to full timeline"}
+              >
+                <span>↺</span>
+                <span>{isHi ? "रीसेट" : "Reset Zoom"}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -2343,7 +2692,9 @@ export default function BeekeeperIoTPage() {
             }
           }}
           onMouseLeave={() => setChartMouseY(null)}
-          className="w-full h-72 sm:h-80 lg:h-88 relative select-none cursor-crosshair overflow-hidden"
+          style={{ touchAction: "none" }}
+          className={`w-full h-72 sm:h-80 lg:h-88 relative select-none cursor-crosshair overflow-hidden [&_*]:touch-none transition-[box-shadow] duration-200 ${isPinching ? "ring-2 ring-amber-400/90 rounded-2xl shadow-inner" : ""
+            }`}
         >
           {telemetryLoading && history.length <= 1 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-2">
