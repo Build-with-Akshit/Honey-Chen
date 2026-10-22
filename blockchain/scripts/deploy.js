@@ -58,6 +58,34 @@ async function main() {
     }, null, 2)
   );
 
+  // Sync ABI and Contract Address directly to Next.js web app
+  const frontendLibDir = path.join(__dirname, "..", "..", "apps", "web", "lib");
+  if (fs.existsSync(frontendLibDir)) {
+    fs.writeFileSync(
+      path.join(frontendLibDir, "contractAddress.json"),
+      JSON.stringify({ HoneyChain: contractAddress }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(frontendLibDir, "contractABI.json"),
+      JSON.stringify(artifact.abi, null, 2)
+    );
+    console.log("📦 Contract ABI & Address synced to: apps/web/lib/");
+  }
+
+  // Update apps/web/.env NEXT_PUBLIC_CONTRACT_ADDRESS if exists
+  const envPath = path.join(__dirname, "..", "..", "apps", "web", ".env");
+  if (fs.existsSync(envPath)) {
+    let envContent = fs.readFileSync(envPath, "utf8");
+    if (envContent.includes("NEXT_PUBLIC_CONTRACT_ADDRESS=")) {
+      envContent = envContent.replace(
+        /NEXT_PUBLIC_CONTRACT_ADDRESS=".*"/,
+        `NEXT_PUBLIC_CONTRACT_ADDRESS="${contractAddress}"`
+      );
+      fs.writeFileSync(envPath, envContent, "utf8");
+      console.log("✅ Updated NEXT_PUBLIC_CONTRACT_ADDRESS in apps/web/.env");
+    }
+  }
+
   console.log("\n📦 Deployment info saved to: blockchain/deployments/");
   console.log("📦 Contract ABI saved to: blockchain/deployments/HoneyChain.json");
 

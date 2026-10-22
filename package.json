@@ -1,6 +1,18 @@
 {
   "name": "honeychain-workspace",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "HoneyChain — Decentralized Apiculture & Honey Provenance Protocol for Sustainable Rural Livelihoods",
+  "license": "MIT",
+  "keywords": [
+    "blockchain",
+    "solidity",
+    "smart-beekeeping",
+    "traceability",
+    "iot",
+    "rural-development",
+    "merkle-tree",
+    "nextjs"
+  ],
   "private": true,
   "scripts": {
     "dev": "npm --prefix apps/web run dev",

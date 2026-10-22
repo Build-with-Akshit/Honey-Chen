@@ -998,7 +998,7 @@ export default function BeekeeperBatchesPage() {
                     value={
                       typeof window !== "undefined"
                         ? `${window.location.origin}/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
-                        : `https://turtling.vercel.app/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
+                        : `${process.env.NEXT_PUBLIC_APP_URL || "https://honey-chain-team-vanguard15.vercel.app"}/trace/${drumTagModal.batch.batchId || drumTagModal.batch.id}`
                     }
                     size={160}
                     level="H"

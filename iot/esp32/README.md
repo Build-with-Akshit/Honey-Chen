@@ -1,6 +1,6 @@
 # 🐝 HoneyChain IoT ESP32 Simulator & Sentinel Node Firmware
 
-This directory contains the production-grade ESP32 firmware and multi-tier simulator suite for HoneyChain (SIH Problem Statement SIH26021).
+This directory contains the production-grade ESP32 firmware and multi-tier simulator suite for HoneyChain (National Honey Mission Smart Apiculture).
 
 ---
 
@@ -73,14 +73,14 @@ python iot/esp32/virtual_esp32.py --hive HC-HIVE-02 --interval 30
 ### Option 2: Wokwi Online Web Simulator
 1. Open [Wokwi ESP32 Simulator](https://wokwi.com/esp32).
 2. Create a new ESP32 project.
-3. Replace the default sketch with the contents of [`HoneyChain_IoT.ino`](file:///c:/Akshit/Blockchain/Honey-chan/iot/esp32/HoneyChain_IoT.ino).
-4. Replace `diagram.json` with the contents of [`diagram.json`](file:///c:/Akshit/Blockchain/Honey-chan/iot/esp32/diagram.json).
+3. Replace the default sketch with the contents of [`HoneyChain_IoT.ino`](./HoneyChain_IoT.ino).
+4. Replace `diagram.json` with the contents of [`diagram.json`](./diagram.json).
 5. Click **Play (Start Simulation)**.
 6. The virtual ESP32 connects to Wokwi virtual Wi-Fi (`Wokwi-GUEST`), samples the virtual DHT11 and HX711 scale, and streams HTTP telemetry directly to the HoneyChain backend!
 
 ### Option 3: Wokwi in VS Code (with Wokwi Extension)
 1. Install the official **Wokwi Simulator** extension in VS Code.
-2. Open [`iot/esp32/diagram.json`](file:///c:/Akshit/Blockchain/Honey-chan/iot/esp32/diagram.json).
+2. Open [`iot/esp32/diagram.json`](./diagram.json).
 3. Press `F1` and select **Wokwi: Start Simulator**.
 
 ---

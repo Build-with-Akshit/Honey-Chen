@@ -1,8 +1,16 @@
-# 🍯 Honey Chain — SIH26021
+# 🍯 HoneyChain — Decentralized Apiculture & Honey Provenance Protocol
 
-**Blockchain-based Honey Traceability & Smart Beekeeping Management System**
+**Production-grade Blockchain Traceability, IoT Edge Telemetry & AI Analytics for Sustainable Rural Livelihoods**
 
-> A blockchain, AI, and IoT-based digital ecosystem to improve honey authenticity, traceability, productivity, and market credibility for rural beekeepers under KVIC.
+> **Youth Tech Challenge 2027 • Hack for Social Cause (MoYAS & IIT Bombay)**
+> **Primary Theme:** Rural Development & Livelihoods (Smart Agritech & Supply Chain Optimization)
+> **National Mission Alignment:** KVIC Honey Mission & Viksit Bharat 2047
+>
+> HoneyChain is a decentralized, tamper-proof traceability and smart beekeeping platform engineered to eliminate honey adulteration, guarantee fair MSP pricing for rural beekeepers, and provide end-consumers with cryptographic batch authenticity verified directly against on-chain Merkle roots.
+
+### 🌐 Live Working Deployments
+* **Production Deployment:** [https://honey-chain-team-vanguard15.vercel.app](https://honey-chain-team-vanguard15.vercel.app)
+* **Staging / Edge Node:** [https://turtling.vercel.app](https://turtling.vercel.app)
 
 ## Architecture
 
@@ -152,4 +160,5 @@ Honey Chain provides 3 distinct verification interfaces tailored to each stakeho
 
 ## License
 
-ISC
+This project is open-source and licensed under the [MIT License](LICENSE).
+

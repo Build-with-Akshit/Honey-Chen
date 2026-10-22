@@ -42,7 +42,7 @@ API_ENDPOINT = os.getenv("API_ENDPOINT", "http://localhost:3000/api/iot/readings
 IOT_DEVICE_KEY = os.getenv("IOT_DEVICE_KEY", "dev-only-iot-device-key")
 SIMULATOR_API_KEY = os.getenv("SIMULATOR_API_KEY", IOT_DEVICE_KEY)
 ALLOW_PRODUCTION_INGESTION = os.getenv("ALLOW_PRODUCTION_INGESTION", "false").lower() == "true"
-INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "30" if "localhost" in API_ENDPOINT else "900"))
+INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "900"))
 SIMULATION_STEP_SECONDS = int(os.getenv("SIMULATION_STEP_SECONDS", str(INTERVAL_SECONDS)))
 CADENCE_SLEEP_SECONDS = int(os.getenv("CADENCE_SLEEP_SECONDS", str(INTERVAL_SECONDS)))
 DATA_DIR = os.getenv("DATA_DIR", ".")
@@ -420,7 +420,7 @@ def verify_authorization(
 
 # ─── Telemetry Ingestion Transmission & Safety Checks ───────────────────────
 def validate_production_safety(endpoint: str):
-    """Guards against accidental mutation of live SIH evaluation data."""
+    """Guards against accidental mutation of live production evaluation data."""
     try:
         parsed_host = urlparse(endpoint).hostname or ""
     except Exception:

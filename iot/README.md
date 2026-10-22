@@ -1,60 +1,101 @@
-# 🐝 HoneyChain 24/7 Virtual IoT Edge Gateway
+# 🐝 HoneyChain IoT & Edge Intelligence Subsystem
 
-This service runs 24/7 as an **IoT Device Twin / Virtual Fleet** simulating real ESP32 microcontrollers deployed across official KVIC smart apiaries.
+The HoneyChain IoT subsystem provides continuous, physical-layer provenance for apiculture by coupling **physical and virtualized ESP32 edge telemetry** with a **Deep Learning Digital Twin Simulator** (PyTorch GRU Neural Networks). 
 
-It continuously streams bioacoustic analysis (trained on the MuSAE UrBAN dataset), load-cell weight dynamics, microclimate temperature/humidity, and battery voltage to the HoneyChain platform (`/api/iot/readings`).
-
----
-
-## 🚀 Deploy 24/7 on Render.com (100% Free)
-
-Since your AI microservice is already hosted on Render, you can deploy this in 2 minutes under the same Render account:
-
-### Step 1: Create a New Web Service on Render
-1. Log in to your [Render Dashboard](https://dashboard.render.com/).
-2. Click **New +** -> **Web Service**.
-3. Connect your GitHub repository: `Honey-chan`.
-
-### Step 2: Configure Service Settings
-| Setting | Value |
-| :--- | :--- |
-| **Name** | `honeychain-iot-gateway` |
-| **Region** | Singapore / Oregon / Frankfurt (any) |
-| **Root Directory** | `iot` |
-| **Runtime** | `Node` |
-| **Build Command** | `npm install` |
-| **Start Command** | `npm start` |
-| **Instance Type** | `Free` |
-
-### Step 3: Set Environment Variables
-Under the **Environment Variables** section, add:
-* `NODE_ENV` = `production`
-* `API_ENDPOINT` = `https://honey-chan.vercel.app/api/iot/readings`
-* `IOT_DEVICE_KEY` = `dev-only-iot-device-key` *(or your production secret key)*
-* `INTERVAL_MS` = `25000` *(sends telemetry every 25 seconds)*
-* `PORT` = `8080` *(Render sets this automatically)*
-
-### Step 4: Click "Create Web Service"
-Render will build and launch your 24/7 virtual gateway!
+It continuously monitors hive microclimate, acoustics, scale weight, and power subsystems, streaming tamper-evident telemetry directly to the HoneyChain platform (`/api/iot/readings`).
 
 ---
 
-## 🌐 Live Health & Fleet Inspection
-Once deployed, open your Render service URL (e.g. `https://honeychain-iot-gateway.onrender.com/`):
-It will return a live JSON status showing:
-```json
-{
-  "status": "ONLINE",
-  "service": "HoneyChain 24/7 Virtual ESP32 Gateway",
-  "version": "2.4.0",
-  "uptimeSeconds": 3412,
-  "ticks": 136,
-  "intervalMs": 25000,
-  "targetEndpoint": "https://honey-chan.vercel.app/api/iot/readings",
-  "activeHivesCount": 7,
-  "timestamp": "2026-09-19T00:15:00.000Z"
-}
+## 🏛️ Subsystem Architecture
+
+```
+                  ┌──────────────────────────────────────────────┐
+                  │          Real Physical Hardware              │
+                  │  ESP32-S3 + BME280 + HX711 + INMP441 + Solar │
+                  └──────────────────────┬───────────────────────┘
+                                         │  (WiFi / HTTP POST)
+                                         ▼
+┌───────────────────────────┐    ┌──────────────────────────────────┐
+│   ML Digital Twin Engine  ├────►  HoneyChain Backend Ingestion    │
+│  FastAPI + PyTorch GRU    │    │        (/api/iot/readings)       │
+│  (iot/simulator_v2/)      │    └─────────────────┬────────────────┘
+└───────────────────────────┘                      │
+                                                   ▼
+                                         ┌─────────────────────┐
+                                         │ PostgreSQL / Prisma │
+                                         │ + Next.js Platform  │
+                                         └─────────────────────┘
 ```
 
-> **Pro-Tip (Prevent Free Tier Sleep):**
-> Add your Render URL to a free uptime monitor like [UptimeRobot](https://uptimerobot.com/) or [cron-job.org](https://cron-job.org/) to ping `https://honeychain-iot-gateway.onrender.com/` every 10 minutes. This keeps Render's free tier awake 24 hours a day, 365 days a year!
+---
+
+## 📂 Directory Structure
+
+| Directory / File | Description |
+| :--- | :--- |
+| [`esp32/`](./esp32/) | Real Arduino C++ firmware (`HoneyChain_IoT.ino`), Wokwi wiring diagram (`diagram.json`), and virtual ESP32 sender. |
+| [`models/`](./models/) | Pre-trained PyTorch GRU state dicts (`acoustic_gru.pt`, `env_gru.pt`, `weight_gru.pt`), model cards, and JSON physics profiles. |
+| [`pipeline/`](./pipeline/) | Reproducible data engineering pipeline trained on real open bioacoustic & hive datasets (UrBAN, German BOB, MSPB). |
+| [`simulator_v2/`](./simulator_v2/) | Production 24/7 Digital Twin simulator service with FastAPI, stateful SQLite persistence, and Docker support. |
+| [`docs/`](./docs/) | Deep research documentation: bioacoustics biology, hardware matrix, telemetry schemas, and mathematical modeling. |
+| [`tests/`](./tests/) | Automated PyTest validation suite for telemetry contracts, state transitions, and edge anomaly detection. |
+
+---
+
+## 🔬 Deep Learning Models & Research Grounding
+
+All biological thresholds and neural models are trained and calibrated on real apiculture research datasets:
+
+1. **Acoustic Phenotyping (`models/acoustic_gru.pt`):**
+   * **170–200 Hz:** Nectar Dehydration Wing Fanning (active honey ripening).
+   * **200–260 Hz:** Queenright Equilibrium Drone (optimal colony harmony).
+   * **300–400 Hz:** Pre-Swarming Acoustic Surge (scout piping 20–45 min prior).
+   * **400–600 Hz:** Queenless Distress Piping (queen missing/dead).
+   * **Spectral Entropy > 0.75:** Varroa Destructor infestation stress signature.
+2. **Weight Scale Dynamics (`models/weight_gru.pt`):**
+   * Diurnal foraging curve + 48-hour plateau detection (optimal extraction indicator).
+3. **Microclimate Homeostasis (`models/env_gru.pt`):**
+   * Dynamic internal hive temperature (34.5°C ± 1.0°C) and relative humidity (55–65% RH) maintenance.
+
+---
+
+## 🚀 Running the Simulator Locally
+
+### 1. Quickstart (Root Workspace)
+You can launch the intelligent simulator directly using the workspace command:
+```bash
+npm run sim
+```
+
+### 2. Manual Launch with Python
+```bash
+# Navigate to simulator directory
+cd iot/simulator_v2
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the FastAPI server
+python main.py
+```
+The simulator will bind to `http://localhost:8080`, exposing interactive endpoints and broadcasting real-time sensor updates.
+
+---
+
+## 🧪 Running Automated Tests
+
+Run the complete simulator validation test suite using `pytest`:
+```bash
+pytest iot/tests/ -v
+```
+
+---
+
+## 🛠️ Physical ESP32 Hardware Deployment
+
+To flash physical ESP32-WROOM-32 or ESP32-S3 microcontrollers:
+1. Open [`esp32/HoneyChain_IoT.ino`](./esp32/HoneyChain_IoT.ino) in Arduino IDE or PlatformIO.
+2. Configure your WiFi credentials (`WIFI_SSID`, `WIFI_PASSWORD`).
+3. Set `API_URL` to your deployed HoneyChain platform URL (e.g., `https://honey-chain-team-vanguard15.vercel.app/api/iot/readings`).
+4. Connect BME280 (I2C: GPIO 21/22), HX711 (DT: GPIO 4, SCK: GPIO 5), and INMP441 (I2S: SCK 14, WS 15, SD 32).
+5. Compile and upload!

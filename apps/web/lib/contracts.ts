@@ -14,7 +14,7 @@ export const NETWORK_CONFIG = {
   networkName: "Sepolia",
   rpcUrl:
     process.env.NEXT_PUBLIC_RPC_URL ||
-    "https://eth-sepolia.g.alchemy.com/v2/alch_NjOgwXx5A-WCqKXRTXSfP",
+    "https://rpc.sepolia.org",
   currencySymbol: "ETH",
   blockExplorerUrl: "",
 };

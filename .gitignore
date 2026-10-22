@@ -1,59 +1,54 @@
-# node
+# Dependencies
 node_modules/
+.pnp
+.pnp.js
+
+# Environment & Private Keys (Never commit)
 .env
 .env.local
 .env.*.local
+*.pem
+*.key
 
-# hardhat
+# Production Builds & Framework Cache
+.next/
+dist/
+build/
+apps/web/.next/
+apps/web/out/
+apps/web/.data/
+
+# Hardhat & Blockchain Artifacts
 blockchain/cache/
 blockchain/artifacts/
 blockchain/typechain-types/
 
-# next.js
-.next/
-apps/web/.next/
-apps/web/out/
-
-# build
-dist/
-build/
-
-# misc
-.DS_Store
-*.log
-coverage/
-
-# Video
-Videos/
-Final Research/
-kaddu-files/*
-*zip
-ZEN/
-ai.txt
-apps/web/.storybook/
-apps/web/stories/
-apps/web/vitest.shims.d.ts
-
-apps/web/.claude/
-apps/web/.cursor/
-apps/web/.agents
-
-# python
+# Python & ML Pipeline Cache
 __pycache__/
 *.py[cod]
 *$py.class
 *.pkl.bak
+.pytest_cache/
 
-drive.md
-docs/
-iot/data/
-iot/README.md
-iot/ROADMAP.md
+# Databases & Runtime Logs
 *.db
-simulator.db
-iot/DO/
+*.log
+coverage/
+.DS_Store
+
+# Archive Formats
+*.zip
+*.tar.gz
+*.rar
+
+# IDE & Editor Configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Internal Scratch & Research Notes
 ai/.MDs/
-apps/web/.data/
-.freebuff
-.pytest_cache
-docs/
+iot/DO/
+iot/data/
+docs/drive.md

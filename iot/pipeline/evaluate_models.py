@@ -11,7 +11,7 @@ Rigorous empirical benchmarking of trained PyTorch GRU models against:
    - 24-hour continuous autoregressive multi-step rollout stability
 
 Outputs:
-- `iot/models/model_card.json` (Comprehensive unified audit card for SIH presentation)
+- `iot/models/model_card.json` (Comprehensive unified audit card for Technical & Jury Audit)
 """
 
 import os

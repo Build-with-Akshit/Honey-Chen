@@ -849,7 +849,7 @@ export default function BeeBot({
         </div>
       )}
 
-      {/* ─── 2. Floating ChatGPT Light Window ─────────────────────────── */}
+      {/* ─── 2. Floating BeeBot Assistant Window ─────────────────────────── */}
       {chatBubbleOpen && (
         <div
           className={`fixed z-50 transition-all duration-300 flex overflow-hidden shadow-2xl no-print print:hidden ${
