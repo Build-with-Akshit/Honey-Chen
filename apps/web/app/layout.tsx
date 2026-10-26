@@ -17,10 +17,11 @@ const inter = Inter({
 });
 
 const devanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
+  subsets: ["devanagari", "latin"],
   variable: "--font-devanagari",
   display: "swap",
   weight: ["400", "500", "600", "700"],
+  fallback: ["system-ui", "sans-serif"],
 });
 
 export const metadata: Metadata = {
