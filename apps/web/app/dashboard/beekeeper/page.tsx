@@ -589,10 +589,7 @@ export default function BeekeeperDashboard() {
                     {/* Single Column Vertical Stack for Weight, Temperature, and Humidity */}
                     <div className="mt-2.5 sm:mt-3 bg-white/95 rounded-2xl border border-amber-200/80 p-1.5 sm:p-2 shadow-2xs divide-y divide-amber-100/80">
                       {/* 1. Scale Weight */}
-                      <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors group/weight relative cursor-help"
-                        title={isHi ? "छत्ते का कुल वजन (Gross Scale Weight)" : "Hive Gross Scale Weight"}
-                      >
+                      <div className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-amber-50/60 rounded-xl transition-colors">
                         <div className="flex items-center gap-1 lg:gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <span className="text-xs sm:text-sm shrink-0">⚖️</span>
                           <span className="whitespace-nowrap">{isHi ? "स्केल वज़न" : "Scale Weight"}</span>
@@ -603,28 +600,10 @@ export default function BeekeeperDashboard() {
                           </span>
                           <span className="text-[10px] sm:text-[11px] font-bold text-amber-800">kg</span>
                         </div>
-
-                        {/* Tooltip */}
-                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/weight:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                            ⚖️ {isHi ? "कुल स्केल वज़न (सकल)" : "Gross Scale Weight (Tare + Colony + Honey)"}
-                            {numWeight > 20.5 && (
-                              <span className="block text-[10px] text-amber-300 font-normal mt-0.5">
-                                {isHi
-                                  ? `(अनुमानित शहद: ${(numWeight - 18.2).toFixed(1)} kg)`
-                                  : `(Est. Honey: ${(numWeight - 18.2).toFixed(1)} kg)`}
-                              </span>
-                            )}
-                          </div>
-                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                        </div>
                       </div>
 
                       {/* 2. Temperature */}
-                      <div
-                        className="flex items-center justify-between gap-1 lg:gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-rose-50/60 rounded-xl transition-colors group/temp relative cursor-help"
-                        title={isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
-                      >
+                      <div className="flex items-center justify-between gap-1 lg:gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-rose-50/60 rounded-xl transition-colors">
                         <div className="flex items-center gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100">
                             <Thermometer size={11} className="sm:hidden" />
@@ -635,21 +614,10 @@ export default function BeekeeperDashboard() {
                         <span className="text-xs sm:text-[13px] font-bold text-gray-900 shrink-0 text-right">
                           {temp != null ? `${Number(temp).toFixed(1)}°C` : "—"}
                         </span>
-
-                        {/* Tooltip */}
-                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/temp:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                            🌡️ {isHi ? "छत्ते का तापमान (Temperature)" : "Hive Temperature"}
-                          </div>
-                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                        </div>
                       </div>
 
                       {/* 3. Humidity */}
-                      <div
-                        className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-blue-50/60 rounded-xl transition-colors group/hum relative cursor-help"
-                        title={isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
-                      >
+                      <div className="flex items-center justify-between gap-1.5 py-1.5 px-1.5 sm:px-2 hover:bg-blue-50/60 rounded-xl transition-colors">
                         <div className="flex items-center gap-1 lg:gap-1.5 text-[11px] lg:text-xs font-semibold text-gray-700 shrink-0">
                           <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100">
                             <Droplets size={11} className="sm:hidden" />
@@ -660,14 +628,6 @@ export default function BeekeeperDashboard() {
                         <span className="text-xs sm:text-[13px] font-bold text-gray-900 shrink-0 text-right">
                           {hum != null ? `${Math.round(Number(hum))}%` : "—"}
                         </span>
-
-                        {/* Tooltip */}
-                        <div className="pointer-events-none absolute bottom-full left-4 mb-1 hidden group-hover/hum:flex flex-col items-start z-30 animate-in fade-in zoom-in-95 duration-150">
-                          <div className="whitespace-nowrap rounded-lg bg-gray-900/95 backdrop-blur-xs px-2.5 py-1 text-[11px] font-semibold text-white shadow-md border border-gray-800">
-                            💧 {isHi ? "हवा में नमी (Humidity)" : "Hive Humidity"}
-                          </div>
-                          <div className="ml-3 -mt-1 h-1.5 w-1.5 rotate-45 bg-gray-900/95" />
-                        </div>
                       </div>
                     </div>
                   </div>

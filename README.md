@@ -4,6 +4,7 @@
 
 ![HoneyChain Banner](https://img.shields.io/badge/HoneyChain-Protocol-d97706?style=for-the-badge&logo=hive&logoColor=white)
 
+
 **Institutional Cryptographic Provenance, Bio-Physical Edge Telemetry & Multimodal Neural Analytics for Apiculture**
 
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.3-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
